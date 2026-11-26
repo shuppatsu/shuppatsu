@@ -11,7 +11,8 @@
 //! must be extracted first (decision 2026-11-25: no archive dependencies).
 
 use anyhow::{Context, Result, bail};
-use shuppatsu_formats::disc::{Iso, ReadAt, Track, parse_cue};
+use shuppatsu_formats::disc::{Iso, ReadAt, Track, parse_cue, parse_gdi};
+use shuppatsu_formats::dreamcast::{self, PcFile};
 use shuppatsu_formats::installshield::Cabinet;
 use shuppatsu_formats::sha256::sha256;
 use std::fs::File;
@@ -21,6 +22,10 @@ use std::path::{Path, PathBuf};
 pub const VARIANT: &str = "3000-bandai";
 /// The committed per-file hashes (hashes only, no game data).
 const MANIFEST: &str = include_str!("../../../data-manifest/3000-bandai.toml");
+/// The Dreamcast release's files (docs/re/dreamcast.md): converted into the same tree.
+const DC_MANIFEST: &str = include_str!("../../../data-manifest/dreamcast.toml");
+/// The variant a Dreamcast import's marker names.
+pub const DC_VARIANT: &str = "dreamcast";
 /// Where the cabinet's tree sits in the manifest's paths.
 const MANIFEST_PREFIX: &str = "install/Program_Executable_Files/";
 /// Written into the import folder last; its presence marks a finished import.
@@ -33,6 +38,8 @@ pub enum Source {
     Installed(PathBuf),
     /// A copy of the disc's files, or a mounted disc: its `data1.cab`.
     DiscFolder(PathBuf),
+    /// A copy of the Dreamcast disc's files (its high-density track): the folder.
+    DreamcastFolder(PathBuf),
     /// A disc image: the file holding the data track (the `.bin` of a `.cue`, the `.mdf` of
     /// an `.mds`).
     Image(PathBuf),
@@ -47,13 +54,13 @@ impl Source {
     pub fn usable(&self) -> bool {
         matches!(
             self,
-            Self::Installed(_) | Self::DiscFolder(_) | Self::Image(_)
+            Self::Installed(_) | Self::DiscFolder(_) | Self::DreamcastFolder(_) | Self::Image(_)
         )
     }
 }
 
 /// Extensions of disc images (the browser marks them).
-pub const IMAGE_EXTENSIONS: [&str; 6] = ["cue", "mds", "mdf", "bin", "iso", "img"];
+pub const IMAGE_EXTENSIONS: [&str; 7] = ["cue", "gdi", "mds", "mdf", "bin", "iso", "img"];
 const ARCHIVE_EXTENSIONS: [&str; 9] = ["zip", "rar", "7z", "exe", "lzh", "tar", "gz", "xz", "cab"];
 
 /// Looks at `path` (cheaply: names, a cue sheet, never a whole image).
@@ -65,13 +72,25 @@ pub fn classify(path: &Path) -> Source {
         if let Some(cab) = find_ignoring_case(path, "data1.cab") {
             return Source::DiscFolder(cab);
         }
+        if find_ignoring_case(path, "DENGO3K.EXE").is_some()
+            && find_ignoring_case(path, "CG1.ROM").is_some()
+        {
+            return Source::DreamcastFolder(path.to_owned());
+        }
         return Source::Unknown;
     }
     let ext = extension(path);
     match ext.as_str() {
-        "cue" => std::fs::read(path)
+        "cue" | "gdi" => std::fs::read(path)
             .ok()
-            .and_then(|t| parse_cue(&t).ok())
+            .and_then(|t| {
+                if ext == "gdi" {
+                    parse_gdi(&t)
+                } else {
+                    parse_cue(&t)
+                }
+                .ok()
+            })
             .map(|cue| {
                 let dir = path.parent().unwrap_or(Path::new("."));
                 let file = Path::new(&cue.file)
@@ -181,6 +200,14 @@ fn import_any(source: &Source, progress: &mut dyn FnMut(&Progress)) -> Result<Pa
             let src = DiskFile::open(cab)?;
             unpack(&src, &want, progress)
         }
+        Source::DreamcastFolder(dir) => import_dreamcast(
+            &mut |name| {
+                let p = find_ignoring_case(dir, name)
+                    .with_context(|| format!("{}: no {name}", dir.display()))?;
+                std::fs::read(&p).with_context(|| format!("reading {}", p.display()))
+            },
+            progress,
+        ),
         Source::Image(path) => {
             let src = DiskFile::open(path)?;
             let track = Track::detect(&src, 0).with_context(|| {
@@ -190,6 +217,17 @@ fn import_any(source: &Source, progress: &mut dyn FnMut(&Progress)) -> Result<Pa
                 )
             })?;
             let iso = Iso::new(track)?;
+            if iso.find("DATA1.CAB")?.is_none() && iso.find("DENGO3K.EXE")?.is_some() {
+                return import_dreamcast(
+                    &mut |name| {
+                        let e = iso
+                            .find(name)?
+                            .with_context(|| format!("the disc has no {name}"))?;
+                        Ok(iso.read(&e)?)
+                    },
+                    progress,
+                );
+            }
             let cab = iso.find("DATA1.CAB")?.with_context(|| {
                 format!(
                     "{}: this disc has no DATA1.CAB; it is not the game's disc (volume {:?})",
@@ -215,6 +253,10 @@ fn check_installed(dir: &Path, want: &[(String, [u8; 32])]) -> Result<()> {
         .context("manifest has the exe")?;
     let exe = dir.join("BIN").join("dengo3k.exe");
     let data = std::fs::read(&exe).with_context(|| format!("reading {}", exe.display()))?;
+    // A tree converted from the Dreamcast release carries a data image, not the PC exe.
+    if shuppatsu_formats::exe::Exe::parse(&data).is_ok_and(|e| dreamcast::exe::is_synthesized(&e)) {
+        return Ok(());
+    }
     if &sha256(&data) != hash {
         bail!(
             "{}: this is not the {VARIANT} release of the game (its dengo3k.exe differs); only \
@@ -233,14 +275,7 @@ fn unpack(
     progress: &mut dyn FnMut(&Progress),
 ) -> Result<PathBuf> {
     let cab = Cabinet::read(src).context("reading the disc's InstallShield cabinet")?;
-    let dest = import_dir().context("no folder for the game data (HOME / LOCALAPPDATA unset)")?;
-    let parent = dest.parent().context("import folder has a parent")?;
-    std::fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
-    let staging = parent.join("game.partial");
-    if staging.exists() {
-        std::fs::remove_dir_all(&staging)
-            .with_context(|| format!("removing {}", staging.display()))?;
-    }
+    let (staging, dest) = staging()?;
 
     let mut p = Progress {
         total: cab.files.iter().map(|f| u64::from(f.expanded_size)).sum(),
@@ -281,15 +316,97 @@ fn unpack(
             want.len()
         );
     }
+    finish(&staging, &dest, VARIANT)?;
+    p.file.clear();
+    progress(&p);
+    Ok(dest)
+}
+
+/// A fresh staging folder next to [`import_dir`], and the import folder itself.
+fn staging() -> Result<(PathBuf, PathBuf)> {
+    let dest = import_dir().context("no folder for the game data (HOME / LOCALAPPDATA unset)")?;
+    let parent = dest.parent().context("import folder has a parent")?;
+    std::fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
+    let staging = parent.join("game.partial");
+    if staging.exists() {
+        std::fs::remove_dir_all(&staging)
+            .with_context(|| format!("removing {}", staging.display()))?;
+    }
+    Ok((staging, dest))
+}
+
+/// Marks the staging folder as a finished import of `variant` and moves it into place.
+fn finish(staging: &Path, dest: &Path, variant: &str) -> Result<()> {
     std::fs::write(
         staging.join(MARKER),
-        format!("# Written by shuppatsu after a verified import.\nvariant = \"{VARIANT}\"\n"),
+        format!("# Written by shuppatsu after a verified import.\nvariant = \"{variant}\"\n"),
     )?;
     if dest.exists() {
-        std::fs::remove_dir_all(&dest).with_context(|| format!("removing {}", dest.display()))?;
+        std::fs::remove_dir_all(dest).with_context(|| format!("removing {}", dest.display()))?;
     }
-    std::fs::rename(&staging, &dest)
-        .with_context(|| format!("moving {} to {}", staging.display(), dest.display()))?;
+    std::fs::rename(staging, dest)
+        .with_context(|| format!("moving {} to {}", staging.display(), dest.display()))
+}
+
+/// Converts the Dreamcast release into the PC tree (docs/re/dreamcast.md): every disc file
+/// is checked against `data-manifest/dreamcast.toml` as it is read, the routes and model
+/// parts against the PC's hashes as they are written. `read` gives a disc file by name.
+fn import_dreamcast(
+    read: &mut dyn FnMut(&str) -> Result<Vec<u8>>,
+    progress: &mut dyn FnMut(&Progress),
+) -> Result<PathBuf> {
+    let dc = parse_manifest(DC_MANIFEST, "");
+    let pc = parse_manifest(MANIFEST, MANIFEST_PREFIX);
+    let (staging, dest) = staging()?;
+    let mut p = Progress {
+        total: pc
+            .iter()
+            .filter(|f| dreamcast::provides(f))
+            .map(|f| f.size)
+            .sum(),
+        ..Progress::default()
+    };
+    let mut read_checked = |name: &str| -> shuppatsu_formats::Result<Vec<u8>> {
+        let fail = |detail: String| shuppatsu_formats::FormatError::Invalid {
+            what: "Dreamcast disc",
+            detail,
+        };
+        let want = dc
+            .iter()
+            .find(|f| f.path.eq_ignore_ascii_case(name))
+            .ok_or_else(|| fail(format!("{name} is not a file of the Dreamcast disc")))?;
+        let data = read(name).map_err(|e| fail(format!("{e:#}")))?;
+        if sha256(&data) != want.sha256 {
+            return Err(fail(format!(
+                "{name} differs from the Dreamcast disc's: the image is damaged or a different \
+                 release"
+            )));
+        }
+        Ok(data)
+    };
+    let mut written = 0;
+    dreamcast::convert_disc(&pc, &mut read_checked, &mut |f, data| {
+        p.file.clone_from(&f.path);
+        progress(&p);
+        let out = staging.join(&f.path);
+        let io = |e: std::io::Error| shuppatsu_formats::FormatError::Invalid {
+            what: "import",
+            detail: format!("writing {}: {e}", out.display()),
+        };
+        if let Some(d) = out.parent() {
+            std::fs::create_dir_all(d).map_err(io)?;
+        }
+        std::fs::write(&out, &data).map_err(io)?;
+        p.done += f.size;
+        written += 1;
+        Ok(())
+    })
+    .context("converting the Dreamcast disc")?;
+    let expected = pc.iter().filter(|f| dreamcast::provides(f)).count();
+    if written != expected {
+        bail!("the conversion wrote {written} of the {expected} game files");
+    }
+    finish(&staging, &dest, DC_VARIANT)?;
     p.file.clear();
     progress(&p);
     Ok(dest)
@@ -297,19 +414,33 @@ fn unpack(
 
 /// The manifest's installed files: `(path below the install folder, sha256)`.
 fn manifest() -> Vec<(String, [u8; 32])> {
+    parse_manifest(MANIFEST, MANIFEST_PREFIX)
+        .into_iter()
+        .map(|f| (f.path, f.sha256))
+        .collect()
+}
+
+/// The files of a manifest below `prefix` (prefix removed), with sizes and hashes.
+fn parse_manifest(text: &str, prefix: &str) -> Vec<PcFile> {
     let mut out = Vec::new();
-    let mut path = None;
-    for line in MANIFEST.lines() {
+    let (mut path, mut size) = (None, 0);
+    for line in text.lines() {
         if let Some(p) = line.strip_prefix("path = \"") {
             path = p
                 .strip_suffix('"')
-                .and_then(|p| p.strip_prefix(MANIFEST_PREFIX))
+                .and_then(|p| p.strip_prefix(prefix))
                 .map(str::to_owned);
+        } else if let Some(s) = line.strip_prefix("size = ") {
+            size = s.trim().parse().unwrap_or(0);
         } else if let Some(h) = line.strip_prefix("sha256 = \"")
             && let Some(p) = path.take()
             && let Some(hash) = parse_hex(h.trim_end_matches('"'))
         {
-            out.push((p, hash));
+            out.push(PcFile {
+                path: p,
+                size,
+                sha256: hash,
+            });
         }
     }
     out

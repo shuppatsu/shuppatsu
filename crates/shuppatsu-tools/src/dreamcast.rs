@@ -12,8 +12,7 @@ use shuppatsu_formats::dreamcast::cg::{Cg1, DcTilemap, parse_tbl as parse_dc_tbl
 use shuppatsu_formats::dreamcast::exe::synthesize;
 use shuppatsu_formats::dreamcast::map::{Map, Segment};
 
-/// The committed map.
-const MAP: &str = include_str!("../../../data-manifest/dreamcast-map.txt");
+use shuppatsu_formats::dreamcast::MAP;
 use shuppatsu_formats::exe::Exe;
 use std::path::{Path, PathBuf};
 
@@ -989,6 +988,13 @@ fn map(pc_dir: &Path, dc_dir: &Path, reads: &[(u32, u32)], out: Option<&Path>) -
             m.own_palette.push(u16::try_from(*i)?);
         }
     }
+    // Dreamcast-only sprites in direct colour have no PC palette to fit.
+    for (n, &d) in m.extra.iter().enumerate() {
+        if !dc_maps[usize::from(d)].indexed {
+            m.own_palette.push(m.pc_sprites + u16::try_from(n)?);
+        }
+    }
+    m.own_palette.sort_unstable();
     println!(
         "palettes: {} sprites re-indexed into PC palettes, {} with their own",
         m.quantise.len(),

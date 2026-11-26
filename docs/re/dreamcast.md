@@ -174,8 +174,32 @@ and opaque black → `0x0020`, the 1024² page halved.
 `LOVE_DC_F.SFD`: a Sofdec stream (MPEG-1 system layer, MPEG-1 video, CRI ADX audio), played
 by the exe's `PLAYSFD` code.
 
-## 8. Fallbacks for PC-only content — open
+## 8. PC-only content
 
-Six sprite ids the port names have no Dreamcast art: `TBL_MASCON`, `TBL_BRAKE`,
-`TBL_FIRST_TEXT` (controller calibration), `TBL_REPLAY` (route select), `TBL_PLATE_ARROW`
-(HUD), `TBL_MONITOR` (result).
+The Dreamcast exe has no PC keyboard, DirectInput or rumble code, but its players use PC
+devices. For a Dreamcast import (`exe::is_synthesized`) the port uses the PC's values, all
+documented in docs/re/input.md: the binding table (0x47c980, §4), the joystick thresholds (the
+immediates of 0x4341c0, §4.3–4.5), the default calibration (0x48c434, §5) and the jolt
+(0x434064, 0x434993…, §11.1). **decided**
+
+Six sprite ids the port names have no Dreamcast art (converted as empty tilemaps): `TBL_MASCON`,
+`TBL_BRAKE`, `TBL_FIRST_TEXT` (controller calibration), `TBL_REPLAY` (route select),
+`TBL_PLATE_ARROW` (HUD), `TBL_MONITOR` (result). **open**: they need fallbacks.
+
+## 9. The import — confirmed
+
+`shuppatsu import <cue, gdi or folder>` (and the setup screen) recognises the Dreamcast disc by
+its high-density track (§1) or a folder holding `DENGO3K.EXE` and `CG1.ROM`. Every disc file is
+checked against `data-manifest/dreamcast.toml` as it is read; `dreamcast::convert_disc` writes
+the PC's tree (the exe image, routes and parts — checked against the PC's own hashes, since
+they are the PC's files padded —, textures, sprites, music, effects); the marker says
+`variant = "dreamcast"`. The PC's `komachi.dat` is not written yet (§7). From the redump image:
+177 MB in under a second (warm cache).
+
+Sprites (§3.1, §3.2, §5): the converted `tbl.rom` has the PC's ids then the Dreamcast-only
+sprites; its `cg.rom` holds the `cg2.rom` tiles, then tiles made from the direct-colour cells:
+re-indexed into a PC palette where the map says `quantise`, else into a palette of their own
+(median cut, shared by up to 8 consecutive sprites), carried in a trailer of the converted
+`cg.rom` (`cg::ArtPalettes`, magic `SHPARTPL`). The renderer draws a tilemap that has an art
+palette with it, whatever palette its slot names (`SpriteBank::resolve_art_palettes`; layer
+palettes 128..255).
