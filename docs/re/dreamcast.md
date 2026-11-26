@@ -243,9 +243,19 @@ palettes 128..255).
 - **Function starts**: the exe's `.pdata` lists all 2092 functions; Ghidra's analysis finds 70 %
   of them. `scripts/ghidra/CreatePdataFunctions.java` adds the rest; the map tool reads `.pdata`
   itself.
-- **Next**: the exit dialog for Dreamcast data (port-drawn per the decision: the quit dialog's
-  frame and はい/いいえ, title as port text via a `ui` catalogue key); the title menu's item 4
-  (Dreamcast ロード・セーブ vs the PC's ゲーム終了) and the English catalogue for the Dreamcast
-  sheets; the departure HUD (PC 0x4124f0) and intro chase (0x408f40) values in x86 code; the
-  remaining tables in §3.5 (ending credits, coupling HUD, attract posters, menus); fallbacks
-  for the six PC-only sprites.
+- **Exit dialog** (decided: port-drawn): the quit dialog's frame, layout and はい/いいえ with
+  the title as port text (`ui.exit_title`). **done**
+- **Attract items and code pointers**: the attract table is DC 0xce0e8 (13 function pointers in
+  the PC's order); `code` records pair Dreamcast and PC functions wherever a table points
+  into code on both sides (27 pairs), so the port still knows the items by their PC function.
+  **confirmed**
+- **Stack tables** (`stack` records): the intro chase offsets (PC 0x408f40; DC 0x33d78 stores
+  the same 20 values in order, **confirmed**) and the star-mark offsets (PC 0x4124f0; DC 0x3f824
+  builds each stage's row from immediates, every value of all 21 rows occurs there,
+  **likely**) sit in the image as plain i32 at the function's address (`code::stack_values`).
+- **The game runs on an imported Dreamcast disc**: attract, the driving view with the full HUD,
+  the continue prompt (with the Dreamcast's own 'press the START button' balloon).
+- **Next**: the title menu's item 4 (Dreamcast ロード・セーブ vs the PC's ゲーム終了) and the
+  English catalogue for the Dreamcast's own sheets; the remaining tables of §3.5 (ending
+  credits, coupling HUD, attract posters, menus); fallbacks for the six PC-only sprites; data
+  tests that assert PC values need Dreamcast expectations; a play-through of every screen.

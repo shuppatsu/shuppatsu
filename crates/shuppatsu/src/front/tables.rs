@@ -102,6 +102,9 @@ pub const ROUTE_COUNT: usize = 20;
 const CALIBRATION_TITLES: u32 = 0x48c478;
 /// Exit confirmation 終了しますか? (`Dialog_Run(0x47c848, 1)` in 0x42bb90).
 const EXIT_DIALOG: u32 = 0x47c848;
+/// The pause menu's quit confirmation (運転を中止しますか?, menus.md §8): its frame, layout and
+/// はい/いいえ serve the exit dialog of a Dreamcast import.
+const QUIT_DIALOG: u32 = 0x47c820;
 
 /// The legend descriptors of one header style, by role.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -193,6 +196,19 @@ fn descs<const N: usize>(exe: &Exe<'_>, va: u32) -> Result<[TextDesc; N]> {
 }
 
 /// A −1 terminated i32 list of tilemap ids.
+/// The exit confirmation. The Dreamcast release has none (no way to quit to a desktop), so for a
+/// Dreamcast import it is the quit confirmation's frame, layout and はい/いいえ with a title
+/// the port draws as text (title −1; docs/re/dreamcast.md §3.5, decided).
+fn exit_dialog(exe: &Exe<'_>) -> Result<Dialog> {
+    if crate::input::is_dreamcast(exe) {
+        return Ok(Dialog {
+            title: -1,
+            ..dialog(exe, QUIT_DIALOG)?
+        });
+    }
+    dialog(exe, EXIT_DIALOG)
+}
+
 fn id_list(exe: &Exe<'_>, va: u32, max: usize) -> Result<Vec<i16>> {
     let r = exe.reader_at(va, 4 * max, WHAT)?;
     let mut out = Vec::new();
@@ -406,7 +422,7 @@ impl FrontTables {
             board_stations: id_list(exe, BOARD_STATIONS, 32)?,
             board_routes,
             calibration_titles: descs(exe, CALIBRATION_TITLES)?,
-            exit_dialog: dialog(exe, EXIT_DIALOG)?,
+            exit_dialog: exit_dialog(exe)?,
         };
         ensure!(
             t.board_layout.len() == 5,

@@ -75,12 +75,19 @@ pub struct SheetTables {
 impl SheetTables {
     pub fn read(exe: &Exe<'_>) -> Result<Self> {
         let mut descriptors = HashMap::new();
-        for &(sheet, tables) in SHEETS {
+        // Data from the Dreamcast release names its own sheets where the PC has some (the title
+        // items, the dialog texts: docs/re/dreamcast.md §3.5); the catalogue describes the PC's,
+        // so such a sheet is left out and its art shows as it is.
+        let dreamcast = crate::input::is_dreamcast(exe);
+        'sheets: for &(sheet, tables) in SHEETS {
             let mut rects = Vec::new();
             for &(va, n) in tables {
                 let r = exe.reader_at(va, 6 * n, "sheet descriptors")?;
                 for i in 0..n {
                     let tbl = r.u16(6 * i)?;
+                    if dreamcast && tbl != sheet {
+                        continue 'sheets;
+                    }
                     ensure!(
                         tbl == sheet,
                         "descriptor {va:#x}+{i} names tbl {tbl:#x}, expected sheet {sheet:#x}"
@@ -705,6 +712,13 @@ impl Locale {
     pub fn from_catalogue(cat: &Catalogue, sheets: &SheetTables) -> Result<Self> {
         let mut map = HashMap::new();
         for e in &cat.entries {
+            // A sheet [`SheetTables::read`] left out (Dreamcast data) has no translations.
+            if let Key::Sheet { tbl, .. } = &e.key
+                && !sheets.descriptors.contains_key(tbl)
+                && SHEETS.iter().any(|(s, _)| s == tbl)
+            {
+                continue;
+            }
             let (tbl, rect) = e.key.resolve(sheets)?;
             ensure!(
                 map.insert((tbl, rect), e.text.clone()).is_none(),

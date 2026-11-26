@@ -1456,8 +1456,11 @@ limit_lifted = "Speed limit lifted."
 [ui]
 # Game-data setup screen (crates/shuppatsu/src/setup.rs), shown when no game data is found.
 setup_title = "Game data"
-setup_intro = "Choose your disc image (.cue, .mds, .mdf, .bin or .iso), a copy of the disc, or an installed game."
+setup_intro = "Choose your disc image (.cue, .gdi, .mds, .mdf, .bin or .iso), a copy of the disc, or an installed game."
 setup_intro2 = "It is checked and copied once; afterwards the game starts by itself. You can also drop it onto this window."
+# The exit confirmation drawn by the port for data from the Dreamcast release, which has no
+# exit dialog of its own (docs/re/dreamcast.md §3.5).
+exit_title = "Quit the game?"
 setup_places = "Places"
 setup_empty = "This folder is empty or cannot be read."
 setup_keys = "Up/Down choose   Enter open or use   Backspace parent folder   Esc quit"

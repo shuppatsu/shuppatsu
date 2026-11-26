@@ -32,6 +32,27 @@ fn absolute_operand_len(code: &[u8], i: usize) -> Option<usize> {
 /// stores `mov [esp + disp], r32` / `mov [esp + disp], imm32` with 8- or 32-bit displacements.
 /// The array starts at `[esp]` after the `sub`. The run ends at the first other instruction;
 /// every entry must have been written by then.
+/// The stack table built by the function at `va` (its first `code_len` bytes, [`stack_table`]);
+/// in an image built from the Dreamcast release ([`crate::dreamcast::exe`]), whose code is not
+/// x86, the values sit there as `len` plain i32 (`stack` records of the map).
+pub fn stack_values(
+    exe: &crate::exe::Exe<'_>,
+    va: u32,
+    code_len: usize,
+    len: usize,
+) -> Result<Vec<i32>> {
+    if crate::dreamcast::exe::is_synthesized(exe) {
+        let b = exe.bytes_at(va, 4 * len)?;
+        return Ok(b
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| i32::from_le_bytes(*c))
+            .collect());
+    }
+    stack_table(exe.bytes_at(va, code_len)?, len)
+}
+
 pub fn stack_table(code: &[u8], len: usize) -> Result<Vec<i32>> {
     let byte = |i: usize| code.get(i).copied().ok_or_else(|| bad("truncated"));
     let imm = |i: usize| -> Result<i32> {

@@ -232,7 +232,12 @@ impl CabTables {
             strip_olive: u32s::<STRIP_COLOURS>(exe, STRIP_OLIVE)?,
             strip_green: u32s::<STRIP_COLOURS>(exe, STRIP_GREEN)?,
             strip_extra: u32s::<STRIP_COLOURS>(exe, STRIP_EXTRA)?,
-            star_offsets: star_offsets(exe.bytes_at(STAR_CODE, STAR_CODE_LEN)?)?,
+            star_offsets: star_rows(&crate::code::stack_values(
+                exe,
+                STAR_CODE,
+                STAR_CODE_LEN,
+                STAR_SLOTS * STAR_ROWS,
+            )?),
             caption_pos: pos(exe, CAPTION_POS)?,
             time_up_advice_pos: pos(exe, TIME_UP_ADVICE_POS)?,
             dial_pos: pos(exe, DIAL_POS)?,
@@ -246,12 +251,18 @@ impl CabTables {
 /// Reads the star-mark offset table that 0x4124f0 builds on its stack (`int local_540[336]`)
 /// from the run of stores after its prologue ([`crate::code::stack_table`]).
 pub fn star_offsets(code: &[u8]) -> Result<[[i32; STAR_SLOTS]; STAR_ROWS]> {
-    let table = crate::code::stack_table(code, STAR_SLOTS * STAR_ROWS)?;
+    Ok(star_rows(&crate::code::stack_table(
+        code,
+        STAR_SLOTS * STAR_ROWS,
+    )?))
+}
+
+fn star_rows(table: &[i32]) -> [[i32; STAR_SLOTS]; STAR_ROWS] {
     let mut out = [[0; STAR_SLOTS]; STAR_ROWS];
-    for (k, v) in table.into_iter().enumerate() {
-        out[k / STAR_SLOTS][k % STAR_SLOTS] = v;
+    for (k, v) in table.iter().enumerate().take(STAR_SLOTS * STAR_ROWS) {
+        out[k / STAR_SLOTS][k % STAR_SLOTS] = *v;
     }
-    Ok(out)
+    out
 }
 
 #[cfg(test)]

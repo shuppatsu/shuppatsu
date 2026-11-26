@@ -10,7 +10,7 @@
 use super::snd;
 use crate::screens::tables::{Dialog, TextDesc};
 use crate::screens::{MenuInput, Sfx};
-use shuppatsu_render::sprites::SpriteLayer;
+use shuppatsu_render::sprites::{Paint, SpriteLayer, TextStyle, WidgetKind};
 
 const SLOT_STAR: usize = 0x87;
 const SLOT_TITLE: usize = 0x88;
@@ -25,6 +25,9 @@ const TAIL_TICKS: u32 = 3;
 const START_CURSOR: i32 = 1;
 const SCREEN: (i16, i16) = (640, 480);
 
+/// The string IDs of the catalogues' `[ui]` sections the dialog uses.
+pub const UI_IDS: &[&str] = &["exit_title"];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum State {
     Opening,
@@ -38,6 +41,9 @@ pub struct ExitConfirm {
     frame_size: (i16, i16),
     cursor: i32,
     state: State,
+    /// The title as port text, for a dialog whose title has no art ([`Dialog::title`] −1: the
+    /// Dreamcast release has no exit dialog, docs/re/dreamcast.md §3.5).
+    port_title: Option<String>,
 }
 
 fn clear(l: &mut SpriteLayer) {
@@ -55,7 +61,56 @@ impl ExitConfirm {
             frame_size,
             cursor: START_CURSOR,
             state: State::Opening,
+            port_title: None,
         }
+    }
+
+    /// Draws `title` as text where the dialog has no title art.
+    pub fn with_port_title(mut self, title: String) -> Self {
+        self.port_title = Some(title);
+        self
+    }
+
+    /// The port-drawn title (while the dialog is up), centred in the frame at the title's row,
+    /// in the palette colour nearest the dark brown of the Dreamcast's dialog titles.
+    fn draw_port_title(&self, l: &mut SpriteLayer) {
+        let Some(title) = self.port_title.as_ref().filter(|_| self.dialog.title < 0) else {
+            return;
+        };
+        let index = l
+            .palettes
+            .get(usize::from(PAL))
+            .and_then(Option::as_ref)
+            .map_or(1, |p| {
+                (1..=255u8)
+                    .min_by_key(|&i| {
+                        let [r, g, b, _] = p.rgba(i);
+                        let d = |a: u8, t: i32| (i32::from(a) - t).pow(2);
+                        d(r, 0x70) + d(g, 0x30) + d(b, 0x10)
+                    })
+                    .unwrap_or(1)
+            });
+        let (fx, fy) = self.origin();
+        let style = TextStyle::plain(
+            Paint {
+                palette: PAL,
+                index,
+            },
+            Some(22.0),
+        );
+        l.add_widget(
+            LAYER,
+            [
+                f32::from(fx),
+                f32::from(fy + i16::from(self.dialog.title_y)),
+                f32::from(self.frame_size.0),
+                32.0,
+            ],
+            WidgetKind::Text {
+                text: title.clone(),
+                style,
+            },
+        );
     }
 
     fn origin(&self) -> (i16, i16) {
@@ -98,21 +153,24 @@ impl ExitConfirm {
             }
             State::Opening => {
                 super::put(l, SLOT_FRAME, d.frame, fx, fy, PAL, LAYER);
-                let title = t(i32::from(d.title));
-                let x = (SCREEN.0 - i16::from(title.w) * 16) / 2;
-                super::text(
-                    l,
-                    SLOT_TITLE,
-                    title,
-                    x,
-                    fy + i16::from(d.title_y),
-                    PAL,
-                    LAYER,
-                );
+                if d.title >= 0 {
+                    let title = t(i32::from(d.title));
+                    let x = (SCREEN.0 - i16::from(title.w) * 16) / 2;
+                    super::text(
+                        l,
+                        SLOT_TITLE,
+                        title,
+                        x,
+                        fy + i16::from(d.title_y),
+                        PAL,
+                        LAYER,
+                    );
+                }
+                self.draw_port_title(l);
                 self.state = State::Open;
                 return None;
             }
-            State::Open => {}
+            State::Open => self.draw_port_title(l),
         }
         if input.pause {
             self.close(false, l);

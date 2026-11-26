@@ -790,11 +790,14 @@ impl App {
                             if let Some(s) = r.sound.as_mut() {
                                 s.set_paused(true);
                             }
-                            Screen::Exit(ExitConfirm::new(
-                                t.exit_dialog.clone(),
-                                self.defs.exit_frame,
-                                &mut r.layer,
-                            ))
+                            Screen::Exit(
+                                ExitConfirm::new(
+                                    t.exit_dialog.clone(),
+                                    self.defs.exit_frame,
+                                    &mut r.layer,
+                                )
+                                .with_port_title(self.ui.get("exit_title").to_owned()),
+                            )
                         }
                         TitleChoice::Calibrate => {
                             Screen::Calibrate(CalibrationScreen::new(t, &mut r.layer))

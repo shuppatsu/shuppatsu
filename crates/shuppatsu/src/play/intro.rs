@@ -23,7 +23,7 @@ use crate::screens::flow::WorldView;
 use crate::slots;
 use anyhow::{Context, Result};
 use shuppatsu_engine::traffic::{PlacedTrain, SpawnRequest};
-use shuppatsu_formats::code::stack_table;
+use shuppatsu_formats::code::stack_values;
 use shuppatsu_formats::exe::Exe;
 use shuppatsu_formats::hud::{MODE_640, RES_MODES};
 use shuppatsu_render::sprites::Anchor;
@@ -156,7 +156,7 @@ impl IntroRow {
                 sound_at: f(8)?,
             })
         } else {
-            let offsets = stack_table(exe.bytes_at(CHASE_CODE, CHASE_CODE_LEN)?, STAGES)?;
+            let offsets = stack_values(exe, CHASE_CODE, CHASE_CODE_LEN, STAGES)?;
             let row = exe.reader_at(CHASE_ROWS + 4 * s, 4, WHAT)?.i32(0)?;
             Kind::Chase(Chase {
                 row: usize::try_from(row).context("chase model row")?,
@@ -548,7 +548,10 @@ mod tests {
         assert_eq!(r.sound, 0x1a3);
         assert!(matches!(r.kind, Kind::FlyBy(FlyBy { sound_at: 70, .. })));
         assert_eq!(IntroRow::read(&exe, 0).unwrap(), Some(chase_row()));
-        let offsets = stack_table(exe.bytes_at(CHASE_CODE, CHASE_CODE_LEN).unwrap(), STAGES);
+        let offsets = shuppatsu_formats::code::stack_table(
+            exe.bytes_at(CHASE_CODE, CHASE_CODE_LEN).unwrap(),
+            STAGES,
+        );
         assert_eq!(
             offsets.unwrap(),
             [

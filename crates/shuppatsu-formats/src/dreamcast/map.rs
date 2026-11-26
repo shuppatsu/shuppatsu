@@ -20,8 +20,14 @@
 //!                                    (10 bytes, 640×480), then a row with x = −1; <rows> lists
 //!                                    the Dreamcast row of each PC row, or `x<slot>` for a
 //!                                    PC-only row (placed off the canvas), comma-separated
+//! code <dc-va> <pc-va>               a Dreamcast function that is a PC function: code pointers in
+//!                                    tables translate through these (the port knows some table
+//!                                    entries by their PC function, e.g. the attract items)
 //! mode <pc-va> <value>              a per-resolution-mode array of the PC (4 × i32): the Dreamcast
 //!                                    has one mode, 640×480, and this value for it
+//! stack <pc-va> <values>             a table the PC builds on the stack in the function at pc-va
+//!                                    (i32, comma-separated) and the Dreamcast in its own code:
+//!                                    the image holds them there as plain i32
 //! const <pc-va> <hex bytes>         a small constant the Dreamcast keeps in its code's literal
 //!                                    pools instead of its data (rule 4 of CLAUDE.md: a small
 //!                                    verified constant with its source address)
@@ -78,6 +84,10 @@ pub struct Map {
     pub sprite_fields: Vec<u32>,
     /// Slot-layout tables.
     pub layouts: Vec<Layout>,
+    /// Dreamcast functions and the PC functions they are: `(dc_va, pc_va)`, ascending.
+    pub code: Vec<(u32, u32)>,
+    /// Stack tables: `(pc function VA, values)`.
+    pub stacks: Vec<(u32, Vec<i32>)>,
     /// Per-mode arrays (4 × i32 at the PC VA) and their 640×480 value.
     pub modes: Vec<(u32, i32)>,
     /// Constants at PC VAs that no segment covers: `(va, bytes)`, ascending.
@@ -143,6 +153,14 @@ impl Map {
                         .collect::<Option<Vec<_>>>()
                         .ok_or_else(bad)?,
                 }),
+                ["code", d, p] => m.code.push((hex(d)?, hex(p)?)),
+                ["stack", p, v] => m.stacks.push((
+                    hex(p)?,
+                    v.split(',')
+                        .map(|x| x.parse().ok())
+                        .collect::<Option<_>>()
+                        .ok_or_else(bad)?,
+                )),
                 ["mode", p, v] => m.modes.push((hex(p)?, v.parse().map_err(|_| bad())?)),
                 ["const", p, bytes] => m.consts.push((hex(p)?, unhex(bytes).ok_or_else(bad)?)),
                 _ => return Err(bad()),
@@ -215,6 +233,13 @@ impl Map {
                 rows.join(",")
             ));
         }
+        for (d, p) in &self.code {
+            s.push_str(&format!("code {d:#x} {p:#x}\n"));
+        }
+        for (va, v) in &self.stacks {
+            let v: Vec<String> = v.iter().map(i32::to_string).collect();
+            s.push_str(&format!("stack {va:#x} {}\n", v.join(",")));
+        }
         for (va, v) in &self.modes {
             s.push_str(&format!("mode {va:#x} {v}\n"));
         }
@@ -269,6 +294,12 @@ impl Map {
             .iter()
             .find(|g| (g.dc_va..g.dc_va + g.len).contains(&dc_va))
             .map(|g| g.pc_va + (dc_va - g.dc_va))
+            .or_else(|| {
+                self.code
+                    .binary_search_by_key(&dc_va, |c| c.0)
+                    .ok()
+                    .map(|i| self.code[i].1)
+            })
     }
 }
 
@@ -301,6 +332,8 @@ mod tests {
             sprite_fields: vec![0x1008],
             consts: vec![(0x1030, vec![0, 0, 0xc8, 0x41])],
             modes: vec![(0x1050, -3)],
+            stacks: vec![(0x40_8f40, vec![85, -2])],
+            code: vec![(0x2000, 0x40_1000)],
             layouts: vec![Layout {
                 pc_va: 0x1040,
                 dc_va: 0x600,
@@ -319,6 +352,7 @@ mod tests {
         assert_eq!(m.dc_va(0x1010), None);
         assert_eq!(m.dc_va(0x1024), Some(0x404));
         assert_eq!(m.pc_va(0x404), Some(0x1024));
+        assert_eq!(m.pc_va(0x2000), Some(0x40_1000));
         assert!(Map::parse("seg 1 10 0\nseg 8 1 0\n").is_err());
         assert!(Map::parse("bogus 1\n").is_err());
     }

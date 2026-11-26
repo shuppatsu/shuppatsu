@@ -117,6 +117,24 @@ const MODE_ARRAYS: &[(u32, &str)] = &[
     (0x467690, "girl y: 0x30 at DC 0x43340"),
 ];
 
+/// Tables the PC builds on the stack (`code::stack_table`): `(function VA, code bytes, values,
+/// evidence)`. The Dreamcast stores the same values from its own code (docs/re/dreamcast.md
+/// §3.6), so the image carries the PC's, read here from the PC code.
+const STACKS: &[(u32, usize, usize, &str)] = &[
+    (
+        0x408f40,
+        0xa5,
+        20,
+        "intro chase offsets: DC 0x33d78 stores the same 20 values in order",
+    ),
+    (
+        0x4124f0,
+        0x1000,
+        336,
+        "star-mark offsets: DC 0x3f824 builds each stage's row from the same immediates (every value of all 21 rows occurs there)",
+    ),
+];
+
 /// Function starts from a Windows CE image's `.pdata` section (8-byte entries, the start VA
 /// first), ascending: every function the compiler emitted.
 fn pdata_starts(exe: &Exe<'_>) -> Vec<u32> {
@@ -529,6 +547,14 @@ const HINTS: &[Hint] = &[
         len: 0x2c,
         dc_va: 0x982cc,
         sprites: &[0, 0x10, 0x20],
+    },
+    // Attract items: 13 function pointers then 0 (PC 0x484e30 for Attract_Run 0x402700, DC
+    // 0xce0e8: the same sequence, four photo items in a row).
+    Hint {
+        pc_va: 0x484e30,
+        len: 0x38,
+        dc_va: 0xce0e8,
+        sprites: &[],
     },
     // Dialog texts: {u16 sheet, u8 col, u8 row, u8 w, u8 h} × 29 (PC 0x48bbb0, DC 0xcc3cc).
     Hint {
@@ -1247,6 +1273,34 @@ fn map(
     m.segments = em.segments;
     m.pointers = em.pointers;
     m.sprite_fields = em.sprite_fields;
+    // Functions: a pointer field that points into code on both sides pairs the two functions.
+    let in_text = |e: &Exe<'_>, v: u32| {
+        e.sections()
+            .any(|(n, va, len)| n == ".text" && (va..va + len).contains(&v))
+    };
+    let mut code: std::collections::BTreeMap<u32, Option<u32>> = std::collections::BTreeMap::new();
+    for &va in &m.pointers {
+        let (Ok(pv), Some(dv)) = (
+            pc_exe.u32_at(va),
+            m.dc_va(va).and_then(|d| dc_exe.u32_at(d).ok()),
+        ) else {
+            continue;
+        };
+        if in_text(&pc_exe, pv) && in_text(&dc_exe, dv) {
+            let e = code.entry(dv).or_insert(Some(pv));
+            if *e != Some(pv) {
+                *e = None; // conflicting pairs: not the same function
+            }
+        }
+    }
+    m.code = code
+        .into_iter()
+        .filter_map(|(d, p)| Some((d, p?)))
+        .collect();
+    println!(
+        "exe: {} functions paired through code pointers",
+        m.code.len()
+    );
     let (layouts, problems) = layout_tables(&pc_exe, &dc_exe);
     println!("exe: {} slot-layout tables", layouts.len());
     for p in &problems {
@@ -1256,6 +1310,15 @@ fn map(
     m.modes = MODE_ARRAYS
         .iter()
         .map(|&(va, _)| Ok((va, pc_exe.u32_at(va + 4)? as i32)))
+        .collect::<Result<_>>()?;
+    m.stacks = STACKS
+        .iter()
+        .map(|&(va, code, n, _)| {
+            Ok((
+                va,
+                shuppatsu_formats::code::stack_table(pc_exe.bytes_at(va, code)?, n)?,
+            ))
+        })
         .collect::<Result<_>>()?;
     m.consts = code_constants(&pc_exe, &dc_exe, &em.unmapped, reads);
     println!(

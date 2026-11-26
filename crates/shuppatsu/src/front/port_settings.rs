@@ -436,6 +436,7 @@ const UI_IDS: &[&str] = &[
 pub fn known_ui_key(k: &str) -> bool {
     UI_IDS.contains(&k)
         || crate::setup::UI_IDS.contains(&k)
+        || super::dialog::UI_IDS.contains(&k)
         || ITEMS
             .iter()
             .any(|i| k == i.key || k.strip_suffix("_desc") == Some(i.key))
@@ -447,6 +448,7 @@ pub fn ui_ids() -> impl Iterator<Item = String> {
     UI_IDS
         .iter()
         .chain(crate::setup::UI_IDS)
+        .chain(super::dialog::UI_IDS)
         .map(|s| (*s).to_owned())
         .chain(
             ITEMS

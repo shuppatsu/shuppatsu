@@ -127,6 +127,10 @@ pub fn synthesize(dc: &[u8], map: &Map) -> Result<(Vec<u8>, Report)> {
             None => report.sprites.push(va),
         }
     }
+    for (va, values) in &map.stacks {
+        let bytes = values.iter().flat_map(|v| v.to_le_bytes()).collect();
+        sections.push((".stack".to_owned(), *va, bytes));
+    }
     for (name, va, len) in dc.sections() {
         if name == ".rdata" || name == ".data" {
             let bytes = dc.bytes_at(va, len as usize)?.to_vec();

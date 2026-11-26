@@ -11,8 +11,10 @@ name = "日本語"
 [ui]
 # ゲームデータの設定画面（crates/shuppatsu/src/setup.rs）。ゲームデータが見つからないときに表示。
 setup_title = "ゲームデータ"
-setup_intro = "ディスクイメージ（.cue・.mds・.mdf・.bin・.iso）、ディスクのコピー、またはインストール済みのゲームを選んでください。"
+setup_intro = "ディスクイメージ（.cue・.gdi・.mds・.mdf・.bin・.iso）、ディスクのコピー、またはインストール済みのゲームを選んでください。"
 setup_intro2 = "一度だけ確認してコピーします。次回からは自動で起動します。このウィンドウにドロップすることもできます。"
+# ドリームキャスト版のデータで使う終了確認（ドリームキャスト版には終了ダイアログがない）。
+exit_title = "終了しますか？"
 setup_places = "場所"
 setup_empty = "このフォルダーは空か、読み込めません。"
 setup_keys = "上下キー 選択   Enter 開く・使う   Backspace 上のフォルダー   Esc 終了"
