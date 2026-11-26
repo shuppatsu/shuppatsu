@@ -1,0 +1,137 @@
+# The Dreamcast release as a data source
+
+The Dreamcast release of the 3000-bandai edition (Taito, GD-ROM, product T-1102M, V1.001,
+1999-12-12, region J) is a **Windows CE build of the same game**: `DENGO3K.EXE` is an SH-4 PE
+(machine 0x1a6, subsystem 9 = Windows CE, image base 0x10000) with the CE system DLLs beside
+it. Its data files mostly keep the PC names and layouts. The goal is that a player who owns only
+the Dreamcast disc can play: the import converts that disc once into the PC layout the port
+reads, so nothing after the import knows which disc the data came from.
+
+Status: **in progress**. Done: reading the disc (§1), textures (§4), the 2D file formats (§5),
+the map's model and its generator (§3). Open: the conversion and import, audio (§6), the movie
+(§7), the exe values that live in x86 code (§3.4), PC-only data (§8).
+
+Addresses: PC VAs as everywhere in docs/re; Dreamcast VAs are below 0x500000 and say "DC".
+
+## 1. The disc — confirmed
+
+A GD-ROM: a low-density area (track 1, data: a "this is a Dreamcast disc" ISO with three text
+files; track 2, audio warning) and the high-density area from disc sector **45000** (track 3,
+data, Mode 1/2352). The game's ISO 9660 filesystem (volume `DENGO3K_DREAMCAST`, 130 files, 8.3
+names) is on track 3, and its directory records give **absolute** disc sectors, so a reader of
+the track file subtracts 45000. Track 3 starts with the system area (`IP.BIN`, "SEGA
+SEGAKATANA"), which is how `disc::Track::detect` recognises the base.
+
+- Redump cue sheets mark the area with `REM HIGH-DENSITY AREA`; `disc::parse_cue` takes the
+  first data track after it. `.gdi` sheets give each track's start sector; `disc::parse_gdi`
+  takes the first data track at or after 45000.
+- Evidence: `DENGO3K.EXE` read through `disc` from the redump `.cue` is byte-identical to the
+  file 7-Zip extracts from a cooked image of track 3; unit tests in `disc.rs`.
+- Copy protection: none on the files. The GD-ROM format itself is the console's protection; a
+  dump of it is read as plain sectors, nothing is bypassed.
+- Not supported: CHD images (they need codecs outside the dependency list). `chdman extractcd`
+  turns one into a `.cue`/`.bin` set.
+
+## 2. The files against the PC release — confirmed (hash and byte comparisons)
+
+| Dreamcast | PC | Relation |
+|---|---|---|
+| `*.COM` (19 routes), `PARTS*.ROM` (15) | same names | **Identical** apart from zero padding to a multiple of 32 bytes |
+| `TEX*.ROM` (15) | same | same header and rectangle table; pages are PowerVR textures (§4) |
+| `TBL.ROM`, `CG1.ROM`, `CG2.ROM` | `tbl.rom`, `cg.rom` | 2D sprites split by colour model (§5) |
+| `BGM.ROM`, `EFFECT.ROM`, `EFFECT1.ROM`, `EFFECT2.ROM` | `bgm.rom`, `effect.rom` | same ROM2 containers, ADPCM instead of PCM (§6, open) |
+| `LOVE_DC_F.SFD` | `komachi.dat` | the intro movie, Sofdec instead of MPEG-1 PS (§7, open) |
+| `DENGO3K.EXE` | `BIN/dengo3k.exe` | SH-4 instead of x86; the data sections hold the same tables (§3) |
+| `*.RIL`, `RAIL.ROM` | — | compressed copies of the routes (each `RIL` starts with its `COM`'s size); not needed |
+| `CG.ROM`, `VQ_CG.ROM`, `VQ_TBL.ROM`, `PAL.DAT` | — | not named by the exe: leftovers |
+| `EFFECT.LST`, `SPRITE.LST`, `TBL.OUT` | — | leftover build files: C source lines naming table entries (`OBJ200`, …) |
+| `0WINCEOS.BIN`, `NK.BIN`, `WINCE/*.DLL` | — | the Windows CE system |
+
+## 3. The map between the releases (`data-manifest/dreamcast-map.txt`)
+
+The conversion needs facts that only a comparison of both releases shows: which PC sprite each
+Dreamcast sprite is, and where each PC exe table sits in the Dreamcast exe. A player has only
+one disc, so the comparison is made once by `shuppatsu-tools dreamcast map <pc-install>
+<dc-files>` and its result committed as a map of ids and addresses
+(`shuppatsu_formats::dreamcast::map`).
+
+### 3.1 Sprites — confirmed
+
+The Dreamcast `tbl.rom` has 1252 tilemaps against the PC's 1365, in the same order with gaps.
+The tool aligns both lists (banded dynamic programme over same-size pairs, scored by content):
+**1235 PC sprites have a Dreamcast counterpart**; 926 of them are palette sprites whose pixels
+are identical, the direct-colour ones agree on their transparency mask to 98–99.9 %. 130 PC
+sprites have none (PC-only screens: controller calibration, replay, …); 13 Dreamcast sprites
+have no PC counterpart and are appended after the PC's ids. The converted `tbl.rom` uses the PC
+ids, so the port's code and the exe's tables address it unchanged.
+
+### 3.2 Palettes of direct-colour sprites — likely
+
+The PC draws every sprite through a 256-colour palette chosen per draw (hud.md §1.1). The
+Dreamcast's direct-colour sprites (§5) are converted back to palette indices: when one of the
+PC's palettes reproduces the sprite (mean error under 20 per pixel, summed over R, G, B) and
+the Dreamcast exe holds the same palette at the mapped address, the sprite is re-indexed into
+it, which recovers the PC's indices and keeps the original's palette fades and animations
+working on it. Of 295 direct-colour sprites, 116 fit that way. The others (portraits and
+pictures drawn with palettes the PC builds at run time) get a palette of their own.
+
+### 3.3 The exe's data — likely
+
+The engine reads about 180 KB of the PC exe's `.rdata`/`.data` (traced with the data tests and
+headless game runs). The tool maps every word of those sections into the Dreamcast exe:
+unique 12-byte anchors grown into segments while the words keep matching (equal, both
+pointers, or sprite ids related by §3.1), then pointer pairs as new seeds both ways (a pointer
+table has no anchors of its own), then gaps between segments of the same offset filled. Objects
+may sit in another order on the Dreamcast, so segments need not ascend. Result: 0x33c64 bytes
+mapped in 412 segments, with 1074 pointer fields and 854 sprite-id fields to translate.
+
+What does not map, by feature (from the trace):
+
+- the front end's and menus' tables (0x463d78–0x465480, 0x466fa0–0x467680): the Dreamcast's
+  menus differ;
+- PC-only values: display modes (0x48c1e0), gamepad thresholds (0x48c434), palettes 25 and 26
+  (0x48b290);
+- smaller tables in 0x4726f0–0x47cbec, 0x484e30, 0x48bbb0.
+
+### 3.4 Values in x86 code — open
+
+Some tables are read from the PC exe's code (stack immediates, `code::stack_table`; the
+departure HUD; rumble and gamepad tuning). The Dreamcast's SH-4 code keeps its constants in
+literal pools instead, so each of these needs its own Dreamcast source or a documented default.
+
+## 4. Textures (`TEX*.ROM`) — confirmed
+
+Same header and rectangle table as the PC file, byte for byte; then one `PVRT` chunk per page
+(`shuppatsu_formats::pvr`): ARGB1555 or RGB565, twiddled (16² and 32² pages, lossless) or VQ
+(64² and up, lossy). Every page has the PC page's size except one 1024² page in `TEXR3.ROM`
+(512² on the PC). Rows are in the PC's order. Decoded pages match the PC's within VQ noise (mean
+error under 10 per texel over R+G+B; the colour key agrees on 99.9 % of texels).
+`dreamcast::tex::convert` writes the PC format: 565 as is, 1555 with alpha 0 → key `0x0000`
+and opaque black → `0x0020`, the 1024² page halved.
+
+## 5. 2D sprites — confirmed (loader DC 0x1d644)
+
+- `tbl.rom`: the PC's tilemap format, but bit 7 of the width byte selects the source. Set (953
+  tilemaps): the ids are `cg2.rom` tiles. Clear (299): the ids are `cg1.rom` cells.
+- `cg2.rom`: the PC `cg.rom` format exactly (count, offsets, RLE/LZ tiles of palette indices);
+  17396 tiles, all decode.
+- `cg1.rom`: a ROM2 of 89 `PVRT` textures of 256² (86 VQ, 3 twiddled ARGB1555), uploaded to
+  video memory at start-up. Cell id n is the 16×16 block `n & 0xff` (row-major) of texture
+  `n >> 8`. Direct colour, no palette.
+
+## 6. Audio — open
+
+`BGM.ROM` has the PC's 18 entries at about a quarter of the size; `EFFECT.ROM` keeps the
+16-byte entry header (rate, length, loop start, loop end) over 4-bit data. Both are most likely
+the AICA's Yamaha ADPCM. `EFFECT1.ROM`/`EFFECT2.ROM` are further effect banks.
+
+## 7. The intro movie — open
+
+`LOVE_DC_F.SFD`: a Sofdec stream (MPEG-1 system layer, MPEG-1 video, CRI ADX audio), played
+by the exe's `PLAYSFD` code.
+
+## 8. Fallbacks for PC-only content — open
+
+Six sprite ids the port names have no Dreamcast art: `TBL_MASCON`, `TBL_BRAKE`,
+`TBL_FIRST_TEXT` (controller calibration), `TBL_REPLAY` (route select), `TBL_PLATE_ARROW`
+(HUD), `TBL_MONITOR` (result).

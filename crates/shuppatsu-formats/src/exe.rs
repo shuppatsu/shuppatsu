@@ -102,6 +102,13 @@ impl<'a> Exe<'a> {
         self.sections.iter().map(|s| s.name.as_str())
     }
 
+    /// The sections as `(name, VA, file-backed length)`, in file order.
+    pub fn sections(&self) -> impl Iterator<Item = (&str, u32, u32)> {
+        self.sections
+            .iter()
+            .map(|s| (s.name.as_str(), s.va, s.raw_size))
+    }
+
     /// `len` bytes of initialised data at virtual address `va`. Fails if the range is not fully
     /// backed by file bytes (e.g. it reaches into zero-initialised memory).
     pub fn bytes_at(&self, va: u32, len: usize) -> Result<&'a [u8]> {
