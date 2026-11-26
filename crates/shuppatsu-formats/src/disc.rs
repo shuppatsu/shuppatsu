@@ -11,6 +11,14 @@
 //! The layout is detected from the image itself: the ISO 9660 volume descriptor at sector 16
 //! (the `CD001` identifier), so no `.cue` or `.mds` is needed for a single-file image whose
 //! data track starts at byte 0.
+//!
+//! Dreamcast GD-ROMs (docs/re/dreamcast.md §1): the game's filesystem is on the first data track
+//! of the high-density area, which starts at disc sector [`GD_HIGH_DENSITY_LBA`], and its ISO
+//! 9660 records give absolute disc sectors. A track file of that area starts with the system
+//! area (`SEGA SEGAKATANA` at byte 0 of its sector 0), which [`Track::detect`] recognises and
+//! then reads sectors relative to that base. A redump `.cue` marks the area with
+//! `REM HIGH-DENSITY AREA` ([`parse_cue`]); a `.gdi` lists every track's start sector
+//! ([`parse_gdi`]).
 
 use crate::error::{FormatError, Result};
 use encoding_rs::SHIFT_JIS;
@@ -96,21 +104,50 @@ const SYNC: [u8; 12] = [
     0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0,
 ];
 
+/// The disc sector where a GD-ROM's high-density area starts (sector 0 of its first track).
+pub const GD_HIGH_DENSITY_LBA: u32 = 45000;
+
+/// The start of a Dreamcast system area (`IP.BIN`), at byte 0 of a high-density track.
+const GD_SYSTEM_ID: &[u8; 16] = b"SEGA SEGAKATANA ";
+
 /// A data track: a byte source, where the track's sector 0 starts, and its layout.
 pub struct Track<'a, R: ReadAt + ?Sized> {
     src: &'a R,
     start: u64,
     layout: Layout,
+    /// The disc sector of the track's sector 0, which the filesystem's sector numbers count
+    /// from (0 on a CD, [`GD_HIGH_DENSITY_LBA`] on a GD-ROM's high-density track).
+    base: u32,
 }
 
 impl<'a, R: ReadAt + ?Sized> Track<'a, R> {
     pub fn new(src: &'a R, start: u64, layout: Layout) -> Self {
-        Self { src, start, layout }
+        Self {
+            src,
+            start,
+            layout,
+            base: 0,
+        }
+    }
+
+    /// The same track with its sector 0 at disc sector `base`.
+    pub fn with_base(self, base: u32) -> Self {
+        Self { base, ..self }
     }
 
     /// Detects the layout of a track starting at `start` from its ISO 9660 primary volume
-    /// descriptor (sector 16). `None` when no layout shows one.
+    /// descriptor (sector 16). `None` when no layout shows one. A GD-ROM high-density track
+    /// (its system area at sector 0) gets the base [`GD_HIGH_DENSITY_LBA`].
     pub fn detect(src: &'a R, start: u64) -> Option<Self> {
+        let track = Self::detect_layout(src, start)?;
+        let mut system = [0u8; SECTOR];
+        if track.sector(0, &mut system).is_ok() && system.starts_with(GD_SYSTEM_ID) {
+            return Some(track.with_base(GD_HIGH_DENSITY_LBA));
+        }
+        Some(track)
+    }
+
+    fn detect_layout(src: &'a R, start: u64) -> Option<Self> {
         let raw = [Layout::RAW_MODE1, Layout::RAW_MODE2_FORM1];
         let candidates = [
             Layout::COOKED,
@@ -145,14 +182,26 @@ impl<'a, R: ReadAt + ?Sized> Track<'a, R> {
         self.layout
     }
 
-    /// Reads sector `lba`'s 2048 user-data bytes.
-    pub fn sector(&self, lba: u32, buf: &mut [u8; SECTOR]) -> Result<()> {
-        let at = self.start + u64::from(lba) * self.layout.stride + self.layout.data;
+    /// The disc sector of the track's sector 0.
+    pub fn base(&self) -> u32 {
+        self.base
+    }
+
+    /// Reads the 2048 user-data bytes of the track's own sector `index` (counted from the
+    /// track's start, not from [`Self::base`]).
+    pub fn sector(&self, index: u32, buf: &mut [u8; SECTOR]) -> Result<()> {
+        let at = self.start + u64::from(index) * self.layout.stride + self.layout.data;
         self.src.read_at(at, buf)
     }
 
-    /// Reads `len` bytes of user data starting `offset` bytes into sector `lba`.
+    /// Reads `len` bytes of user data starting `offset` bytes into disc sector `lba`.
     pub fn read(&self, lba: u32, offset: u64, buf: &mut [u8]) -> Result<()> {
+        let lba = lba.checked_sub(self.base).ok_or_else(|| {
+            FormatError::invalid(
+                WHAT,
+                format!("sector {lba} is before the track (base {})", self.base),
+            )
+        })?;
         if self.layout.stride == 2048 {
             let at = self.start + u64::from(lba) * 2048 + offset;
             return self.src.read_at(at, buf);
@@ -186,15 +235,29 @@ pub struct CueTrack {
     pub layout: Layout,
 }
 
-/// Parses a cue sheet and returns its first data track. Text is decoded as Shift-JIS when it
-/// isn't UTF-8 (Japanese file names).
-pub fn parse_cue(text: &[u8]) -> Result<CueTrack> {
-    let text = match std::str::from_utf8(text) {
+/// Text of a sheet, decoded as Shift-JIS when it isn't UTF-8 (Japanese file names).
+fn sheet_text(text: &[u8]) -> String {
+    match std::str::from_utf8(text) {
         Ok(t) => t.to_owned(),
         Err(_) => SHIFT_JIS.decode(text).0.into_owned(),
-    };
+    }
+}
+
+/// Parses a cue sheet and returns the track holding the game's filesystem: the first data
+/// track of a GD-ROM's high-density area (after `REM HIGH-DENSITY AREA`, as redump writes
+/// Dreamcast sheets), else the first data track.
+pub fn parse_cue(text: &[u8]) -> Result<CueTrack> {
+    let text = sheet_text(text);
+    let high_density = text.lines().position(|l| {
+        l.trim()
+            .to_ascii_uppercase()
+            .starts_with("REM HIGH-DENSITY AREA")
+    });
+    let lines: Vec<&str> = text.lines().collect();
     let mut file = None;
-    for line in text.lines() {
+    // The area's own FILE line comes after the REM, so the search starts there.
+    let skip = high_density.unwrap_or(0);
+    for line in &lines[skip..] {
         let line = line.trim();
         let (keyword, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
         match keyword.to_ascii_uppercase().as_str() {
@@ -228,6 +291,60 @@ pub fn parse_cue(text: &[u8]) -> Result<CueTrack> {
         }
     }
     Err(FormatError::invalid("cue sheet", "no data track"))
+}
+
+/// Parses a `.gdi` sheet (a GD-ROM dump: a track count, then one line per track:
+/// `number start_sector type sector_size file offset`, type 4 = data) and returns the first
+/// data track of the high-density area.
+pub fn parse_gdi(text: &[u8]) -> Result<CueTrack> {
+    let text = sheet_text(text);
+    for line in text.lines().skip(1) {
+        let fields = split_gdi_line(line);
+        let [_, start, kind, size, file, ..] = fields.as_slice() else {
+            continue;
+        };
+        let (Ok(start), Ok(kind), Ok(size)) = (
+            start.parse::<u32>(),
+            kind.parse::<u32>(),
+            size.parse::<u32>(),
+        ) else {
+            continue;
+        };
+        if kind != 4 || start < GD_HIGH_DENSITY_LBA {
+            continue;
+        }
+        let layout = match size {
+            2048 => Layout::COOKED,
+            2352 => Layout::RAW_MODE1,
+            _ => return Err(FormatError::invalid("gdi sheet", "unknown sector size")),
+        };
+        return Ok(CueTrack {
+            file: (*file).to_owned(),
+            layout,
+        });
+    }
+    Err(FormatError::invalid(
+        "gdi sheet",
+        "no data track in the high-density area",
+    ))
+}
+
+/// The fields of a `.gdi` line; a file name may be quoted and hold spaces.
+fn split_gdi_line(line: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut rest = line.trim();
+    while !rest.is_empty() {
+        if let Some(q) = rest.strip_prefix('"') {
+            let end = q.find('"').unwrap_or(q.len());
+            out.push(&q[..end]);
+            rest = q.get(end + 1..).unwrap_or("").trim_start();
+        } else {
+            let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+            out.push(&rest[..end]);
+            rest = rest[end..].trim_start();
+        }
+    }
+    out
 }
 
 /// One directory entry of an ISO 9660 filesystem.
@@ -396,7 +513,17 @@ mod tests {
     /// A minimal ISO 9660 image: PVD at 16, root directory at 18 with `A.TXT` and the
     /// directory `SUB` (at 19) holding `B.BIN`; file data at 20 and 21.
     fn cooked_image() -> Vec<u8> {
+        cooked_image_at(0)
+    }
+
+    /// [`cooked_image`] as a high-density track: system area at sector 0, records counting
+    /// from disc sector `base`.
+    fn cooked_image_at(base: u32) -> Vec<u8> {
         let mut img = vec![0u8; 23 * SECTOR];
+        if base != 0 {
+            img[..16].copy_from_slice(GD_SYSTEM_ID);
+        }
+        let rec = |name: &[u8], lba: u32, size: u32, dir: bool| rec(name, lba + base, size, dir);
         fn rec(name: &[u8], lba: u32, size: u32, dir: bool) -> Vec<u8> {
             let mut r = vec![0u8; 33 + name.len() + (name.len() + 1) % 2];
             r[0] = r.len() as u8;
@@ -473,6 +600,37 @@ mod tests {
         let cooked = cooked_image();
         check(&cooked, Layout::COOKED);
         check(&raw_image(&cooked), Layout::RAW_MODE1);
+    }
+
+    #[test]
+    fn reads_gd_rom_high_density_tracks() {
+        let gd = cooked_image_at(GD_HIGH_DENSITY_LBA);
+        assert_eq!(Track::detect(&gd, 0).unwrap().base(), GD_HIGH_DENSITY_LBA);
+        check(&gd, Layout::COOKED);
+        check(&raw_image(&gd), Layout::RAW_MODE1);
+        // The same records read as a plain CD point before the track.
+        let track = Track::new(&gd, 0, Layout::COOKED);
+        assert!(Iso::new(track).unwrap().find("a.txt").is_err());
+    }
+
+    #[test]
+    fn gd_rom_sheets() {
+        // Redump: the warning track and audio first, then the high-density area.
+        let cue =
+            b"REM SINGLE-DENSITY AREA\nFILE \"g (Track 1).bin\" BINARY\n  TRACK 01 MODE1/2352\n\
+            FILE \"g (Track 2).bin\" BINARY\n  TRACK 02 AUDIO\nREM HIGH-DENSITY AREA\n\
+            FILE \"g (Track 3).bin\" BINARY\n  TRACK 03 MODE1/2352\n";
+        assert_eq!(parse_cue(cue).unwrap().file, "g (Track 3).bin");
+        let gdi = b"3\r\n1 0 4 2352 track01.bin 0\r\n2 600 0 2352 track02.raw 0\r\n\
+            3 45000 4 2352 \"track 03.bin\" 0\r\n";
+        assert_eq!(
+            parse_gdi(gdi).unwrap(),
+            CueTrack {
+                file: "track 03.bin".into(),
+                layout: Layout::RAW_MODE1
+            }
+        );
+        assert!(parse_gdi(b"1\n1 0 4 2352 track01.bin 0\n").is_err());
     }
 
     #[test]
