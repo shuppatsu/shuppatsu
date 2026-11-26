@@ -115,14 +115,36 @@ Check: the data tests run against the PC data files with this image in place of 
 Every test of `shuppatsu-engine` passes (rule tables, every stage driven to its end by the
 scripted driver, the attract demos). The failures are all in the front end and the HUD (§3.5).
 
-### 3.5 The front end and the HUD — open
+### 3.5 The front end and the HUD — in progress
 
-The PC keeps slot layouts as rows of four placements, one per resolution mode (40 bytes,
-`hud::parse_slot_layout`); the Dreamcast has one mode (640×480) and 10-byte rows, so the map
-has a `layout` record type that widens Dreamcast rows into PC rows. But the Dreamcast's HUD and
-menus are laid out differently, not only narrower: the PC's driving HUD table (0x464c18, 46
-rows) has no Dreamcast table with its slot sequence, and three menu tables match more than one.
-Supporting them needs the Dreamcast's own HUD and menu code reverse engineered.
+**Slot layouts — likely.** The PC keeps slot layouts as rows of four placements, one per
+resolution mode (40 bytes, `hud::parse_slot_layout`); the Dreamcast has one mode (640×480) and
+10-byte rows. The tool aligns each PC table with every Dreamcast table of rows ended by x = −1
+by its (layer, palette, slot) sequence and keeps the longest alignment, then the one with the
+most rows at the PC's 640×480 coordinates. `layout` records map each PC row to a Dreamcast row,
+or mark it PC-only (placed off the canvas: slots 131–134, the replay indicator and its
+neighbours in the HUD table). All four PC tables map: the lever layout (0x463fb0 ← DC 0xae1d4,
+every row at the PC's place), the two result layouts (0x464298 ← 0xae3cc, 0x4646a8 ← 0xae4d0)
+and the HUD (0x464c18 ← 0xae734, 42 of 46 rows).
+
+The Dreamcast has two HUD tables with the same slots (0xae734, 0xae8e4); the HUD set-up DC
+0x3cb00 takes 0xae8e4 when the word at DC 0x491920 is 0, else 0xae734. 0xae734 keeps the PC's
+y for every row (x moves 24 px right); 0xae8e4 is 16 px lower, probably the TV-safe variant.
+The port takes 0xae734. **guess** for what the flag means.
+
+**Function pairs — confirmed (method).** Tables that differ in every word (sprite-id lists,
+whose ids the remap shifts) have no anchors. With `--functions` the tool pairs each PC function
+with the Dreamcast function that reads the most of the same (mapped) data, and tries the
+unmapped tables one reads against those the other reads (25 tables, among them the departure
+board's id lists 0x466fa0… ← DC 0xb02ec…).
+
+**Still unmapped** (traced reads): the PC's dialog system (exit, quit and retry dialogs, title
+items: 0x47c778–0x47c848, drawn by 0x42b530–0x42bb90 with frame sprite 0x513) has no Dreamcast
+counterpart at all — no function pairs with it and its sprites are PC-only; per-resolution
+arrays (origins 0x463d78, prompt and character positions 0x466ec8, 0x466f48, 0x467680, screen
+sizes 0x48c1e0), which the Dreamcast keeps as one value or a code constant; and individual
+tables of the ending credits (0x457a98…), coupling HUD (0x458fd0), attract posters (0x4578a0),
+menus (0x46425c, 0x48766c) and others.
 
 ### 3.6 Values in x86 code — open
 

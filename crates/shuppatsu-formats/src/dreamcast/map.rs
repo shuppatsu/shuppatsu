@@ -15,9 +15,11 @@
 //! seg <pc-va> <len> <dc-va>          the PC exe's bytes pc-va.. are the Dreamcast exe's dc-va..
 //! ptr <pc-va>                        a u32 there is a pointer (translated to the PC's VAs)
 //! spr <pc-va>                        a u16 there is a sprite id (translated to the PC's ids)
-//! layout <pc-va> <rows> <dc-va>      a slot-layout table: the PC's rows of four resolution modes
+//! layout <pc-va> <dc-va> <rows>      a slot-layout table: the PC's rows of four resolution modes
 //!                                    (40 bytes) built from the Dreamcast's single-mode rows
-//!                                    (10 bytes, 640×480), then a row with x = −1
+//!                                    (10 bytes, 640×480), then a row with x = −1; <rows> lists
+//!                                    the Dreamcast row of each PC row, or `x<slot>` for a
+//!                                    PC-only row (placed off the canvas), comma-separated
 //! const <pc-va> <hex bytes>         a small constant the Dreamcast keeps in its code's literal
 //!                                    pools instead of its data (rule 4 of CLAUDE.md: a small
 //!                                    verified constant with its source address)
@@ -26,6 +28,24 @@
 use crate::error::{FormatError, Result};
 
 const WHAT: &str = "dreamcast map";
+
+/// A slot-layout table (`layout` record).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Layout {
+    pub pc_va: u32,
+    pub dc_va: u32,
+    /// Per PC row: where it comes from.
+    pub rows: Vec<LayoutRow>,
+}
+
+/// Where a PC layout row comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LayoutRow {
+    /// That row of the Dreamcast table.
+    Dc(u16),
+    /// No Dreamcast row: the PC's slot, placed off the canvas.
+    PcOnly(i16),
+}
 
 /// A run of the PC exe's data found in the Dreamcast exe.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,8 +74,8 @@ pub struct Map {
     pub pointers: Vec<u32>,
     /// PC VAs of u16 sprite-id fields, ascending.
     pub sprite_fields: Vec<u32>,
-    /// Slot-layout tables: `(pc_va, rows, dc_va)`.
-    pub layouts: Vec<(u32, u32, u32)>,
+    /// Slot-layout tables.
+    pub layouts: Vec<Layout>,
     /// Constants at PC VAs that no segment covers: `(va, bytes)`, ascending.
     pub consts: Vec<(u32, Vec<u8>)>,
 }
@@ -107,7 +127,18 @@ impl Map {
                 }),
                 ["ptr", p] => m.pointers.push(hex(p)?),
                 ["spr", p] => m.sprite_fields.push(hex(p)?),
-                ["layout", p, n, d] => m.layouts.push((hex(p)?, hex(n)?, hex(d)?)),
+                ["layout", p, d, rows] => m.layouts.push(Layout {
+                    pc_va: hex(p)?,
+                    dc_va: hex(d)?,
+                    rows: rows
+                        .split(',')
+                        .map(|r| match r.strip_prefix('x') {
+                            Some(slot) => slot.parse().ok().map(LayoutRow::PcOnly),
+                            None => r.parse().ok().map(LayoutRow::Dc),
+                        })
+                        .collect::<Option<Vec<_>>>()
+                        .ok_or_else(bad)?,
+                }),
                 ["const", p, bytes] => m.consts.push((hex(p)?, unhex(bytes).ok_or_else(bad)?)),
                 _ => return Err(bad()),
             }
@@ -163,8 +194,21 @@ impl Map {
         for p in &self.sprite_fields {
             s.push_str(&format!("spr {p:#x}\n"));
         }
-        for (p, n, d) in &self.layouts {
-            s.push_str(&format!("layout {p:#x} {n:#x} {d:#x}\n"));
+        for l in &self.layouts {
+            let rows: Vec<String> = l
+                .rows
+                .iter()
+                .map(|r| match r {
+                    LayoutRow::Dc(n) => n.to_string(),
+                    LayoutRow::PcOnly(slot) => format!("x{slot}"),
+                })
+                .collect();
+            s.push_str(&format!(
+                "layout {:#x} {:#x} {}\n",
+                l.pc_va,
+                l.dc_va,
+                rows.join(",")
+            ));
         }
         for (va, bytes) in &self.consts {
             let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
@@ -248,7 +292,11 @@ mod tests {
             pointers: vec![0x1004],
             sprite_fields: vec![0x1008],
             consts: vec![(0x1030, vec![0, 0, 0xc8, 0x41])],
-            layouts: vec![(0x1040, 2, 0x600)],
+            layouts: vec![Layout {
+                pc_va: 0x1040,
+                dc_va: 0x600,
+                rows: vec![LayoutRow::Dc(0), LayoutRow::PcOnly(134), LayoutRow::Dc(1)],
+            }],
         };
         let back = Map::parse(&m.to_text("test\nmap")).unwrap();
         assert_eq!(back, m);

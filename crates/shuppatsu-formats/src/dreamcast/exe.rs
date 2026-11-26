@@ -16,7 +16,7 @@
 //! (0x1a6) and a section named [`MARKER_SECTION`] marks it, so nothing mistakes it for a
 //! program.
 
-use super::map::Map;
+use super::map::{LayoutRow, Map};
 use crate::error::{FormatError, Result};
 use crate::exe::Exe;
 
@@ -27,6 +27,8 @@ pub const MARKER_SECTION: &str = ".shpdc";
 /// one per resolution mode (4) on the PC (`hud::parse_slot_layout`).
 const LAYOUT_DC_ROW: usize = 10;
 const LAYOUT_PC_ROW: usize = 40;
+/// Where a PC-only layout row is placed: far off the 640×480 canvas, so it is never seen.
+const OFF_CANVAS: i16 = -4096;
 const IMAGE_BASE: u32 = 0x40_0000;
 const FILE_ALIGN: u32 = 0x200;
 const HEADERS: u32 = 0x400;
@@ -67,19 +69,33 @@ pub fn synthesize(dc: &[u8], map: &Map) -> Result<(Vec<u8>, Report)> {
         })?;
         dst.copy_from_slice(bytes);
     }
-    for &(pc_va, rows, dc_va) in &map.layouts {
-        let src = dc.bytes_at(dc_va, rows as usize * LAYOUT_DC_ROW)?.to_vec();
-        let dst = bytes_at(&mut sections, pc_va, (rows as usize + 1) * LAYOUT_PC_ROW).ok_or_else(
-            || FormatError::invalid("dreamcast map", format!("layout at {pc_va:#x}")),
-        )?;
+    for l in &map.layouts {
+        let rows = l.rows.len();
+        let dst =
+            bytes_at(&mut sections, l.pc_va, (rows + 1) * LAYOUT_PC_ROW).ok_or_else(|| {
+                FormatError::invalid("dreamcast map", format!("layout at {:#x}", l.pc_va))
+            })?;
         dst.fill(0);
-        for (r, row) in src.as_chunks::<LAYOUT_DC_ROW>().0.iter().enumerate() {
+        for (r, from) in l.rows.iter().enumerate() {
+            let row: [u8; LAYOUT_DC_ROW] = match *from {
+                LayoutRow::Dc(n) => dc
+                    .bytes_at(l.dc_va + u32::from(n) * LAYOUT_DC_ROW as u32, LAYOUT_DC_ROW)?
+                    .try_into()
+                    .expect("10 bytes"),
+                LayoutRow::PcOnly(slot) => {
+                    let mut row = [0u8; LAYOUT_DC_ROW];
+                    for (i, v) in [OFF_CANVAS, OFF_CANVAS, 0, 0, slot].into_iter().enumerate() {
+                        row[i * 2..i * 2 + 2].copy_from_slice(&v.to_le_bytes());
+                    }
+                    row
+                }
+            };
             for mode in 0..LAYOUT_PC_ROW / LAYOUT_DC_ROW {
                 let at = r * LAYOUT_PC_ROW + mode * LAYOUT_DC_ROW;
-                dst[at..at + LAYOUT_DC_ROW].copy_from_slice(row);
+                dst[at..at + LAYOUT_DC_ROW].copy_from_slice(&row);
             }
         }
-        let end = rows as usize * LAYOUT_PC_ROW;
+        let end = rows * LAYOUT_PC_ROW;
         dst[end..end + 2].copy_from_slice(&(-1i16).to_le_bytes());
     }
     let mut report = Report::default();
@@ -233,15 +249,20 @@ mod tests {
         let dc = dc_exe(&rows);
         let map = Map {
             sections: vec![(".data".into(), 0x48_4000, 0x100)],
-            layouts: vec![(0x48_4000, 2, 0x41_1000)],
+            layouts: vec![super::super::map::Layout {
+                pc_va: 0x48_4000,
+                dc_va: 0x41_1000,
+                rows: vec![LayoutRow::Dc(0), LayoutRow::PcOnly(9), LayoutRow::Dc(1)],
+            }],
             ..Map::default()
         };
         let (img, _) = synthesize(&dc, &map).unwrap();
         let exe = Exe::parse(&img).unwrap();
         let layout =
             crate::hud::parse_slot_layout(exe.bytes_at(0x48_4000, 0x100).unwrap()).unwrap();
-        assert_eq!(layout.len(), 2);
-        for p in layout[1].0 {
+        assert_eq!(layout.len(), 3);
+        assert_eq!((layout[1].0[1].x, layout[1].0[1].slot), (OFF_CANVAS, 9));
+        for p in layout[2].0 {
             assert_eq!((p.x, p.slot), (30, 8));
         }
     }
