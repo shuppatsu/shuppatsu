@@ -156,7 +156,32 @@ impl Imm {
 }
 
 impl Thresholds {
+    /// The PC exe's values (input.md §4.3–4.5, the immediates of 0x4341c0), for data converted
+    /// from the Dreamcast release, whose exe has no PC joystick code (docs/re/dreamcast.md §8).
+    pub const ORIGINAL: Self = Self {
+        digital: [(-500, 500), (-500, 500)],
+        one_handle_brake: [
+            (-950, 10),
+            (-850, 9),
+            (-750, 8),
+            (-650, 7),
+            (-550, 6),
+            (-450, 5),
+            (-350, 4),
+            (-250, 3),
+            (-150, 2),
+            (-50, 1),
+        ],
+        one_handle_power: [(900, 5), (700, 4), (500, 3), (300, 2), (100, 1)],
+        mascon_gate: 950,
+        brake_margin: 50,
+        eb_polls: 5,
+    };
+
     pub fn read(exe: &Exe<'_>) -> Result<Self> {
+        if crate::input::is_dreamcast(exe) {
+            return Ok(Self::ORIGINAL);
+        }
         let r = |i: Imm| i.read(exe);
         // Mode 4: `cmp eax, -500; jg` then `cmp eax, 500; jl` for X, then the same for Y.
         let digital = [
@@ -216,8 +241,18 @@ pub struct Calibration {
 }
 
 impl Calibration {
+    /// The PC exe's built-in calibration (input.md §5, 0x48c434), for data converted from the
+    /// Dreamcast release (docs/re/dreamcast.md §8).
+    pub const ORIGINAL: Self = Self {
+        mascon: [0, -102, -310, -480, -730, -1000],
+        brake: [0, 39, 116, 165, 235, 285, 340, 366, 392, 426, 426],
+    };
+
     /// The exe's built-in calibration, used when there is no `joystick.dat`.
     pub fn read_default(exe: &Exe<'_>) -> Result<Self> {
+        if crate::input::is_dreamcast(exe) {
+            return Ok(Self::ORIGINAL);
+        }
         Self::from_bytes(exe.bytes_at(CALIBRATION_VA, JOYSTICK_DAT_LEN)?)
             .context("default calibration")
     }
@@ -285,7 +320,7 @@ pub struct JoyTables {
 impl JoyTables {
     pub fn read(exe: &Exe<'_>) -> Result<Self> {
         let first = BINDINGS_VA + 4 * BINDING_STRIDE as u32;
-        let bytes = exe.bytes_at(first, 3 * BINDING_STRIDE)?;
+        let bytes = crate::input::binding_bytes(exe, first, 3 * BINDING_STRIDE)?;
         Ok(Self {
             rows: std::array::from_fn(|m| std::array::from_fn(|i| bytes[m * BINDING_STRIDE + i])),
             thresholds: Thresholds::read(exe)?,
@@ -2183,26 +2218,7 @@ mod tests {
     use crate::input::tests::{DIK_RETURN, DIK_SPACE};
 
     fn thresholds() -> Thresholds {
-        // The values input.md §4.3–4.5 documents for 0x4341c0.
-        Thresholds {
-            digital: [(-500, 500), (-500, 500)],
-            one_handle_brake: [
-                (-950, 10),
-                (-850, 9),
-                (-750, 8),
-                (-650, 7),
-                (-550, 6),
-                (-450, 5),
-                (-350, 4),
-                (-250, 3),
-                (-150, 2),
-                (-50, 1),
-            ],
-            one_handle_power: [(900, 5), (700, 4), (500, 3), (300, 2), (100, 1)],
-            mascon_gate: 950,
-            brake_margin: 50,
-            eb_polls: 5,
-        }
+        Thresholds::ORIGINAL
     }
 
     fn tables() -> JoyTables {
@@ -2219,10 +2235,7 @@ mod tests {
                 ],
             ],
             thresholds: thresholds(),
-            default_calibration: Calibration {
-                mascon: [0, -102, -310, -480, -730, -1000],
-                brake: [0, 39, 116, 165, 235, 285, 340, 366, 392, 426, 426],
-            },
+            default_calibration: Calibration::ORIGINAL,
         }
     }
 

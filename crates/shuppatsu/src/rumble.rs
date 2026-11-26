@@ -86,6 +86,10 @@ impl JoltSpec {
     /// [`JoltSpec::read`], or no vibration at all (all gains 0) when the exe has other code
     /// there: vibration is not worth failing a run for.
     pub fn read_or_off(exe: &Exe<'_>) -> Self {
+        // The Dreamcast release's exe has no DirectInput code; its players use PC pads.
+        if crate::input::is_dreamcast(exe) {
+            return Self::ORIGINAL;
+        }
         Self::read(exe).unwrap_or_else(|e| {
             eprintln!("vibration off: {e}");
             Self {

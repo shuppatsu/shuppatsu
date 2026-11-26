@@ -2,12 +2,39 @@
 //! once per tick, each held key has a frame counter, and the notch handles move on the press
 //! and then on every third tick from the ninth while held.
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use shuppatsu_formats::exe::Exe;
 use winit::keyboard::KeyCode;
 
 /// Binding table: 7 modes × 14 bytes (input.md §4, 0x47c980).
 pub(crate) const BINDINGS_VA: u32 = 0x47c980;
+/// The PC exe's binding table (input.md §4, 0x47c980), for data converted from the Dreamcast
+/// release: its exe has no PC keyboard or joystick code, and players of it use PC devices
+/// (docs/re/dreamcast.md §8).
+pub(crate) const PC_BINDINGS: [u8; 14 * 7] = [
+    0xd0, 0xc8, 0xcd, 0xcb, 0xc8, 0xd0, 0xcb, 0xcd, 0x1c, 0x39, 0x1c, 0x01, 0x01, 0x13, // m0
+    0x2c, 0x1e, 0xcd, 0xcb, 0xc8, 0xd0, 0xcb, 0xcd, 0x1c, 0x39, 0x1c, 0x01, 0x01, 0x13, // m1
+    0xff, 0xff, 0xff, 0xff, 0xc8, 0xd0, 0xcb, 0xcd, 0x1c, 0x39, 0x1c, 0x01, 0x01, 0x13, // m2
+    0xd0, 0xc8, 0xff, 0xff, 0xc8, 0xd0, 0xcb, 0xcd, 0x1c, 0x39, 0x1c, 0x01, 0x01, 0x13, // m3
+    0x11, 0x10, 0x13, 0x12, 0x10, 0x11, 0x12, 0x13, 0x00, 0x01, 0x00, 0x01, 0x02, 0x13, // m4
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00, 0x01, 0x00, 0x01, 0x02, 0x13, // m5
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01, 0x00, 0x01, 0x00, 0x02, 0x13, // m6
+];
+
+/// Whether `exe` is the data image of a Dreamcast import (no PC input code or tables).
+pub(crate) fn is_dreamcast(exe: &Exe<'_>) -> bool {
+    shuppatsu_formats::dreamcast::exe::is_synthesized(exe)
+}
+
+/// `len` bytes of the binding table from `va` on: the exe's, or [`PC_BINDINGS`] for a
+/// Dreamcast import.
+pub(crate) fn binding_bytes<'a>(exe: &Exe<'a>, va: u32, len: usize) -> Result<&'a [u8]> {
+    if is_dreamcast(exe) {
+        let at = (va - BINDINGS_VA) as usize;
+        return PC_BINDINGS.get(at..at + len).context("binding table range");
+    }
+    Ok(exe.bytes_at(va, len)?)
+}
 pub(crate) const BINDING_STRIDE: usize = 14;
 pub const MODE_COUNT: usize = 7;
 pub(crate) const UNBOUND: u8 = 0xff;
@@ -84,7 +111,7 @@ pub struct Bindings {
 
 impl Bindings {
     pub fn read(exe: &Exe<'_>) -> Result<Self> {
-        let bytes = exe.bytes_at(BINDINGS_VA, BINDING_STRIDE * MODE_COUNT)?;
+        let bytes = binding_bytes(exe, BINDINGS_VA, BINDING_STRIDE * MODE_COUNT)?;
         Ok(Self {
             modes: std::array::from_fn(|m| {
                 let b = &bytes[m * BINDING_STRIDE..];
