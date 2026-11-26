@@ -112,6 +112,8 @@ impl<'a> Exe<'a> {
     /// `len` bytes of initialised data at virtual address `va`. Fails if the range is not fully
     /// backed by file bytes (e.g. it reaches into zero-initialised memory).
     pub fn bytes_at(&self, va: u32, len: usize) -> Result<&'a [u8]> {
+        #[cfg(feature = "exe-trace")]
+        trace_read(va, len);
         let section = self
             .sections
             .iter()
@@ -263,6 +265,21 @@ fn res_entries(tree: &Bytes<'_>, dir: usize) -> Result<Vec<(ResId, ResEntry)>> {
         out.push((id, entry));
     }
     Ok(out)
+}
+
+/// Appends one read to `$SHUPPATSU_EXE_TRACE` (feature `exe-trace`): one write per line, so
+/// parallel tests don't interleave.
+#[cfg(feature = "exe-trace")]
+fn trace_read(va: u32, len: usize) {
+    use std::io::Write;
+    if let Some(path) = std::env::var_os("SHUPPATSU_EXE_TRACE")
+        && let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+    {
+        let _ = f.write_all(format!("{va:#x} {len:#x}\n").as_bytes());
+    }
 }
 
 #[cfg(test)]

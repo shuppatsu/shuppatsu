@@ -6,6 +6,7 @@
 //! One record per line, `#` starts a comment, numbers in hex:
 //!
 //! ```text
+//! section <name> <va> <len>          a file-backed section of the PC exe
 //! pc-sprites <count>                 sprites of the PC tbl.rom
 //! sprite <pc> <dc> <count>           PC sprites pc.. are Dreamcast sprites dc..
 //! extra <dc>                         a Dreamcast-only sprite, appended after the PC's
@@ -14,6 +15,12 @@
 //! seg <pc-va> <len> <dc-va>          the PC exe's bytes pc-va.. are the Dreamcast exe's dc-va..
 //! ptr <pc-va>                        a u32 there is a pointer (translated to the PC's VAs)
 //! spr <pc-va>                        a u16 there is a sprite id (translated to the PC's ids)
+//! layout <pc-va> <rows> <dc-va>      a slot-layout table: the PC's rows of four resolution modes
+//!                                    (40 bytes) built from the Dreamcast's single-mode rows
+//!                                    (10 bytes, 640×480), then a row with x = −1
+//! const <pc-va> <hex bytes>         a small constant the Dreamcast keeps in its code's literal
+//!                                    pools instead of its data (rule 4 of CLAUDE.md: a small
+//!                                    verified constant with its source address)
 //! ```
 
 use crate::error::{FormatError, Result};
@@ -30,6 +37,8 @@ pub struct Segment {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Map {
+    /// The PC exe's file-backed sections the image recreates: `(name, va, len)`.
+    pub sections: Vec<(String, u32, u32)>,
     pub pc_sprites: u16,
     /// `(pc, dc, count)` runs, ascending.
     pub sprites: Vec<(u16, u16, u16)>,
@@ -45,11 +54,27 @@ pub struct Map {
     pub pointers: Vec<u32>,
     /// PC VAs of u16 sprite-id fields, ascending.
     pub sprite_fields: Vec<u32>,
+    /// Slot-layout tables: `(pc_va, rows, dc_va)`.
+    pub layouts: Vec<(u32, u32, u32)>,
+    /// Constants at PC VAs that no segment covers: `(va, bytes)`, ascending.
+    pub consts: Vec<(u32, Vec<u8>)>,
 }
 
 fn hex(s: &str) -> Result<u32> {
     u32::from_str_radix(s.trim_start_matches("0x"), 16)
         .map_err(|_| FormatError::invalid(WHAT, format!("{s:?} is not a hex number")))
+}
+
+fn unhex(s: &str) -> Option<Vec<u8>> {
+    s.len()
+        .is_multiple_of(2)
+        .then(|| {
+            (0..s.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok())
+                .collect()
+        })
+        .flatten()
 }
 
 fn hex16(s: &str) -> Result<u16> {
@@ -67,6 +92,9 @@ impl Map {
             let f: Vec<&str> = line.split_whitespace().collect();
             let bad = || FormatError::invalid(WHAT, format!("line {}: {line:?}", n + 1));
             match f.as_slice() {
+                ["section", name, va, len] => {
+                    m.sections.push(((*name).to_owned(), hex(va)?, hex(len)?))
+                }
                 ["pc-sprites", c] => m.pc_sprites = hex16(c)?,
                 ["sprite", p, d, c] => m.sprites.push((hex16(p)?, hex16(d)?, hex16(c)?)),
                 ["extra", d] => m.extra.push(hex16(d)?),
@@ -79,6 +107,8 @@ impl Map {
                 }),
                 ["ptr", p] => m.pointers.push(hex(p)?),
                 ["spr", p] => m.sprite_fields.push(hex(p)?),
+                ["layout", p, n, d] => m.layouts.push((hex(p)?, hex(n)?, hex(d)?)),
+                ["const", p, bytes] => m.consts.push((hex(p)?, unhex(bytes).ok_or_else(bad)?)),
                 _ => return Err(bad()),
             }
         }
@@ -108,6 +138,9 @@ impl Map {
         for line in header.lines() {
             s.push_str(&format!("# {line}\n"));
         }
+        for (name, va, len) in &self.sections {
+            s.push_str(&format!("section {name} {va:#x} {len:#x}\n"));
+        }
         s.push_str(&format!("pc-sprites {:#x}\n", self.pc_sprites));
         for (p, d, c) in &self.sprites {
             s.push_str(&format!("sprite {p:#x} {d:#x} {c:#x}\n"));
@@ -129,6 +162,13 @@ impl Map {
         }
         for p in &self.sprite_fields {
             s.push_str(&format!("spr {p:#x}\n"));
+        }
+        for (p, n, d) in &self.layouts {
+            s.push_str(&format!("layout {p:#x} {n:#x} {d:#x}\n"));
+        }
+        for (va, bytes) in &self.consts {
+            let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+            s.push_str(&format!("const {va:#x} {hex}\n"));
         }
         s
     }
@@ -187,6 +227,7 @@ mod tests {
     #[test]
     fn round_trip_and_lookups() {
         let m = Map {
+            sections: vec![(".data".into(), 0x1000, 0x40)],
             pc_sprites: 10,
             sprites: vec![(0, 0, 4), (6, 4, 4)],
             extra: vec![8],
@@ -206,6 +247,8 @@ mod tests {
             ],
             pointers: vec![0x1004],
             sprite_fields: vec![0x1008],
+            consts: vec![(0x1030, vec![0, 0, 0xc8, 0x41])],
+            layouts: vec![(0x1040, 2, 0x600)],
         };
         let back = Map::parse(&m.to_text("test\nmap")).unwrap();
         assert_eq!(back, m);

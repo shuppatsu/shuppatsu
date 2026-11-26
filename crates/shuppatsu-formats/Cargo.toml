@@ -12,3 +12,9 @@ workspace = true
 [dependencies]
 thiserror.workspace = true
 encoding_rs.workspace = true
+
+[features]
+# Logs every exe read (`va len`, hex) to the file named by SHUPPATSU_EXE_TRACE: the list of
+# tables the port reads, input to `shuppatsu-tools dreamcast map --reads` (docs/re/dreamcast.md
+# §3.3). Off by default; the crate does no I/O without it.
+exe-trace = []
