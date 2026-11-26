@@ -68,6 +68,24 @@ impl<'a> Rom2<'a> {
     }
 }
 
+/// Writes a `ROM2` container of `entries`, in order, right after the offset table.
+pub fn write(entries: &[Vec<u8>]) -> Vec<u8> {
+    let header = 8 + entries.len() * 8;
+    let mut out = Vec::with_capacity(header + entries.iter().map(Vec::len).sum::<usize>());
+    out.extend_from_slice(b"ROM2");
+    out.extend_from_slice(&(entries.len() as u32).to_le_bytes());
+    let mut at = header;
+    for e in entries {
+        out.extend_from_slice(&(at as u32).to_le_bytes());
+        out.extend_from_slice(&(e.len() as u32).to_le_bytes());
+        at += e.len();
+    }
+    for e in entries {
+        out.extend_from_slice(e);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

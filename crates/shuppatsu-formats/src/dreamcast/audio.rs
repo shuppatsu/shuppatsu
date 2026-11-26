@@ -12,7 +12,7 @@
 //!   sound code its bank entry: −1 = none, bit 15 set = `EFFECT2.ROM` (DC 0x1b5e0, 0x1bbe0).
 
 use crate::error::{FormatError, Result};
-use crate::rom2::Rom2;
+use crate::rom2::{Rom2, write as rom2};
 
 use super::adpcm::Decoder;
 
@@ -26,24 +26,6 @@ pub const EFFECT_TABLE_VA: u32 = 0x9830c;
 pub const EFFECT_CODES: usize = 408;
 /// Bit 15 of a table entry: the entry is in `EFFECT2.ROM`.
 const BANK2: u16 = 0x8000;
-
-/// Writes a ROM2 container of `entries`.
-fn rom2(entries: &[Vec<u8>]) -> Vec<u8> {
-    let header = 8 + entries.len() * 8;
-    let mut out = Vec::with_capacity(header + entries.iter().map(Vec::len).sum::<usize>());
-    out.extend_from_slice(b"ROM2");
-    out.extend_from_slice(&(entries.len() as u32).to_le_bytes());
-    let mut at = header;
-    for e in entries {
-        out.extend_from_slice(&(at as u32).to_le_bytes());
-        out.extend_from_slice(&(e.len() as u32).to_le_bytes());
-        at += e.len();
-    }
-    for e in entries {
-        out.extend_from_slice(e);
-    }
-    out
-}
 
 /// One BGM track: channel blocks → interleaved 16-bit stereo PCM.
 pub fn decode_bgm_track(track: &[u8]) -> Vec<u8> {

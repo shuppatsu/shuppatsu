@@ -230,6 +230,126 @@ pub fn init_palettes(exe: &Exe<'_>) -> Result<Vec<(u8, Palette)>> {
         .collect()
 }
 
+/// Palettes that belong to the art rather than to the game's 128 palette slots: written by the
+/// port's import into a converted `cg.rom` for sprites that come in direct colour (the
+/// Dreamcast release, docs/re/dreamcast.md §3.2). A tilemap listed here is drawn with its own
+/// palette whatever palette its slot names. Not in any original file.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ArtPalettes {
+    pub palettes: Vec<Palette>,
+    /// `(tilemap id, index into palettes)`.
+    pub tilemaps: Vec<(u16, u8)>,
+}
+
+/// Ends a `cg.rom` that carries [`ArtPalettes`]: `… tiles, [art palettes], u32 trailer length,
+/// magic`. The trailer: `u32 n, n × 256 × u32 colour, u32 m, m × (u16 tilemap, u8 palette, u8 0)`.
+pub const ART_PALETTE_MAGIC: &[u8; 8] = b"SHPARTPL";
+
+impl CgFile<'_> {
+    /// The art palettes of a converted `cg.rom`; `None` for an original one.
+    pub fn art_palettes(&self) -> Result<Option<ArtPalettes>> {
+        let d = self.data;
+        if !d.ends_with(ART_PALETTE_MAGIC) || d.len() < 12 {
+            return Ok(None);
+        }
+        let end = d.len() - 12;
+        let b = Bytes::new(d, "cg.rom art palettes");
+        let len = b.usize32(end)?;
+        let start = end
+            .checked_sub(len)
+            .ok_or_else(|| FormatError::invalid("cg.rom", "art palette trailer past the start"))?;
+        let t = Bytes::new(&d[start..end], "cg.rom art palettes");
+        let n = t.usize32(0)?;
+        let palettes = (0..n)
+            .map(|i| Palette::parse(t.slice(4 + i * Palette::BYTES, Palette::BYTES)?))
+            .collect::<Result<Vec<_>>>()?;
+        let at = 4 + n * Palette::BYTES;
+        let m = t.usize32(at)?;
+        let tilemaps = (0..m)
+            .map(|i| Ok((t.u16(at + 4 + i * 4)?, t.u8(at + 6 + i * 4)?)))
+            .collect::<Result<Vec<_>>>()?;
+        Ok(Some(ArtPalettes { palettes, tilemaps }))
+    }
+}
+
+/// Encodes a tile as type 1 (runs and literals; see [`decode_tile`]).
+pub fn encode_tile(pixels: &[u8; TILE_PIXELS]) -> Vec<u8> {
+    let mut out = vec![1u8];
+    let mut i = 0;
+    let run_at = |i: usize| {
+        let v = pixels[i];
+        pixels[i..]
+            .iter()
+            .take(128)
+            .take_while(|&&p| p == v)
+            .count()
+    };
+    while i < TILE_PIXELS {
+        let run = run_at(i);
+        if run >= 3 {
+            out.extend_from_slice(&[(run - 1) as u8, pixels[i]]);
+            i += run;
+            continue;
+        }
+        let start = i;
+        while i < TILE_PIXELS && i - start < 128 && run_at(i) < 3 {
+            i += 1;
+        }
+        out.push(0x80 | (i - start - 1) as u8);
+        out.extend_from_slice(&pixels[start..i]);
+    }
+    out
+}
+
+/// Writes a `cg.rom` of `tiles` (tile 0 included, as in the originals), with `art` palettes
+/// in a trailer when given.
+pub fn write_cg(tiles: &[[u8; TILE_PIXELS]], art: Option<&ArtPalettes>) -> Vec<u8> {
+    let encoded: Vec<Vec<u8>> = tiles.iter().map(encode_tile).collect();
+    let mut out = Vec::new();
+    out.extend_from_slice(&(tiles.len() as u32).to_le_bytes());
+    let mut at = 4 + 4 * tiles.len();
+    for e in &encoded {
+        out.extend_from_slice(&(at as u32).to_le_bytes());
+        at += e.len();
+    }
+    for e in &encoded {
+        out.extend_from_slice(e);
+    }
+    if let Some(art) = art {
+        let mut t = Vec::new();
+        t.extend_from_slice(&(art.palettes.len() as u32).to_le_bytes());
+        for p in &art.palettes {
+            for c in p.0 {
+                t.extend_from_slice(&c.to_le_bytes());
+            }
+        }
+        t.extend_from_slice(&(art.tilemaps.len() as u32).to_le_bytes());
+        for &(map, pal) in &art.tilemaps {
+            t.extend_from_slice(&map.to_le_bytes());
+            t.extend_from_slice(&[pal, 0]);
+        }
+        out.extend_from_slice(&t);
+        out.extend_from_slice(&(t.len() as u32).to_le_bytes());
+        out.extend_from_slice(ART_PALETTE_MAGIC);
+    }
+    out
+}
+
+/// Writes a `tbl.rom` of `maps`.
+pub fn write_tbl(maps: &[Tilemap]) -> Vec<u8> {
+    let entries: Vec<Vec<u8>> = maps
+        .iter()
+        .map(|m| {
+            let mut e = vec![m.width, m.height];
+            for t in &m.tiles {
+                e.extend_from_slice(&t.to_le_bytes());
+            }
+            e
+        })
+        .collect();
+    crate::rom2::write(&entries)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -251,6 +371,48 @@ mod tests {
         // literal 1, then copy 255 at distance 1 (two tokens: 127+1 and 126+1)
         let s = [2, 0x80, 9, 0x7f, 0, 0x7e, 0];
         assert_eq!(decode_tile(&s).unwrap(), [9u8; 256]);
+    }
+
+    #[test]
+    fn encoded_tiles_decode_back() {
+        let mut t = [0u8; TILE_PIXELS];
+        for (i, p) in t.iter_mut().enumerate() {
+            *p = match i {
+                0..40 => 0,
+                40..43 => 7,
+                43..100 => (i % 5) as u8,
+                _ => 9,
+            };
+        }
+        for tile in [
+            t,
+            [0; TILE_PIXELS],
+            [5; TILE_PIXELS],
+            std::array::from_fn(|i| i as u8),
+        ] {
+            assert_eq!(decode_tile(&encode_tile(&tile)).unwrap(), tile);
+        }
+    }
+
+    #[test]
+    fn written_files_read_back_with_art_palettes() {
+        let tiles = [[0u8; TILE_PIXELS], [3; TILE_PIXELS]];
+        let art = ArtPalettes {
+            palettes: vec![Palette(std::array::from_fn(|i| i as u32))],
+            tilemaps: vec![(4, 0)],
+        };
+        let data = write_cg(&tiles, Some(&art));
+        let cg = CgFile::parse(&data).unwrap();
+        assert_eq!(cg.tile(1).unwrap(), tiles[1]);
+        assert_eq!(cg.art_palettes().unwrap(), Some(art));
+        let plain = write_cg(&tiles, None);
+        assert_eq!(CgFile::parse(&plain).unwrap().art_palettes().unwrap(), None);
+        let maps = vec![Tilemap {
+            width: 1,
+            height: 1,
+            tiles: vec![1],
+        }];
+        assert_eq!(parse_tbl(&write_tbl(&maps)).unwrap(), maps);
     }
 
     #[test]
