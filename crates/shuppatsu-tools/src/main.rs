@@ -1,6 +1,7 @@
 //! Developer CLI for reconnaissance and asset inspection.
 
 mod check;
+mod dreamcast;
 mod export;
 mod frame_report;
 mod gltf;
@@ -48,7 +49,10 @@ commands:
                                   --help for the options; docs/texture-packs.md)
   upscale-sprites [--frame <shot.layer.txt>]... [--out DIR]
                                   contact sheets of the HUD sprites upscaled by every method
-                                  (upscale-sprites --help; docs/texture-packs.md)";
+                                  (upscale-sprites --help; docs/texture-packs.md)
+  dreamcast map <pc-install-dir> <dc-disc-dir> [--out FILE]
+                                  derive data-manifest/dreamcast-map.txt from both releases
+                                  (maintainers; docs/re/dreamcast.md)";
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -113,6 +117,7 @@ fn main() -> Result<()> {
             if ok { Ok(()) } else { bail!("trace mismatch") }
         }
         "frame-report" => frame_report::run(&args[1..]),
+        "dreamcast" => dreamcast::run(&args[1..]),
         "check" => {
             let verbose = args.get(1).is_some_and(|a| a == "-v");
             let root = std::env::var_os("SHUPPATSU_DATA_DIR")

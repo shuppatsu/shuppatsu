@@ -1,0 +1,833 @@
+//! `shuppatsu-tools dreamcast …`: maintainer tools for the Dreamcast release (docs/re/dreamcast.md).
+//!
+//! `dreamcast map <pc-install-dir> <dc-disc-dir> [--out FILE]` derives the committed map
+//! `data-manifest/dreamcast-map.txt` from both releases: which PC sprite each Dreamcast sprite
+//! is, the PC palette each direct-colour sprite is quantised to, and where the PC exe's data
+//! sits in the Dreamcast exe. The map holds ids and addresses only. A player needs only the
+//! Dreamcast disc; this tool needs both.
+
+use anyhow::{Context, Result, bail};
+use shuppatsu_formats::cg::{CgFile, Palette, Tilemap, parse_tbl};
+use shuppatsu_formats::dreamcast::cg::{Cg1, DcTilemap, parse_tbl as parse_dc_tbl};
+use shuppatsu_formats::dreamcast::map::{Map, Segment};
+use shuppatsu_formats::exe::Exe;
+use std::path::{Path, PathBuf};
+
+pub const USAGE: &str = "\
+usage: shuppatsu-tools dreamcast map <pc-install-dir> <dc-disc-dir> [--out FILE]
+  <pc-install-dir>  the PC release's installed tree (BIN/ and DATA/ inside)
+  <dc-disc-dir>     the files of the Dreamcast disc's high-density track";
+
+pub fn run(args: &[String]) -> Result<()> {
+    match args.first().map(String::as_str) {
+        Some("map") => {
+            let pc = PathBuf::from(args.get(1).context(USAGE)?);
+            let dc = PathBuf::from(args.get(2).context(USAGE)?);
+            let out = args
+                .iter()
+                .position(|a| a == "--out")
+                .and_then(|i| args.get(i + 1))
+                .map(PathBuf::from);
+            map(&pc, &dc, out.as_deref())
+        }
+        _ => bail!("{USAGE}"),
+    }
+}
+
+/// A file of a folder, matching its name without regard to case.
+fn read_ci(dir: &Path, name: &str) -> Result<Vec<u8>> {
+    let entry = std::fs::read_dir(dir)
+        .with_context(|| format!("listing {}", dir.display()))?
+        .flatten()
+        .find(|e| e.file_name().to_string_lossy().eq_ignore_ascii_case(name))
+        .with_context(|| format!("{} has no {name}", dir.display()))?;
+    Ok(std::fs::read(entry.path())?)
+}
+
+/// What the alignment compares of a sprite.
+struct Art {
+    width: u8,
+    height: u8,
+    /// Palette indices (PC, or a Dreamcast `cg2.rom` sprite).
+    indices: Option<Vec<u8>>,
+    /// RGBA8 (a Dreamcast `cg1.rom` sprite).
+    rgba: Option<Vec<[u8; 4]>>,
+}
+
+impl Art {
+    /// Whether pixel `i` is drawn.
+    fn opaque(&self, i: usize) -> bool {
+        match (&self.indices, &self.rgba) {
+            (Some(ix), _) => ix[i] != 0,
+            (_, Some(c)) => c[i][3] >= 128,
+            _ => false,
+        }
+    }
+
+    fn pixels(&self) -> usize {
+        usize::from(self.width) * usize::from(self.height) * 256
+    }
+}
+
+fn pc_art(maps: &[Tilemap], cg: &CgFile<'_>) -> Result<Vec<Art>> {
+    maps.iter()
+        .map(|m| {
+            Ok(Art {
+                width: m.width,
+                height: m.height,
+                indices: Some(m.render_indices(cg)?),
+                rgba: None,
+            })
+        })
+        .collect()
+}
+
+fn dc_art(maps: &[DcTilemap], cg2: &CgFile<'_>, cg1: &[Vec<u8>]) -> Result<Vec<Art>> {
+    maps.iter()
+        .map(|m| {
+            let w = usize::from(m.width) * 16;
+            let n = w * usize::from(m.height) * 16;
+            if m.indexed {
+                let pc = Tilemap {
+                    width: m.width,
+                    height: m.height,
+                    tiles: m.tiles.clone(),
+                };
+                return Ok(Art {
+                    width: m.width,
+                    height: m.height,
+                    indices: Some(pc.render_indices(cg2)?),
+                    rgba: None,
+                });
+            }
+            let mut px = vec![[0u8; 4]; n];
+            for (i, &id) in m.tiles.iter().enumerate() {
+                if id == 0 {
+                    continue;
+                }
+                let cell = Cg1::cell(cg1, id).with_context(|| format!("cg1 cell {id:#x}"))?;
+                let (tx, ty) = (i % usize::from(m.width), i / usize::from(m.width));
+                for y in 0..16 {
+                    for x in 0..16 {
+                        px[(ty * 16 + y) * w + tx * 16 + x] = cell[y * 16 + x];
+                    }
+                }
+            }
+            Ok(Art {
+                width: m.width,
+                height: m.height,
+                indices: None,
+                rgba: Some(px),
+            })
+        })
+        .collect()
+}
+
+/// How alike a PC and a Dreamcast sprite are, 0..=1; `None` when they can't be the same.
+fn similarity(pc: &Art, dc: &Art) -> Option<f64> {
+    if (pc.width, pc.height) != (dc.width, dc.height) {
+        return None;
+    }
+    let n = pc.pixels();
+    if n == 0 {
+        return Some(1.0);
+    }
+    let same = match (&pc.indices, &dc.indices) {
+        (Some(a), Some(b)) => a.iter().zip(b).filter(|(x, y)| x == y).count(),
+        _ => (0..n).filter(|&i| pc.opaque(i) == dc.opaque(i)).count(),
+    };
+    Some(same as f64 / n as f64)
+}
+
+/// The sprite alignment: `pairs[pc] = Some((dc, similarity))`. A banded dynamic programme
+/// over both sprite lists in order, maximising the summed similarity of matched pairs.
+fn align_sprites(pc: &[Art], dc: &[Art]) -> Vec<Option<(usize, f64)>> {
+    const BAND: isize = 160;
+    const MIN: f64 = 0.6;
+    let (n, m) = (pc.len(), dc.len());
+    let sim = |i: usize, j: usize| -> Option<f64> {
+        if (i as isize - j as isize).abs() > BAND {
+            return None;
+        }
+        similarity(&pc[i], &dc[j]).filter(|&s| s >= MIN)
+    };
+    // score[i][j]: best total for pc[i..], dc[j..].
+    let mut score = vec![vec![0f64; m + 1]; n + 1];
+    let mut cache = vec![vec![None; m]; n];
+    for i in (0..n).rev() {
+        for j in (0..m).rev() {
+            let s = sim(i, j);
+            cache[i][j] = s;
+            let mut best = score[i + 1][j].max(score[i][j + 1]);
+            if let Some(s) = s {
+                best = best.max(score[i + 1][j + 1] + s);
+            }
+            score[i][j] = best;
+        }
+    }
+    let mut out = vec![None; n];
+    let (mut i, mut j) = (0, 0);
+    while i < n && j < m {
+        if let Some(s) = cache[i][j]
+            && (score[i][j] - (score[i + 1][j + 1] + s)).abs() < 1e-9
+        {
+            out[i] = Some((j, s));
+            i += 1;
+            j += 1;
+        } else if score[i][j] == score[i + 1][j] {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    out
+}
+
+/// For a direct-colour Dreamcast sprite matched to PC sprite `pc`: per PC palette index, the
+/// summed Dreamcast colour and the pixel count.
+fn colours_by_index(pc: &Art, dc: &Art) -> Vec<(usize, [f64; 3])> {
+    let mut acc = vec![(0usize, [0f64; 3]); 256];
+    let (Some(ix), Some(c)) = (&pc.indices, &dc.rgba) else {
+        return Vec::new();
+    };
+    for (i, &p) in ix.iter().enumerate() {
+        if p == 0 || c[i][3] < 128 {
+            continue;
+        }
+        let a = &mut acc[usize::from(p)];
+        a.0 += 1;
+        for k in 0..3 {
+            a.1[k] += f64::from(c[i][k]);
+        }
+    }
+    acc
+}
+
+/// Mean colour distance (per pixel, summed over R, G, B) of a palette against
+/// [`colours_by_index`] — the error of quantising the sprite back to its PC indices.
+fn palette_error(acc: &[(usize, [f64; 3])], palette: &Palette) -> f64 {
+    let (mut err, mut n) = (0f64, 0usize);
+    for (i, (count, sum)) in acc.iter().enumerate() {
+        if *count == 0 {
+            continue;
+        }
+        let [r, g, b, _] = palette.rgba(i as u8);
+        let want = [f64::from(r), f64::from(g), f64::from(b)];
+        for k in 0..3 {
+            err += (sum[k] / *count as f64 - want[k]).abs() * *count as f64;
+        }
+        n += count;
+    }
+    if n == 0 { 0.0 } else { err / n as f64 }
+}
+
+/// Every 4-byte aligned window of the PC exe's data that reads as a palette (all 256 top
+/// bytes 0, not all black).
+fn candidate_palettes(exe: &Exe<'_>) -> Vec<(u32, Palette)> {
+    let mut out = Vec::new();
+    for (start, end) in [(0x44e000u32, 0x4837bau32), (0x484000, 0x48e000)] {
+        let mut va = start;
+        while va + Palette::BYTES as u32 <= end {
+            if let Ok(b) = exe.bytes_at(va, Palette::BYTES)
+                && b.iter().any(|&x| x != 0)
+                && let Ok(p) = Palette::parse(b)
+            {
+                out.push((va, p));
+            }
+            va += 16;
+        }
+    }
+    out
+}
+
+/// The initialised data of an exe as `(VA, bytes)` ranges (`.rdata` and `.data`).
+fn data_ranges<'a>(exe: &Exe<'a>) -> Vec<(u32, &'a [u8])> {
+    exe.sections()
+        .filter(|(n, ..)| *n == ".rdata" || *n == ".data")
+        .filter_map(|(_, va, len)| Some((va, exe.bytes_at(va, len as usize).ok()?)))
+        .collect()
+}
+
+/// How a u16 half of a PC data word relates to the Dreamcast's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Half {
+    Equal,
+    /// Sprite ids that the sprite map relates.
+    Sprite,
+    Differs,
+}
+
+/// How a PC data word relates to the Dreamcast word it is mapped to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Word {
+    /// Both point into their own exe's file-backed sections.
+    Pointer,
+    /// `(low, high)` halves.
+    Halves(Half, Half),
+}
+
+impl Word {
+    /// Fully accounted for.
+    fn matches(self) -> bool {
+        !matches!(
+            self,
+            Self::Halves(Half::Differs, _) | Self::Halves(_, Half::Differs)
+        )
+    }
+
+    /// At least one half of PC value `pc` that isn't 0 is accounted for (a record whose
+    /// positions changed but whose sprite or flags didn't).
+    fn partly(self, pc: u32) -> bool {
+        match self {
+            Self::Pointer => true,
+            Self::Halves(lo, hi) => {
+                (lo != Half::Differs && pc as u16 != 0)
+                    || (hi != Half::Differs && pc >> 16 != 0)
+                    || self.matches()
+            }
+        }
+    }
+}
+
+/// Classifies PC data words against Dreamcast ones.
+struct Classifier<'s> {
+    /// File-backed section ranges of each exe (pointer targets).
+    pc_ranges: Vec<std::ops::Range<u32>>,
+    dc_ranges: Vec<std::ops::Range<u32>>,
+    sprite: &'s dyn Fn(u16) -> Option<u16>,
+}
+
+impl<'s> Classifier<'s> {
+    fn new(pc: &Exe<'_>, dc: &Exe<'_>, sprite: &'s dyn Fn(u16) -> Option<u16>) -> Self {
+        let ranges = |e: &Exe<'_>| e.sections().map(|(_, va, len)| va..va + len).collect();
+        Self {
+            pc_ranges: ranges(pc),
+            dc_ranges: ranges(dc),
+            sprite,
+        }
+    }
+
+    fn classify(&self, pc: u32, dc: u32) -> Word {
+        if pc != dc
+            && self.pc_ranges.iter().any(|r| r.contains(&pc))
+            && self.dc_ranges.iter().any(|r| r.contains(&dc))
+        {
+            return Word::Pointer;
+        }
+        let half = |p: u16, d: u16| {
+            if p == d {
+                Half::Equal
+            } else if (self.sprite)(p) == Some(d) {
+                Half::Sprite
+            } else {
+                Half::Differs
+            }
+        };
+        Word::Halves(
+            half(pc as u16, dc as u16),
+            half((pc >> 16) as u16, (dc >> 16) as u16),
+        )
+    }
+}
+
+/// Unique 12-byte windows of the PC data found once in the Dreamcast data: `(pc_va, dc_va)`.
+fn anchors(pc: &[(u32, &[u8])], dc: &[(u32, &[u8])]) -> Vec<(u32, u32)> {
+    use std::collections::HashMap;
+    const K: usize = 12;
+    let windows = |ranges: &[(u32, &[u8])]| {
+        let mut m: HashMap<[u8; K], Vec<u32>> = HashMap::new();
+        for &(va, bytes) in ranges {
+            for o in (0..bytes.len().saturating_sub(K - 1)).step_by(4) {
+                let w: [u8; K] = bytes[o..o + K].try_into().expect("K bytes");
+                let mut distinct = w;
+                distinct.sort_unstable();
+                if distinct.windows(2).filter(|p| p[0] != p[1]).count() >= 4 {
+                    m.entry(w).or_default().push(va + o as u32);
+                }
+            }
+        }
+        m
+    };
+    let (wp, wd) = (windows(pc), windows(dc));
+    let mut pairs: Vec<(u32, u32)> = wp
+        .iter()
+        .filter(|(_, v)| v.len() == 1)
+        .filter_map(|(w, v)| match wd.get(w).map(Vec::as_slice) {
+            Some([d]) => Some((v[0], *d)),
+            _ => None,
+        })
+        .collect();
+    pairs.sort_unstable();
+    pairs
+}
+
+/// What [`exe_map`] found.
+struct ExeMap {
+    segments: Vec<Segment>,
+    pointers: Vec<u32>,
+    sprite_fields: Vec<u32>,
+    /// PC words mapped with a different Dreamcast value (kept: the Dreamcast's data).
+    differs: Vec<u32>,
+    /// PC words left out (no Dreamcast counterpart found).
+    unmapped: Vec<u32>,
+}
+
+/// The PC data as words, and lookups into the Dreamcast data.
+struct Words<'a> {
+    /// `(va, value)` of every PC data word, ascending.
+    pc: Vec<(u32, u32)>,
+    dc: Vec<(u32, &'a [u8])>,
+}
+
+impl Words<'_> {
+    fn dc_word(&self, va: u32) -> Option<u32> {
+        self.dc.iter().find_map(|&(base, b)| {
+            let o = va.checked_sub(base)? as usize;
+            Some(u32::from_le_bytes(b.get(o..o + 4)?.try_into().ok()?))
+        })
+    }
+
+    fn index(&self, va: u32) -> Option<usize> {
+        self.pc.binary_search_by_key(&va, |w| w.0).ok()
+    }
+}
+
+/// Grows a seed (PC word `i` ↔ Dreamcast `dva`) both ways while the words keep matching,
+/// tolerating up to two differing words in a row (changed values). Returns the matched index
+/// range and the number of matching words.
+fn extend(w: &Words<'_>, i: usize, dva: u32, c: &Classifier<'_>) -> (usize, usize, usize) {
+    const GAP: usize = 2;
+    let delta = i64::from(dva) - i64::from(w.pc[i].0);
+    let ok = |k: usize| -> Option<bool> {
+        let (va, value) = w.pc[k];
+        let d = w.dc_word(u32::try_from(i64::from(va) + delta).ok()?)?;
+        Some(c.classify(value, d).partly(value))
+    };
+    let walk = |step: isize| -> (usize, usize) {
+        let (mut last, mut good, mut gap) = (i, 0, 0);
+        let mut k = i as isize;
+        loop {
+            k += step;
+            // Stop at a gap between sections (non-adjacent VAs).
+            let prev = (k - step) as usize;
+            if k < 0 || k as usize >= w.pc.len() || w.pc[k as usize].0.abs_diff(w.pc[prev].0) != 4 {
+                break;
+            }
+            match ok(k as usize) {
+                Some(true) => {
+                    last = k as usize;
+                    good += 1;
+                    gap = 0;
+                }
+                Some(false) if gap < GAP => gap += 1,
+                _ => break,
+            }
+        }
+        (last, good)
+    };
+    let (lo, a) = walk(-1);
+    let (hi, b) = walk(1);
+    (lo, hi, a + b + usize::from(ok(i) == Some(true)))
+}
+
+/// Maps every word of the PC exe's data into the Dreamcast exe: seeds (unique anchors, then
+/// the pointer pairs the mapping reveals) grown into segments; each word takes the delta of
+/// the best-matching segment that covers it. Objects may sit in another order on the
+/// Dreamcast, so segments need not ascend.
+fn exe_map(pc: &Exe<'_>, dc: &Exe<'_>, sprite: &dyn Fn(u16) -> Option<u16>) -> ExeMap {
+    let c = Classifier::new(pc, dc, sprite);
+    let pcr = data_ranges(pc);
+    let w = Words {
+        pc: pcr
+            .iter()
+            .flat_map(|&(base, b)| {
+                b.as_chunks::<4>()
+                    .0
+                    .iter()
+                    .enumerate()
+                    .map(move |(k, c)| (base + 4 * k as u32, u32::from_le_bytes(*c)))
+            })
+            .collect(),
+        dc: data_ranges(dc),
+    };
+    let n = w.pc.len();
+    // Per word: (score of the covering segment, delta).
+    let mut best: Vec<(usize, i64)> = vec![(0, 0); n];
+    let mut dc_by_value: std::collections::HashMap<u32, Vec<u32>> =
+        std::collections::HashMap::new();
+    for &(base, b) in &w.dc {
+        for (k, c) in b.as_chunks::<4>().0.iter().enumerate() {
+            let v = u32::from_le_bytes(*c);
+            dc_by_value.entry(v).or_default().push(base + 4 * k as u32);
+        }
+    }
+    let mut seeds = anchors(&pcr, &w.dc);
+    println!("exe: {} anchors", seeds.len());
+    for round in 0..8 {
+        let mut grown = 0;
+        for &(pva, dva) in &seeds {
+            let Some(i) = w.index(pva) else { continue };
+            let delta = i64::from(dva) - i64::from(pva);
+            if best[i].1 == delta && best[i].0 > 0 {
+                continue; // already inside a segment with this delta
+            }
+            let (lo, hi, score) = extend(&w, i, dva, &c);
+            grown += 1;
+            for b in &mut best[lo..=hi] {
+                if score > b.0 {
+                    *b = (score, delta);
+                }
+            }
+        }
+        // Pointer pairs as new seeds: a PC pointer P whose Dreamcast word is Q says P ↔ Q.
+        seeds = (0..n)
+            .filter(|&i| best[i].0 > 0)
+            .filter_map(|i| {
+                let (va, p) = w.pc[i];
+                let q = w.dc_word(u32::try_from(i64::from(va) + best[i].1).ok()?)?;
+                (c.classify(p, q) == Word::Pointer && w.index(p).is_some()).then_some((p, q))
+            })
+            .filter(|&(p, q)| {
+                let i = w.index(p).expect("checked");
+                best[i].0 == 0 || i64::from(q) - i64::from(p) != best[i].1
+            })
+            .collect();
+        // And the other way: an unmapped PC pointer to P, where P is mapped to Q, sits where
+        // the Dreamcast holds Q, if it holds Q once (pointer tables carry no anchors).
+        let mut reverse = 0;
+        for i in 0..n {
+            if best[i].0 > 0 {
+                continue;
+            }
+            let (va, p) = w.pc[i];
+            let Some(j) = w.index(p).filter(|&j| best[j].0 > 0) else {
+                continue;
+            };
+            let Ok(q) = u32::try_from(i64::from(p) + best[j].1) else {
+                continue;
+            };
+            if let Some([at]) = dc_by_value.get(&q).map(Vec::as_slice) {
+                seeds.push((va, *at));
+                reverse += 1;
+            }
+        }
+        seeds.sort_unstable();
+        seeds.dedup();
+        println!(
+            "exe: round {round}: grew {grown} seeds, {} new pointer seeds ({reverse} by target)",
+            seeds.len()
+        );
+        if seeds.is_empty() {
+            break;
+        }
+    }
+    // An unmapped run between two segments with the same delta is the same layout with
+    // changed contents (a different palette, retuned values): map it with that delta.
+    let mut i = 0;
+    while i < n {
+        if best[i].0 > 0 {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < n && best[i].0 == 0 {
+            i += 1;
+        }
+        let contiguous = |a: usize, b: usize| w.pc[b].0 - w.pc[a].0 == 4 * (b - a) as u32;
+        if start > 0 && i < n && contiguous(start - 1, i) && best[start - 1].1 == best[i].1 {
+            let fill = (1, best[i].1);
+            for b in &mut best[start..i] {
+                *b = fill;
+            }
+        }
+    }
+    let mut map = ExeMap {
+        segments: Vec::new(),
+        pointers: Vec::new(),
+        sprite_fields: Vec::new(),
+        differs: Vec::new(),
+        unmapped: Vec::new(),
+    };
+    for (i, &(va, value)) in w.pc.iter().enumerate() {
+        let dva = (best[i].0 > 0)
+            .then(|| u32::try_from(i64::from(va) + best[i].1).ok())
+            .flatten();
+        let Some((dva, d)) = dva.and_then(|d| Some((d, w.dc_word(d)?))) else {
+            map.unmapped.push(va);
+            continue;
+        };
+        match map.segments.last_mut() {
+            Some(g) if g.pc_va + g.len == va && g.dc_va + g.len == dva => g.len += 4,
+            _ => map.segments.push(Segment {
+                pc_va: va,
+                len: 4,
+                dc_va: dva,
+            }),
+        }
+        let word = c.classify(value, d);
+        if let Word::Halves(lo, hi) = word {
+            if lo == Half::Sprite {
+                map.sprite_fields.push(va);
+            }
+            if hi == Half::Sprite {
+                map.sprite_fields.push(va + 2);
+            }
+        }
+        if word == Word::Pointer {
+            map.pointers.push(va);
+        } else if !word.matches() {
+            map.differs.push(va);
+        }
+    }
+    map
+}
+
+fn map(pc_dir: &Path, dc_dir: &Path, out: Option<&Path>) -> Result<()> {
+    let pc_data = pc_dir.join("DATA");
+    let pc_cg_bytes = read_ci(&pc_data, "cg.rom")?;
+    let pc_cg = CgFile::parse(&pc_cg_bytes)?;
+    let pc_maps = parse_tbl(&read_ci(&pc_data, "tbl.rom")?)?;
+    let cg2_bytes = read_ci(dc_dir, "cg2.rom")?;
+    let cg2 = CgFile::parse(&cg2_bytes)?;
+    let cg1_bytes = read_ci(dc_dir, "cg1.rom")?;
+    let cg1 = Cg1::parse(&cg1_bytes)?;
+    let cg1_tex: Vec<Vec<u8>> = (0..cg1.len())
+        .map(|i| cg1.texture_rgba8(i).expect("in range"))
+        .collect();
+    let dc_maps = parse_dc_tbl(&read_ci(dc_dir, "tbl.rom")?)?;
+
+    let pc = pc_art(&pc_maps, &pc_cg)?;
+    let dc = dc_art(&dc_maps, &cg2, &cg1_tex)?;
+    let pairs = align_sprites(&pc, &dc);
+    let matched = pairs.iter().flatten().count();
+    let exact = pairs
+        .iter()
+        .flatten()
+        .filter(|(j, s)| dc_maps[*j].indexed && *s == 1.0)
+        .count();
+    println!(
+        "sprites: {} PC, {} Dreamcast, {matched} matched ({exact} indexed and identical)",
+        pc.len(),
+        dc.len()
+    );
+    for (i, p) in pairs.iter().enumerate() {
+        match p {
+            Some((j, s)) if *s < 0.999 => println!(
+                "  pc {i:#05x} ~ dc {j:#05x} {}x{} {} similarity {s:.3}",
+                pc[i].width,
+                pc[i].height,
+                if dc_maps[*j].indexed {
+                    "indexed"
+                } else {
+                    "direct"
+                }
+            ),
+            None => println!(
+                "  pc {i:#05x} {}x{}: no Dreamcast sprite",
+                pc[i].width, pc[i].height
+            ),
+            _ => {}
+        }
+    }
+    let pc_exe_bytes = read_ci(&pc_dir.join("BIN"), "dengo3k.exe")?;
+    let pc_exe = Exe::parse(&pc_exe_bytes)?;
+    let palettes = candidate_palettes(&pc_exe);
+    println!("{} candidate palettes", palettes.len());
+    let mut fits = Vec::new();
+    for (i, p) in pairs.iter().enumerate() {
+        let Some((j, _)) = p else { continue };
+        if dc_maps[*j].indexed {
+            continue;
+        }
+        let acc = colours_by_index(&pc[i], &dc[*j]);
+        let mut scored: Vec<(f64, u32)> = palettes
+            .iter()
+            .map(|(va, pal)| (palette_error(&acc, pal), *va))
+            .collect();
+        scored.sort_by(|a, b| a.0.total_cmp(&b.0));
+        fits.push((i, scored[0], scored.get(1).copied()));
+    }
+    let mut by_err: Vec<_> = fits.iter().collect();
+    by_err.sort_by(|a, b| b.1.0.total_cmp(&a.1.0));
+    let bucket = |lo: f64, hi: f64| fits.iter().filter(|f| f.1.0 >= lo && f.1.0 < hi).count();
+    println!(
+        "palette fit error: <5 {}, 5-15 {}, 15-40 {}, 40-100 {}, >=100 {}",
+        bucket(0.0, 5.0),
+        bucket(5.0, 15.0),
+        bucket(15.0, 40.0),
+        bucket(40.0, 100.0),
+        bucket(100.0, f64::MAX)
+    );
+    println!("palette fits, worst first:");
+    for (i, best, second) in by_err.iter().take(30) {
+        println!(
+            "  pc {i:#05x}: {:#x} err {:.1} (next {:x?})",
+            best.1, best.0, second
+        );
+    }
+    if let Ok(list) = std::env::var("DC_DUMP") {
+        std::fs::create_dir_all("out/dreamcast")?;
+        for id in list
+            .split(',')
+            .filter_map(|s| usize::from_str_radix(s.trim_start_matches("0x"), 16).ok())
+        {
+            let Some((j, _)) = pairs[id] else { continue };
+            let (w, h) = (
+                usize::from(pc[id].width) * 16,
+                usize::from(pc[id].height) * 16,
+            );
+            let pal = fits.iter().find(|f| f.0 == id).map(|f| f.1.1);
+            let pal = pal
+                .and_then(|va| palettes.iter().find(|p| p.0 == va))
+                .map(|p| p.1.clone());
+            let mut img = image::RgbaImage::new((w * 2) as u32, h as u32);
+            for y in 0..h {
+                for x in 0..w {
+                    let i = y * w + x;
+                    let a = match (&pal, &pc[id].indices) {
+                        (Some(p), Some(ix)) => p.rgba(ix[i]),
+                        (None, Some(ix)) => [ix[i], ix[i], ix[i], 255],
+                        _ => [0; 4],
+                    };
+                    let b = dc[j]
+                        .rgba
+                        .as_ref()
+                        .map(|c| c[i])
+                        .or_else(|| dc[j].indices.as_ref().map(|ix| [ix[i], ix[i], ix[i], 255]))
+                        .unwrap_or([0; 4]);
+                    img.put_pixel(x as u32, y as u32, image::Rgba(a));
+                    img.put_pixel((w + x) as u32, y as u32, image::Rgba(b));
+                }
+            }
+            img.save(format!("out/dreamcast/sprite-{id:03x}.png"))?;
+        }
+    }
+
+    // The map's sprite part.
+    let mut m = Map {
+        pc_sprites: u16::try_from(pc.len())?,
+        ..Map::default()
+    };
+    for (i, p) in pairs.iter().enumerate() {
+        let Some((j, _)) = *p else { continue };
+        let (i, j) = (u16::try_from(i)?, u16::try_from(j)?);
+        match m.sprites.last_mut() {
+            Some((p0, d0, c)) if *p0 + *c == i && *d0 + *c == j => *c += 1,
+            _ => m.sprites.push((i, j, 1)),
+        }
+    }
+    let matched_dc: std::collections::HashSet<usize> =
+        pairs.iter().flatten().map(|&(j, _)| j).collect();
+    m.extra = (0..dc.len())
+        .filter(|j| !matched_dc.contains(j))
+        .map(u16::try_from)
+        .collect::<std::result::Result<_, _>>()?;
+
+    // The exe.
+    let dc_exe_bytes = read_ci(dc_dir, "dengo3k.exe")?;
+    let dc_exe = Exe::parse(&dc_exe_bytes)?;
+    let sprite = |p: u16| m.dc_sprite(p);
+    let em = exe_map(&pc_exe, &dc_exe, &sprite);
+    m.segments = em.segments;
+    m.pointers = em.pointers;
+    m.sprite_fields = em.sprite_fields;
+    let mapped: u32 = m.segments.iter().map(|g| g.len).sum();
+    println!(
+        "exe: {} segments, {mapped:#x} bytes mapped, {} pointers, {} sprite fields, {} differing \
+         words kept, {} words unmapped",
+        m.segments.len(),
+        m.pointers.len(),
+        m.sprite_fields.len(),
+        em.differs.len(),
+        em.unmapped.len()
+    );
+    // Pointers must land where the PC's do once translated back.
+    let bad_ptr: Vec<String> = m
+        .pointers
+        .iter()
+        .filter_map(|&va| {
+            let pc_value = pc_exe.u32_at(va).ok()?;
+            let dc_value = dc_exe.u32_at(m.dc_va(va)?).ok()?;
+            (m.pc_va(dc_value) != Some(pc_value)).then(|| {
+                format!(
+                    "{va:#x}: pc {pc_value:#x}, dc {dc_value:#x} → {:x?}",
+                    m.pc_va(dc_value)
+                )
+            })
+        })
+        .collect();
+    println!(
+        "exe: {} pointers that don't translate to the PC's target",
+        bad_ptr.len()
+    );
+    for b in bad_ptr.iter().take(12) {
+        println!("  {b}");
+    }
+
+    // Direct-colour sprites: re-index into a PC palette when one fits and the Dreamcast exe
+    // holds the same colours there, else a palette of their own.
+    const GOOD_FIT: f64 = 20.0;
+    for (i, best, _) in &fits {
+        let same_in_dc = m
+            .dc_va(best.1)
+            .and_then(|dva| dc_exe.bytes_at(dva, Palette::BYTES).ok())
+            .is_some_and(|d| pc_exe.bytes_at(best.1, Palette::BYTES).ok() == Some(d))
+            && m.dc_va(best.1 + Palette::BYTES as u32 - 4)
+                == m.dc_va(best.1).map(|d| d + Palette::BYTES as u32 - 4);
+        if best.0 < GOOD_FIT && same_in_dc {
+            m.quantise.push((u16::try_from(*i)?, best.1));
+        } else {
+            m.own_palette.push(u16::try_from(*i)?);
+        }
+    }
+    println!(
+        "palettes: {} sprites re-indexed into PC palettes, {} with their own",
+        m.quantise.len(),
+        m.own_palette.len()
+    );
+
+    // How the engine's reads fare (a trace of `start end` hex lines, from SHUPPATSU_EXE_TRACE).
+    if let Ok(trace) = std::env::var("DC_TRACE_RANGES") {
+        let text = std::fs::read_to_string(&trace)?;
+        let (mut total, mut bad) = (0, 0);
+        for line in text.lines() {
+            let mut f = line.split_whitespace();
+            let (Some(s), Some(e)) = (f.next(), f.next()) else {
+                continue;
+            };
+            let (s, e) = (u32::from_str_radix(s, 16)?, u32::from_str_radix(e, 16)?);
+            if !(0x44e000..0x859000).contains(&s) {
+                println!("  trace {s:#x}..{e:#x}: not data (code or resources)");
+                continue;
+            }
+            let words = ((s & !3)..e).step_by(4);
+            let unmapped = words.clone().filter(|v| m.dc_va(*v).is_none()).count();
+            let differs = words
+                .clone()
+                .filter(|v| em.differs.binary_search(v).is_ok())
+                .count();
+            total += 1;
+            if unmapped + differs > 0 {
+                bad += 1;
+                println!(
+                    "  trace {s:#x}..{e:#x} ({} words): {unmapped} unmapped, {differs} differ",
+                    words.count()
+                );
+            }
+        }
+        println!("trace: {bad} of {total} data ranges not fully equal");
+    }
+
+    let text = m.to_text(
+        "Generated by `shuppatsu-tools dreamcast map` from the PC (3000-bandai) and Dreamcast\n\
+         releases. Ids and addresses only, no game data (docs/re/dreamcast.md §3).",
+    );
+    match out {
+        Some(p) => {
+            std::fs::write(p, &text)?;
+            println!("wrote {}", p.display());
+        }
+        None => println!("(no --out: map not written)"),
+    }
+    Ok(())
+}
