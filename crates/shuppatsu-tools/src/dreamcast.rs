@@ -9,26 +9,78 @@
 use anyhow::{Context, Result, bail};
 use shuppatsu_formats::cg::{CgFile, Palette, Tilemap, parse_tbl};
 use shuppatsu_formats::dreamcast::cg::{Cg1, DcTilemap, parse_tbl as parse_dc_tbl};
+use shuppatsu_formats::dreamcast::exe::synthesize;
 use shuppatsu_formats::dreamcast::map::{Map, Segment};
+
+/// The committed map.
+const MAP: &str = include_str!("../../../data-manifest/dreamcast-map.txt");
 use shuppatsu_formats::exe::Exe;
 use std::path::{Path, PathBuf};
 
 pub const USAGE: &str = "\
-usage: shuppatsu-tools dreamcast map <pc-install-dir> <dc-disc-dir> [--out FILE]
+usage: shuppatsu-tools dreamcast map <pc-install-dir> <dc-disc-dir> [--reads TRACE] [--out FILE]
+       shuppatsu-tools dreamcast exe <DENGO3K.EXE> <out.exe>
+                    the PC-layout data image the import builds from the Dreamcast exe
   <pc-install-dir>  the PC release's installed tree (BIN/ and DATA/ inside)
-  <dc-disc-dir>     the files of the Dreamcast disc's high-density track";
+  <dc-disc-dir>     the files of the Dreamcast disc's high-density track
+  --reads TRACE     the exe reads of the port (feature `exe-trace` of shuppatsu-formats):
+                    constants are taken only where the port reads, and a report is printed";
+
+/// The ranges of a trace (`va len` hex lines, from the `exe-trace` feature), merged when they
+/// touch or lie within 16 bytes of each other.
+fn read_ranges(trace: &str) -> Result<Vec<(u32, u32)>> {
+    let mut r: Vec<(u32, u32)> = Vec::new();
+    for line in trace.lines() {
+        let mut f = line.split_whitespace();
+        let (Some(va), Some(len)) = (f.next(), f.next()) else {
+            continue;
+        };
+        let hex = |s: &str| u32::from_str_radix(s.trim_start_matches("0x"), 16);
+        let va = hex(va)?;
+        r.push((va, va + hex(len)?));
+    }
+    r.sort_unstable();
+    let mut out: Vec<(u32, u32)> = Vec::new();
+    for (s, e) in r {
+        match out.last_mut() {
+            Some(last) if s <= last.1 + 16 => last.1 = last.1.max(e),
+            _ => out.push((s, e)),
+        }
+    }
+    Ok(out)
+}
 
 pub fn run(args: &[String]) -> Result<()> {
     match args.first().map(String::as_str) {
         Some("map") => {
             let pc = PathBuf::from(args.get(1).context(USAGE)?);
             let dc = PathBuf::from(args.get(2).context(USAGE)?);
-            let out = args
-                .iter()
-                .position(|a| a == "--out")
-                .and_then(|i| args.get(i + 1))
-                .map(PathBuf::from);
-            map(&pc, &dc, out.as_deref())
+            let opt = |name: &str| {
+                args.iter()
+                    .position(|a| a == name)
+                    .and_then(|i| args.get(i + 1))
+                    .map(PathBuf::from)
+            };
+            let reads = match opt("--reads") {
+                Some(p) => read_ranges(&std::fs::read_to_string(&p)?)?,
+                None => Vec::new(),
+            };
+            map(&pc, &dc, &reads, opt("--out").as_deref())
+        }
+        Some("exe") => {
+            let dc = std::fs::read(args.get(1).context(USAGE)?)?;
+            let out = PathBuf::from(args.get(2).context(USAGE)?);
+            let map = Map::parse(MAP)?;
+            let (img, report) = synthesize(&dc, &map)?;
+            std::fs::write(&out, &img)?;
+            println!(
+                "wrote {} ({} bytes); {} pointers and {} sprite ids left as the Dreamcast's",
+                out.display(),
+                img.len(),
+                report.pointers.len(),
+                report.sprites.len()
+            );
+            Ok(())
         }
         _ => bail!("{USAGE}"),
     }
@@ -582,7 +634,147 @@ fn exe_map(pc: &Exe<'_>, dc: &Exe<'_>, sprite: &dyn Fn(u16) -> Option<u16>) -> E
     map
 }
 
-fn map(pc_dir: &Path, dc_dir: &Path, out: Option<&Path>) -> Result<()> {
+/// Short runs of unmapped PC data (up to [`CONST_WORDS`] words, in `.rdata`) whose every
+/// non-zero word occurs in the Dreamcast's code: compiler constants (floats, doubles) that the
+/// SH-4 compiler keeps in each function's literal pool rather than in shared data.
+fn code_constants(
+    pc: &Exe<'_>,
+    dc: &Exe<'_>,
+    unmapped: &[u32],
+    reads: &[(u32, u32)],
+) -> Vec<(u32, Vec<u8>)> {
+    let read = |va: u32| reads.iter().any(|&(s, e)| (s..e).contains(&va));
+    const CONST_WORDS: usize = 4;
+    let rdata = pc
+        .sections()
+        .find(|(n, ..)| *n == ".rdata")
+        .map(|(_, va, len)| va..va + len);
+    let Some((_, text_va, text_len)) = dc.sections().find(|(n, ..)| *n == ".text") else {
+        return Vec::new();
+    };
+    let text = dc.bytes_at(text_va, text_len as usize).unwrap_or(&[]);
+    let in_code: std::collections::HashSet<u32> = text
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| u32::from_le_bytes(*c))
+        .collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < unmapped.len() {
+        let start = i;
+        while i + 1 < unmapped.len() && unmapped[i + 1] == unmapped[i] + 4 {
+            i += 1;
+        }
+        i += 1;
+        let run = &unmapped[start..i];
+        if !rdata.as_ref().is_some_and(|r| r.contains(&run[0])) {
+            continue;
+        }
+        // The words of the run that occur in the code, in groups of up to CONST_WORDS.
+        let mut k = 0;
+        while k < run.len() {
+            let word = |k: usize| pc.u32_at(run[k]).ok();
+            if !read(run[k]) || !word(k).is_some_and(|w| w != 0 && in_code.contains(&w)) {
+                k += 1;
+                continue;
+            }
+            let s = k;
+            while k < run.len()
+                && k - s < CONST_WORDS
+                && read(run[k])
+                && word(k).is_some_and(|w| in_code.contains(&w))
+            {
+                k += 1;
+            }
+            if let Ok(bytes) = pc.bytes_at(run[s], (k - s) * 4) {
+                out.push((run[s], bytes.to_vec()));
+            }
+        }
+    }
+    out
+}
+
+/// The PC's slot-layout tables (rows of four `{x, y, layer, palette, slot}` placements, one per
+/// resolution mode, ended by a row whose x is −1; `hud::parse_slot_layout`) and the
+/// Dreamcast's counterparts (one placement per row), matched by their (layer, palette, slot)
+/// sequence: `(pc_va, rows, dc_va)`.
+fn layout_tables(pc: &Exe<'_>, dc: &Exe<'_>) -> (Vec<(u32, u32, u32)>, Vec<String>) {
+    const SLOTS: i16 = 207;
+    let i16_at = |b: &[u8], o: usize| i16::from_le_bytes([b[o], b[o + 1]]);
+    // (layer, palette, slot) of the placement at `o`, if plausible.
+    let placement = |b: &[u8], o: usize| -> Option<[u8; 6]> {
+        let (x, y) = (i16_at(b, o), i16_at(b, o + 2));
+        let (layer, pal, slot) = (i16_at(b, o + 4), i16_at(b, o + 6), i16_at(b, o + 8));
+        ((-64..1100).contains(&x)
+            && (-64..800).contains(&y)
+            && (0..=3).contains(&layer)
+            && (0..128).contains(&pal)
+            && (0..SLOTS).contains(&slot))
+        .then(|| b[o + 4..o + 10].try_into().expect("6 bytes"))
+    };
+    let pc_row = |b: &[u8], o: usize| -> Option<[u8; 6]> {
+        if o + 40 > b.len() {
+            return None;
+        }
+        let t = placement(b, o)?;
+        (1..4)
+            .all(|m| placement(b, o + 10 * m) == Some(t))
+            .then_some(t)
+    };
+    let mut found = Vec::new();
+    let mut problems = Vec::new();
+    let dcr = data_ranges(dc);
+    for (base, b) in data_ranges(pc) {
+        let mut o = 0;
+        while o + 40 <= b.len() {
+            let mut rows = Vec::new();
+            while let Some(t) = pc_row(b, o + 40 * rows.len()) {
+                rows.push(t);
+            }
+            let end = o + 40 * rows.len();
+            let terminated = end + 2 <= b.len() && i16_at(b, end) == -1;
+            if rows.len() < 2 || !terminated {
+                o += 2;
+                continue;
+            }
+            let pc_va = base + o as u32;
+            // The Dreamcast table: the same triples at a 10-byte stride.
+            let mut hits = Vec::new();
+            for &(dbase, d) in &dcr {
+                for p in (0..d.len().saturating_sub(10 * rows.len())).step_by(2) {
+                    if rows
+                        .iter()
+                        .enumerate()
+                        .all(|(r, t)| d[p + 10 * r + 4..p + 10 * r + 10] == t[..])
+                    {
+                        let end = p + 10 * rows.len();
+                        let ends = end + 2 <= d.len() && i16_at(d, end) == -1;
+                        hits.push((dbase + p as u32, ends));
+                    }
+                }
+            }
+            let ended: Vec<_> = hits.iter().filter(|h| h.1).collect();
+            let pick = match (hits.as_slice(), ended.as_slice()) {
+                ([one], _) => Some(one.0),
+                (_, [one]) => Some(one.0),
+                _ => None,
+            };
+            match pick {
+                Some(dc_va) => found.push((pc_va, rows.len() as u32, dc_va)),
+                None => problems.push(format!(
+                    "layout {pc_va:#x} ({} rows): {} Dreamcast candidates",
+                    rows.len(),
+                    hits.len()
+                )),
+            }
+            o = end + 40;
+        }
+    }
+    (found, problems)
+}
+
+fn map(pc_dir: &Path, dc_dir: &Path, reads: &[(u32, u32)], out: Option<&Path>) -> Result<()> {
     let pc_data = pc_dir.join("DATA");
     let pc_cg_bytes = read_ci(&pc_data, "cg.rom")?;
     let pc_cg = CgFile::parse(&pc_cg_bytes)?;
@@ -728,9 +920,26 @@ fn map(pc_dir: &Path, dc_dir: &Path, out: Option<&Path>) -> Result<()> {
     let dc_exe = Exe::parse(&dc_exe_bytes)?;
     let sprite = |p: u16| m.dc_sprite(p);
     let em = exe_map(&pc_exe, &dc_exe, &sprite);
+    m.sections = pc_exe
+        .sections()
+        .filter(|(n, ..)| *n == ".rdata" || *n == ".data")
+        .map(|(n, va, len)| (n.to_owned(), va, len))
+        .collect();
     m.segments = em.segments;
     m.pointers = em.pointers;
     m.sprite_fields = em.sprite_fields;
+    let (layouts, problems) = layout_tables(&pc_exe, &dc_exe);
+    println!("exe: {} slot-layout tables", layouts.len());
+    for p in &problems {
+        println!("  {p}");
+    }
+    m.layouts = layouts;
+    m.consts = code_constants(&pc_exe, &dc_exe, &em.unmapped, reads);
+    println!(
+        "exe: {} constants ({} bytes) found in the Dreamcast's code instead of its data",
+        m.consts.len(),
+        m.consts.iter().map(|c| c.1.len()).sum::<usize>()
+    );
     let mapped: u32 = m.segments.iter().map(|g| g.len).sum();
     println!(
         "exe: {} segments, {mapped:#x} bytes mapped, {} pointers, {} sprite fields, {} differing \
@@ -786,16 +995,10 @@ fn map(pc_dir: &Path, dc_dir: &Path, out: Option<&Path>) -> Result<()> {
         m.own_palette.len()
     );
 
-    // How the engine's reads fare (a trace of `start end` hex lines, from SHUPPATSU_EXE_TRACE).
-    if let Ok(trace) = std::env::var("DC_TRACE_RANGES") {
-        let text = std::fs::read_to_string(&trace)?;
+    // How the engine's reads fare.
+    if !reads.is_empty() {
         let (mut total, mut bad) = (0, 0);
-        for line in text.lines() {
-            let mut f = line.split_whitespace();
-            let (Some(s), Some(e)) = (f.next(), f.next()) else {
-                continue;
-            };
-            let (s, e) = (u32::from_str_radix(s, 16)?, u32::from_str_radix(e, 16)?);
+        for &(s, e) in reads {
             if !(0x44e000..0x859000).contains(&s) {
                 println!("  trace {s:#x}..{e:#x}: not data (code or resources)");
                 continue;

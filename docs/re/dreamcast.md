@@ -8,8 +8,9 @@ the Dreamcast disc can play: the import converts that disc once into the PC layo
 reads, so nothing after the import knows which disc the data came from.
 
 Status: **in progress**. Done: reading the disc (§1), textures (§4), the 2D file formats (§5),
-the map's model and its generator (§3). Open: the conversion and import, audio (§6), the movie
-(§7), the exe values that live in x86 code (§3.4), PC-only data (§8).
+the committed map and the exe image built from it (§3; the engine's gameplay tests pass on it).
+Open: the front end's and HUD's own tables (§3.5), the conversion and import, audio (§6), the
+movie (§7), the exe values that live in x86 code (§3.4), PC-only data (§8).
 
 Addresses: PC VAs as everywhere in docs/re; Dreamcast VAs are below 0x500000 and say "DC".
 
@@ -93,7 +94,37 @@ What does not map, by feature (from the trace):
   (0x48b290);
 - smaller tables in 0x4726f0–0x47cbec, 0x484e30, 0x48bbb0.
 
-### 3.4 Values in x86 code — open
+### 3.4 The image the import builds — likely
+
+`dreamcast::exe::synthesize` writes a PE image with the PC's `.rdata` and `.data` at the PC's
+addresses, filled through the map: segments copied, pointer fields translated to PC addresses,
+sprite-id fields to PC ids. Beside them it carries the Dreamcast exe's own data sections at their
+Dreamcast addresses (below 0x100000), so a pointer the map can't translate (into data the PC
+doesn't have, such as the Dreamcast's own strings) still leads to that data. The section
+`.shpdc` marks the image; it holds no code.
+
+Constants: the PC keeps the compiler's float and double constants in one pool in `.rdata`
+(0x45941c–0x459570); the SH-4 compiler keeps them in each function's literal pool in `.text`, so
+they have no data counterpart. Where the port reads such a constant and every word of it occurs
+in the Dreamcast's code, the map carries it as a `const` record (31 records, 220 bytes: small
+verified constants with their source address, CLAUDE.md rule 4). The port's reads come from the
+`exe-trace` feature of `shuppatsu-formats` (`SHUPPATSU_EXE_TRACE=<file>`), run over the data
+tests and headless game runs, and are passed to the tool as `--reads`.
+
+Check: the data tests run against the PC data files with this image in place of the PC exe.
+Every test of `shuppatsu-engine` passes (rule tables, every stage driven to its end by the
+scripted driver, the attract demos). The failures are all in the front end and the HUD (§3.5).
+
+### 3.5 The front end and the HUD — open
+
+The PC keeps slot layouts as rows of four placements, one per resolution mode (40 bytes,
+`hud::parse_slot_layout`); the Dreamcast has one mode (640×480) and 10-byte rows, so the map
+has a `layout` record type that widens Dreamcast rows into PC rows. But the Dreamcast's HUD and
+menus are laid out differently, not only narrower: the PC's driving HUD table (0x464c18, 46
+rows) has no Dreamcast table with its slot sequence, and three menu tables match more than one.
+Supporting them needs the Dreamcast's own HUD and menu code reverse engineered.
+
+### 3.6 Values in x86 code — open
 
 Some tables are read from the PC exe's code (stack immediates, `code::stack_table`; the
 departure HUD; rumble and gamepad tuning). The Dreamcast's SH-4 code keeps its constants in
