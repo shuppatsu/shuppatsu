@@ -150,11 +150,24 @@ and opaque black → `0x0020`, the 1024² page halved.
   video memory at start-up. Cell id n is the 16×16 block `n & 0xff` (row-major) of texture
   `n >> 8`. Direct colour, no palette.
 
-## 6. Audio — open
+## 6. Audio — confirmed (`dreamcast::audio`, `dreamcast::adpcm`)
 
-`BGM.ROM` has the PC's 18 entries at about a quarter of the size; `EFFECT.ROM` keeps the
-16-byte entry header (rate, length, loop start, loop end) over 4-bit data. Both are most likely
-the AICA's Yamaha ADPCM. `EFFECT1.ROM`/`EFFECT2.ROM` are further effect banks.
+- **`BGM.ROM`**: the PC's ROM2 of 18 tracks, stereo 44.1 kHz in 4-bit Yamaha (AICA) ADPCM, the
+  channels in alternating 0x2000-byte blocks (left, right, …), each channel one continuous
+  stream (low nibble first; the standard AICA step table). Evidence: decoded tracks correlate
+  with the PC's 16-bit PCM at 0.82–0.85 sample by sample (lag about 20 samples) and 0.73–0.98
+  by loudness envelope for all 18; resetting the decoder per block, the high nibble first or a
+  halved delta all correlate worse. The Dreamcast mix is about twice as loud and clips on 1–2 %
+  of samples; track 7 (the menu loop, code 0x19e) starts 7 × 1024 frames later.
+- **Effects**: the PC's `effect.rom` (code n at entry n − 1) is split into `EFFECT1.ROM` (184
+  entries, `u32 rate` then mono 4-bit ADPCM, one-shot, played through DirectSound buffers) and
+  `EFFECT2.ROM` (223 entries in the PC's entry format, 8-bit PCM). The code → entry table is
+  408 i16 at DC 0x9830c (−1 none, bit 15 = `EFFECT2`; loader DC 0x1b5e0, player DC 0x1bbe0);
+  the leftover `EFFECT.LST` on the disc is its source (`EFFECT_COUNT 408`, `STATIC_COUNT 184`,
+  `DYNAMIC_COUNT 223`). Converted, all 407 entries have the PC's rates and lengths; 399
+  correlate with the PC's samples at 0.95 or better (the rest 0.76–0.94); 11 loops differ
+  slightly (the Dreamcast's values are kept).
+- `EFFECT.ROM` (406 entries of 4-bit linear PCM) is not named by the exe: a leftover.
 
 ## 7. The intro movie — open
 
