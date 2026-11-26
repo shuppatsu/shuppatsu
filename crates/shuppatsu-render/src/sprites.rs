@@ -9,7 +9,7 @@ use hires::{Hires, View};
 pub use paper::Paper;
 use paper::{PaperCache, PaperFill};
 pub use retained::{ComposeMode, Composer, Pending, default_mode, set_default_mode};
-use shuppatsu_formats::cg::{CgFile, Palette, TILE_PIXELS, TILE_SIZE, Tilemap};
+use shuppatsu_formats::cg::{ArtPalettes, CgFile, Palette, TILE_PIXELS, TILE_SIZE, Tilemap};
 use std::sync::{Arc, Mutex};
 
 pub mod gpu;
@@ -28,8 +28,11 @@ pub const CANVAS_W: usize = 640;
 pub const CANVAS_H: usize = 480;
 /// Sprite slot records at 0x816f88 (207 × 16 bytes).
 pub const SLOT_COUNT: usize = 207;
-/// Palette table entries (`0x829d5c + p·0x400`).
-pub const PALETTE_COUNT: usize = 128;
+/// Palettes of a layer: the game's [`GAME_PALETTES`] (the table at `0x829d5c + p·0x400`), then
+/// the bank's art palettes ([`SpriteBank::resolve_art_palettes`]).
+pub const PALETTE_COUNT: usize = 256;
+/// The original's palette table entries (`0x829d5c + p·0x400`), which the game sets.
+pub const GAME_PALETTES: usize = 128;
 /// Paper fills kept for palettes seen before ([`SpriteBank::paper_memo`]).
 const PAPER_MEMO: usize = 32;
 /// Whole-map pictures kept for sprite widgets.
@@ -289,6 +292,10 @@ pub struct SpriteBank {
     /// current [`SpriteBank::art_id`]: kept here, so a new [`retained::Composer`] (every run
     /// start makes one) does not convert them again (3 ms).
     gpu_art: Mutex<Option<Arc<gpu::BankArt>>>,
+    /// Palettes of the art itself (`cg.rom`'s [`ArtPalettes`], only in data converted from the
+    /// Dreamcast release): a listed tilemap is drawn with its own palette, palette
+    /// [`GAME_PALETTES`] + n of the layer, whatever palette its slot names.
+    art_palettes: ArtPalettes,
 }
 
 /// How a backdrop continues past the edges of the 4:3 design on a wide canvas (enhancement
@@ -348,6 +355,8 @@ impl SpriteBank {
         let tiles = (0..cg.len())
             .map(|i| cg.tile(i).ok().map(Box::new))
             .collect();
+        // A converted cg.rom whose trailer can't be read draws with the slots' palettes.
+        let art_palettes = cg.art_palettes().ok().flatten().unwrap_or_default();
         Self {
             tiles,
             tilemaps,
@@ -364,7 +373,43 @@ impl SpriteBank {
             upscale: false,
             hires: Mutex::default(),
             gpu_art: Mutex::default(),
+            art_palettes,
         }
+    }
+
+    /// `layer` with every slot that shows a tilemap with an art palette switched to that
+    /// palette, and the art palettes in the layer's palettes from [`GAME_PALETTES`] on;
+    /// borrowed unchanged when the bank has none (all original data).
+    pub fn resolve_art_palettes<'a>(
+        &self,
+        layer: &'a SpriteLayer,
+    ) -> std::borrow::Cow<'a, SpriteLayer> {
+        let art = &self.art_palettes;
+        if art.tilemaps.is_empty() {
+            return std::borrow::Cow::Borrowed(layer);
+        }
+        let mut l = layer.clone();
+        for (k, p) in art
+            .palettes
+            .iter()
+            .enumerate()
+            .take(PALETTE_COUNT - GAME_PALETTES)
+        {
+            if let Some(slot) = l.palettes.get_mut(GAME_PALETTES + k) {
+                *slot = Some(p.clone());
+            }
+        }
+        for slot in &mut l.slots {
+            let Ok(map) = u16::try_from(slot.tilemap) else {
+                continue;
+            };
+            if let Some(&(_, k)) = art.tilemaps.iter().find(|(m, _)| *m == map)
+                && usize::from(k) < PALETTE_COUNT - GAME_PALETTES
+            {
+                slot.palette = (GAME_PALETTES + usize::from(k)) as u8;
+            }
+        }
+        std::borrow::Cow::Owned(l)
     }
 
     /// Enhancement `hud_upscale`: draws the art from xBRZ-upscaled palette indices at canvas
@@ -2074,7 +2119,30 @@ mod tests {
             upscale: false,
             hires: Mutex::default(),
             gpu_art: Mutex::default(),
+            art_palettes: ArtPalettes::default(),
         }
+    }
+
+    #[test]
+    fn art_palettes_override_the_slot_palette() {
+        let mut b = bank(2);
+        let mut l = SpriteLayer::default();
+        l.palettes[3] = Some(palette());
+        l.slots[0].tilemap = 0;
+        l.slots[0].palette = 3;
+        assert!(matches!(
+            b.resolve_art_palettes(&l),
+            std::borrow::Cow::Borrowed(_)
+        ));
+        let red = Palette(std::array::from_fn(|_| 0x00ff_0000));
+        b.art_palettes = ArtPalettes {
+            palettes: vec![red.clone()],
+            tilemaps: vec![(0, 0)],
+        };
+        let r = b.resolve_art_palettes(&l);
+        assert_eq!(usize::from(r.slots[0].palette), GAME_PALETTES);
+        assert_eq!(r.palettes[GAME_PALETTES], Some(red));
+        assert_eq!(r.palettes[3], l.palettes[3]);
     }
 
     #[test]

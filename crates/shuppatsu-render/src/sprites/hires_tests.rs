@@ -35,6 +35,7 @@ fn bank(map: Tilemap) -> SpriteBank {
         upscale: false,
         hires: Mutex::default(),
         gpu_art: Mutex::default(),
+        art_palettes: Default::default(),
     }
 }
 

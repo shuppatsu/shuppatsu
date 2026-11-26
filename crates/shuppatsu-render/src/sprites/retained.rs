@@ -328,6 +328,7 @@ impl Composer {
     /// again.
     pub fn compose(&mut self, layer: &SpriteLayer, bank: &SpriteBank, backdrop: Option<[u8; 3]>) {
         let _perf = crate::perf::scope(crate::perf::Section::Compose);
+        let layer = &*bank.resolve_art_palettes(layer);
         crate::perf::count(crate::perf::Counter::Composes, 1);
         let size = layer.canvas_size();
         let c = layer.full_canvas();

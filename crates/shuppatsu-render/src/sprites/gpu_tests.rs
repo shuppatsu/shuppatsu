@@ -173,6 +173,7 @@ fn bank(rng: &mut Rng, scale: usize, upscale: bool) -> SpriteBank {
         upscale: false,
         hires: Mutex::default(),
         gpu_art: Mutex::default(),
+        art_palettes: Default::default(),
     };
     b.set_label_font(Some(LabelFont::new(Box::new(BoxGlyphs))));
     b.set_legend_font(Some(LabelFont::new(Box::new(BoxGlyphs))));
