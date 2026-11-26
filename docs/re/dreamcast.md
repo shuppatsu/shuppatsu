@@ -41,7 +41,7 @@ SEGAKATANA"), which is how `disc::Track::detect` recognises the base.
 | `TEX*.ROM` (15) | same | same header and rectangle table; pages are PowerVR textures (§4) |
 | `TBL.ROM`, `CG1.ROM`, `CG2.ROM` | `tbl.rom`, `cg.rom` | 2D sprites split by colour model (§5) |
 | `BGM.ROM`, `EFFECT.ROM`, `EFFECT1.ROM`, `EFFECT2.ROM` | `bgm.rom`, `effect.rom` | same ROM2 containers, ADPCM instead of PCM (§6, open) |
-| `LOVE_DC_F.SFD` | `komachi.dat` | the intro movie, Sofdec instead of MPEG-1 PS (§7, open) |
+| `LOVE_DC_F.SFD` | `komachi.dat` | the intro movie, Sofdec (ADX audio) instead of MPEG-1 PS (§7) |
 | `DENGO3K.EXE` | `BIN/dengo3k.exe` | SH-4 instead of x86; the data sections hold the same tables (§3) |
 | `*.RIL`, `RAIL.ROM` | — | compressed copies of the routes (each `RIL` starts with its `COM`'s size); not needed |
 | `CG.ROM`, `VQ_CG.ROM`, `VQ_TBL.ROM`, `PAL.DAT` | — | not named by the exe: leftovers |
@@ -169,10 +169,14 @@ and opaque black → `0x0020`, the 1024² page halved.
   slightly (the Dreamcast's values are kept).
 - `EFFECT.ROM` (406 entries of 4-bit linear PCM) is not named by the exe: a leftover.
 
-## 7. The intro movie — open
+## 7. The intro movie — confirmed
 
-`LOVE_DC_F.SFD`: a Sofdec stream (MPEG-1 system layer, MPEG-1 video, CRI ADX audio), played
-by the exe's `PLAYSFD` code.
+`LOVE_DC_F.SFD` is the PC's `komachi.dat` movie as a Sofdec stream: an MPEG-1 program stream
+with MPEG-1 video at 320×144 (display aspect 2.03, letterboxed; 4075 pictures, 135.97 s — the
+PC's count and length) and CRI ADX audio (stereo 44.1 kHz, 5996232 samples) in the audio stream
+where the PC has Layer II. The port's player decodes it as it is (`mpeg::AudioStream`,
+`mpeg::adx`), so the import writes it as `komachi.dat`. Evidence: video 0 decode errors;
+the ADX soundtrack correlates with the PC's at 0.999 sample by sample (481 samples earlier).
 
 ## 8. PC-only content
 
@@ -193,7 +197,7 @@ its high-density track (§1) or a folder holding `DENGO3K.EXE` and `CG1.ROM`. Ev
 checked against `data-manifest/dreamcast.toml` as it is read; `dreamcast::convert_disc` writes
 the PC's tree (the exe image, routes and parts — checked against the PC's own hashes, since
 they are the PC's files padded —, textures, sprites, music, effects); the marker says
-`variant = "dreamcast"`. The PC's `komachi.dat` is not written yet (§7). From the redump image:
+`variant = "dreamcast"`. From the redump image:
 177 MB in under a second (warm cache).
 
 Sprites (§3.1, §3.2, §5): the converted `tbl.rom` has the PC's ids then the Dreamcast-only

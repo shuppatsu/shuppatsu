@@ -27,11 +27,9 @@ pub struct PcFile {
     pub sha256: [u8; 32],
 }
 
-/// The PC files a Dreamcast disc provides: the exe image and everything under `DATA/` except
-/// the intro movie (not converted yet, docs/re/dreamcast.md §7).
+/// The PC files a Dreamcast disc provides: the exe image and everything under `DATA/`.
 pub fn provides(pc: &PcFile) -> bool {
-    pc.path == "BIN/dengo3k.exe"
-        || (pc.path.starts_with("DATA/") && !pc.path.eq_ignore_ascii_case("DATA/komachi.dat"))
+    pc.path == "BIN/dengo3k.exe" || pc.path.starts_with("DATA/")
 }
 
 /// Converts a Dreamcast disc into the PC's installed tree.
@@ -90,6 +88,10 @@ pub fn convert_disc(
                 emit(file, data)?;
             }
             sprites_done = true;
+        } else if lower == "komachi.dat" {
+            // The same movie as a Sofdec stream (MPEG-1 video, ADX audio), which the port's
+            // player reads as it is (docs/re/dreamcast.md §7).
+            emit(f, read("LOVE_DC_F.SFD")?)?;
         } else if lower == "bgm.rom" {
             emit(f, audio::convert_bgm(&read("BGM.ROM")?)?)?;
         } else if lower == "effect.rom" {

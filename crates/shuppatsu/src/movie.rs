@@ -20,7 +20,7 @@
 
 use anyhow::{Context, Result};
 use shuppatsu_audio::PcmStream;
-use shuppatsu_formats::mpeg::{Frame, Movie, Mp2Stream, VideoDecoder};
+use shuppatsu_formats::mpeg::{AudioStream, Frame, Movie, VideoDecoder};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
@@ -197,7 +197,7 @@ impl FrameGrid {
 /// The decoders, the clock and the picture on show.
 pub struct MoviePlayer {
     video: VideoDecoder,
-    audio: Option<Mp2Stream>,
+    audio: Option<AudioStream>,
     stream: Option<Arc<PcmStream>>,
     width: usize,
     height: usize,
@@ -292,7 +292,7 @@ impl MoviePlayer {
         player.decode_next();
         if let (Some(v), Some(a)) = (
             player.next.as_ref().and_then(|f| f.pts),
-            player.audio.as_ref().and_then(Mp2Stream::first_pts),
+            player.audio.as_ref().and_then(AudioStream::first_pts),
         ) {
             player.offset = (a as f64 - v as f64) / shuppatsu_formats::mpeg::ps::CLOCK_HZ as f64;
         }
@@ -308,10 +308,7 @@ impl MoviePlayer {
 
     /// The soundtrack's sample rate (44.1 kHz for komachi.dat).
     pub fn audio_rate(&self) -> Option<u32> {
-        self.audio
-            .as_ref()
-            .and_then(|a| a.first_header().ok())
-            .map(|h| h.sample_rate)
+        self.audio.as_ref().and_then(AudioStream::sample_rate)
     }
 
     /// The picture's display aspect.

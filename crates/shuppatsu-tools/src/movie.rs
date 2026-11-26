@@ -168,14 +168,25 @@ fn info(o: &Opts) -> Result<()> {
         duration / video_time.as_secs_f64()
     );
     if let Some(audio) = movie.audio.as_mut() {
-        let h = audio.first_header()?;
-        println!(
-            "audio: Layer II {} Hz, {:?}, {} kbit/s, {} channels",
-            h.sample_rate,
-            h.mode,
-            h.bitrate_kbps,
-            h.channels()
-        );
+        match audio {
+            shuppatsu_formats::mpeg::AudioStream::Mp2(s) => {
+                let h = s.first_header()?;
+                println!(
+                    "audio: Layer II {} Hz, {:?}, {} kbit/s, {} channels",
+                    h.sample_rate,
+                    h.mode,
+                    h.bitrate_kbps,
+                    h.channels()
+                );
+            }
+            shuppatsu_formats::mpeg::AudioStream::Adx(s) => {
+                let h = s.header().context("no ADX header")?;
+                println!(
+                    "audio: ADX {} Hz, {} channels, {} samples",
+                    h.sample_rate, h.channels, h.samples
+                );
+            }
+        }
         let t3 = Instant::now();
         let (mut frames, mut samples, mut errors, mut first) = (0usize, 0usize, 0usize, None);
         loop {
@@ -195,7 +206,8 @@ fn info(o: &Opts) -> Result<()> {
             }
         }
         let t = t3.elapsed().as_secs_f64();
-        let secs = samples as f64 / f64::from(h.sample_rate);
+        let rate = audio.sample_rate().context("no sample rate")?;
+        let secs = samples as f64 / f64::from(rate);
         println!(
             "  {frames} frames, {samples} samples per channel = {secs:.3} s, {errors} errors; first PTS {first:?}"
         );

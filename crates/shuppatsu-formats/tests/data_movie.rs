@@ -1,7 +1,7 @@
 //! komachi.dat through our MPEG-1 decoders (docs/re/movie.md). Skips unless `SHUPPATSU_DATA_DIR`
 //! is set.
 
-use shuppatsu_formats::mpeg::{Movie, PictureType, mp2, ps};
+use shuppatsu_formats::mpeg::{self, Movie, PictureType, mp2, ps};
 use std::path::PathBuf;
 
 fn movie_bytes() -> Option<Vec<u8>> {
@@ -65,7 +65,9 @@ fn the_whole_movie_decodes_with_the_expected_frames_and_duration() {
     let video_seconds = n as f64 * 1001.0 / 30_000.0;
     assert!((video_seconds - 135.97).abs() < 0.01, "{video_seconds}");
 
-    let audio = movie.audio.as_mut().unwrap();
+    let Some(mpeg::AudioStream::Mp2(audio)) = movie.audio.as_mut() else {
+        panic!("komachi.dat has Layer II audio");
+    };
     let h = audio.first_header().unwrap();
     assert_eq!(
         (h.sample_rate, h.bitrate_kbps, h.mode),
