@@ -229,3 +229,23 @@ re-indexed into a PC palette where the map says `quantise`, else into a palette 
 `cg.rom` (`cg::ArtPalettes`, magic `SHPARTPL`). The renderer draws a tilemap that has an art
 palette with it, whatever palette its slot names (`SpriteBank::resolve_art_palettes`; layer
 palettes 128..255).
+
+## 10. Session notes (2026-11-26) — where the work stands
+
+- **Per-mode arrays** (`mode` records): origins 0, screen 640×480, and the prompt (0x130,
+  0x158), chosen (0xf0, 200) and girl (0x180, 0x30) positions, which the Dreamcast passes as
+  call immediates equal to the PC's 640×480 values (DC 0x42d04, 0x42e50, 0x42ef8, 0x43340).
+  **confirmed**
+- **Dialogs and title items** (tool `HINTS`, found by reading the code): title items DC 0x982a8
+  (sheet 0x4b1: 1 アーケードモード, 2 ゲーム設定, 3 ランキングを見る, 4 ロード・セーブ, 5 LOVE特急こまち),
+  pause main / quit / retry DC 0x982c8..0x982f8 (the main menu has a fourth item 画面位置調整, which
+  the port's pause logic treats as resume), dialog texts DC 0xcc3cc (sheet 0x4d4). **confirmed**
+- **Function starts**: the exe's `.pdata` lists all 2092 functions; Ghidra's analysis finds 70 %
+  of them. `scripts/ghidra/CreatePdataFunctions.java` adds the rest; the map tool reads `.pdata`
+  itself.
+- **Next**: the exit dialog for Dreamcast data (port-drawn per the decision: the quit dialog's
+  frame and はい/いいえ, title as port text via a `ui` catalogue key); the title menu's item 4
+  (Dreamcast ロード・セーブ vs the PC's ゲーム終了) and the English catalogue for the Dreamcast
+  sheets; the departure HUD (PC 0x4124f0) and intro chase (0x408f40) values in x86 code; the
+  remaining tables in §3.5 (ending credits, coupling HUD, attract posters, menus); fallbacks
+  for the six PC-only sprites.

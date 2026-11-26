@@ -20,6 +20,8 @@
 //!                                    (10 bytes, 640×480), then a row with x = −1; <rows> lists
 //!                                    the Dreamcast row of each PC row, or `x<slot>` for a
 //!                                    PC-only row (placed off the canvas), comma-separated
+//! mode <pc-va> <value>              a per-resolution-mode array of the PC (4 × i32): the Dreamcast
+//!                                    has one mode, 640×480, and this value for it
 //! const <pc-va> <hex bytes>         a small constant the Dreamcast keeps in its code's literal
 //!                                    pools instead of its data (rule 4 of CLAUDE.md: a small
 //!                                    verified constant with its source address)
@@ -76,6 +78,8 @@ pub struct Map {
     pub sprite_fields: Vec<u32>,
     /// Slot-layout tables.
     pub layouts: Vec<Layout>,
+    /// Per-mode arrays (4 × i32 at the PC VA) and their 640×480 value.
+    pub modes: Vec<(u32, i32)>,
     /// Constants at PC VAs that no segment covers: `(va, bytes)`, ascending.
     pub consts: Vec<(u32, Vec<u8>)>,
 }
@@ -139,6 +143,7 @@ impl Map {
                         .collect::<Option<Vec<_>>>()
                         .ok_or_else(bad)?,
                 }),
+                ["mode", p, v] => m.modes.push((hex(p)?, v.parse().map_err(|_| bad())?)),
                 ["const", p, bytes] => m.consts.push((hex(p)?, unhex(bytes).ok_or_else(bad)?)),
                 _ => return Err(bad()),
             }
@@ -209,6 +214,9 @@ impl Map {
                 l.dc_va,
                 rows.join(",")
             ));
+        }
+        for (va, v) in &self.modes {
+            s.push_str(&format!("mode {va:#x} {v}\n"));
         }
         for (va, bytes) in &self.consts {
             let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
@@ -292,6 +300,7 @@ mod tests {
             pointers: vec![0x1004],
             sprite_fields: vec![0x1008],
             consts: vec![(0x1030, vec![0, 0, 0xc8, 0x41])],
+            modes: vec![(0x1050, -3)],
             layouts: vec![Layout {
                 pc_va: 0x1040,
                 dc_va: 0x600,

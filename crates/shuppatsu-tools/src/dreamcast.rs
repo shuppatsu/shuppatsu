@@ -18,13 +18,14 @@ use std::path::{Path, PathBuf};
 
 pub const USAGE: &str = "\
 usage: shuppatsu-tools dreamcast map <pc-install-dir> <dc-disc-dir> [--reads TRACE]
-           [--functions <pc-decomp-dir> <dc-decomp-dir>] [--out FILE]
+           [--functions <pc-decomp-dir>] [--out FILE]
        shuppatsu-tools dreamcast exe <DENGO3K.EXE> <out.exe>
                     the PC-layout data image the import builds from the Dreamcast exe
   <pc-install-dir>  the PC release's installed tree (BIN/ and DATA/ inside)
   <dc-disc-dir>     the files of the Dreamcast disc's high-density track
-  --functions PC DC per-function decompiler output of both exes (scripts/ghidra-analyze.sh):
-                    pairs functions by shared data to find the tables only they share
+  --functions DIR   per-function decompiler output of the PC exe (scripts/ghidra-analyze.sh;
+                    the Dreamcast's functions come from its .pdata): pairs functions by
+                    shared data to find the tables only they share
   --reads TRACE     the exe reads of the port (feature `exe-trace` of shuppatsu-formats):
                     constants are taken only where the port reads, and a report is printed";
 
@@ -67,11 +68,8 @@ pub fn run(args: &[String]) -> Result<()> {
                 Some(p) => read_ranges(&std::fs::read_to_string(&p)?)?,
                 None => Vec::new(),
             };
-            let functions = match args.iter().position(|a| a == "--functions") {
-                Some(i) => Some((
-                    function_starts(&PathBuf::from(args.get(i + 1).context(USAGE)?))?,
-                    function_starts(&PathBuf::from(args.get(i + 2).context(USAGE)?))?,
-                )),
+            let functions = match opt("--functions") {
+                Some(dir) => Some(function_starts(&dir)?),
                 None => None,
             };
             map(
@@ -99,6 +97,46 @@ pub fn run(args: &[String]) -> Result<()> {
         }
         _ => bail!("{USAGE}"),
     }
+}
+
+/// The PC's per-resolution-mode arrays (4 × i32, one per mode) the port reads, and why the
+/// Dreamcast's single 640×480 value is the PC's mode-1 value (docs/re/dreamcast.md §3.5).
+const MODE_ARRAYS: &[(u32, &str)] = &[
+    (
+        0x463d78,
+        "origin x: 0 in the 640×480 mode, the Dreamcast's only one",
+    ),
+    (0x463d88, "origin y: 0 in the 640×480 mode"),
+    (0x48c1e0, "screen width: 640"),
+    (0x48c1f0, "screen height: 480"),
+    (0x466ee8, "prompt x: 0x130 at DC 0x42d04, 0x42ef8, 0x43340"),
+    (0x466ef8, "prompt y: 0x158 at DC 0x42d04, 0x42ef8, 0x43340"),
+    (0x466f48, "chosen x: 0xf0 at DC 0x42e50, 0x42ef8"),
+    (0x466f58, "chosen y: 200 at DC 0x42e50, 0x42ef8"),
+    (0x467680, "girl x: 0x180 at DC 0x43340"),
+    (0x467690, "girl y: 0x30 at DC 0x43340"),
+];
+
+/// Function starts from a Windows CE image's `.pdata` section (8-byte entries, the start VA
+/// first), ascending: every function the compiler emitted.
+fn pdata_starts(exe: &Exe<'_>) -> Vec<u32> {
+    let Some((_, va, len)) = exe.sections().find(|(n, ..)| *n == ".pdata") else {
+        return Vec::new();
+    };
+    let mut v: Vec<u32> = exe
+        .bytes_at(va, len as usize)
+        .map(|b| {
+            b.as_chunks::<8>()
+                .0
+                .iter()
+                .map(|e| u32::from_le_bytes([e[0], e[1], e[2], e[3]]))
+                .filter(|&s| s != 0)
+                .collect()
+        })
+        .unwrap_or_default();
+    v.sort_unstable();
+    v.dedup();
+    v
 }
 
 /// Function start addresses from a folder of per-function decompiler output named
@@ -455,6 +493,55 @@ struct ExeMap {
     unmapped: Vec<u32>,
 }
 
+/// A table found by reading both exes' code rather than by the search: PC bytes `pc_va..+len`
+/// are the Dreamcast's at `dc_va`; `sprites` are offsets of u16 sprite-id fields (Dreamcast ids,
+/// translated), which the search can't tell when the two sprites aren't related by the sprite
+/// map (the Dreamcast's own sheets for the PC's).
+struct Hint {
+    pc_va: u32,
+    len: u32,
+    dc_va: u32,
+    sprites: &'static [u32],
+}
+
+/// docs/re/dreamcast.md §3.5: the dialog and title-menu tables (PC 0x42b530..0x42bb90, DC
+/// 0x982a8..0x98310, both in the same formats; the Dreamcast's sheets 0x4b1 (title items), 0x4d1
+/// / 0x4d2 (frames) and 0x4d4 (dialog texts) for the PC's 0x513, 0x541 / 0x542 and 0x544).
+const HINTS: &[Hint] = &[
+    // Title items: 5 × {u16 sheet, u8 col, u8 row, u8 w, u8 h}.
+    Hint {
+        pc_va: 0x47c778,
+        len: 32,
+        dc_va: 0x982a8,
+        sprites: &[0, 6, 12, 18, 24],
+    },
+    // The pause menu's item list (the Dreamcast's has a fourth item, 画面位置調整).
+    Hint {
+        pc_va: 0x47c808,
+        len: 4,
+        dc_va: 0x982c8,
+        sprites: &[],
+    },
+    // Pause main, quit and retry dialogs with their item lists: {u16 frame, i8 title, i8 title
+    // y, i8 cursor x, i8 items y, i8 spacing, i8 count, u32 → items}.
+    Hint {
+        pc_va: 0x47c810,
+        len: 0x2c,
+        dc_va: 0x982cc,
+        sprites: &[0, 0x10, 0x20],
+    },
+    // Dialog texts: {u16 sheet, u8 col, u8 row, u8 w, u8 h} × 29 (PC 0x48bbb0, DC 0xcc3cc).
+    Hint {
+        pc_va: 0x48bbb0,
+        len: 0xb0,
+        dc_va: 0xcc3cc,
+        sprites: &[
+            0, 6, 12, 18, 24, 30, 36, 42, 48, 54, 60, 66, 72, 78, 84, 90, 96, 102, 108, 114, 120,
+            126, 132, 138, 144, 150, 156, 162, 168,
+        ],
+    },
+];
+
 /// The PC data as words, and lookups into the Dreamcast data.
 struct Words<'a> {
     /// `(va, value)` of every PC data word, ascending.
@@ -737,6 +824,15 @@ fn exe_map(
             }
         }
     }
+    // Tables found by reading the code (HINTS) override whatever the search chose.
+    for h in HINTS {
+        let delta = i64::from(h.dc_va) - i64::from(h.pc_va);
+        for va in (h.pc_va..h.pc_va + h.len).step_by(4) {
+            if let Some(i) = w.index(va) {
+                best[i] = (usize::MAX, delta);
+            }
+        }
+    }
     // An unmapped run between two segments with the same delta is the same layout with
     // changed contents (a different palette, retuned values): map it with that delta.
     let mut i = 0;
@@ -764,6 +860,10 @@ fn exe_map(
         differs: Vec::new(),
         unmapped: Vec::new(),
     };
+    for h in HINTS {
+        map.sprite_fields
+            .extend(h.sprites.iter().map(|o| h.pc_va + o));
+    }
     for (i, &(va, value)) in w.pc.iter().enumerate() {
         let dva = (best[i].0 > 0)
             .then(|| u32::try_from(i64::from(va) + best[i].1).ok())
@@ -795,6 +895,8 @@ fn exe_map(
             map.differs.push(va);
         }
     }
+    map.sprite_fields.sort_unstable();
+    map.sprite_fields.dedup();
     map
 }
 
@@ -986,7 +1088,7 @@ fn map(
     pc_dir: &Path,
     dc_dir: &Path,
     reads: &[(u32, u32)],
-    functions: Option<&(Vec<u32>, Vec<u32>)>,
+    functions: Option<&Vec<u32>>,
     out: Option<&Path>,
 ) -> Result<()> {
     let pc_data = pc_dir.join("DATA");
@@ -1133,7 +1235,10 @@ fn map(
     let dc_exe_bytes = read_ci(dc_dir, "dengo3k.exe")?;
     let dc_exe = Exe::parse(&dc_exe_bytes)?;
     let sprite = |p: u16| m.dc_sprite(p);
-    let em = exe_map(&pc_exe, &dc_exe, &sprite, functions);
+    let dc_functions = pdata_starts(&dc_exe);
+    println!("exe: {} Dreamcast functions in .pdata", dc_functions.len());
+    let pairs_of = functions.map(|pc| (pc.clone(), dc_functions));
+    let em = exe_map(&pc_exe, &dc_exe, &sprite, pairs_of.as_ref());
     m.sections = pc_exe
         .sections()
         .filter(|(n, ..)| *n == ".rdata" || *n == ".data")
@@ -1148,6 +1253,10 @@ fn map(
         println!("  {p}");
     }
     m.layouts = layouts;
+    m.modes = MODE_ARRAYS
+        .iter()
+        .map(|&(va, _)| Ok((va, pc_exe.u32_at(va + 4)? as i32)))
+        .collect::<Result<_>>()?;
     m.consts = code_constants(&pc_exe, &dc_exe, &em.unmapped, reads);
     println!(
         "exe: {} constants ({} bytes) found in the Dreamcast's code instead of its data",

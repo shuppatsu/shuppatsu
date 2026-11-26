@@ -69,6 +69,14 @@ pub fn synthesize(dc: &[u8], map: &Map) -> Result<(Vec<u8>, Report)> {
         })?;
         dst.copy_from_slice(bytes);
     }
+    for &(va, v) in &map.modes {
+        let dst = bytes_at(&mut sections, va, 16).ok_or_else(|| {
+            FormatError::invalid("dreamcast map", format!("mode array at {va:#x}"))
+        })?;
+        for c in dst.as_chunks_mut::<4>().0 {
+            c.copy_from_slice(&v.to_le_bytes());
+        }
+    }
     for l in &map.layouts {
         let rows = l.rows.len();
         let dst =
