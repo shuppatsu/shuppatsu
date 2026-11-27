@@ -42,7 +42,6 @@ const ROW_TOP: i32 = 0x86;
 const LAYER_CURSOR: u8 = 1;
 /// Group-header palette (0x435510 passes 4, not the record's).
 const PAL_GROUP_HEADER: u8 = 4;
-const GROUP_LEVEL_COUNT: i32 = 5;
 /// The train rows' records (`0x463e6c`), by index.
 mod rec {
     pub const THUMB: usize = 0;
@@ -102,16 +101,21 @@ pub struct RouteSelect {
     /// +0x4c: decide blink.
     blink: i32,
     cursor_x: i16,
+    /// The line level's rows ([`FrontTables::group_count`]).
+    groups: i32,
 }
 
 impl RouteSelect {
     /// `0x435490`: BGM 0x19e (re)starts; the creation argument (EB + P3 held at the title) is
-    /// never read. `unique` is setting `unique_routes`.
-    pub fn new(cursor_x: i16, unique: bool, sfx: &mut Vec<Sfx>) -> Self {
+    /// never read. `unique` is setting `unique_routes`; `groups` the line level's rows
+    /// ([`FrontTables::group_count`]).
+    pub fn new(cursor_x: i16, unique: bool, groups: usize, sfx: &mut Vec<Sfx>) -> Self {
         sfx.push(Sfx::Play(snd::BGM_MENU));
+        let groups = groups as i32;
         Self {
             level: 0,
-            count: GROUP_LEVEL_COUNT,
+            count: groups,
+            groups,
             list: ScrollList::default(),
             group: 0,
             rows: Vec::new(),
@@ -173,7 +177,7 @@ impl RouteSelect {
             }
             self.level = 0;
             self.rows.clear();
-            self.count = GROUP_LEVEL_COUNT;
+            self.count = self.groups;
             self.list = ScrollList::settled(self.group as i32);
             return None;
         } else if input.key_r {
@@ -379,6 +383,7 @@ fn replay_exists(_stage: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::front::tables::GROUP_COUNT;
     use crate::front::tests_support::tables;
 
     fn press(f: impl FnOnce(&mut MenuInput)) -> MenuInput {
@@ -409,7 +414,7 @@ mod tests {
     fn line_then_train_then_chosen() {
         let mut replay = false;
         let mut sfx = vec![];
-        let mut m = RouteSelect::new(0, true, &mut sfx);
+        let mut m = RouteSelect::new(0, true, GROUP_COUNT, &mut sfx);
         assert_eq!(sfx, [Sfx::Play(snd::BGM_MENU)]);
         let down = press(|i| i.down = true);
         for _ in 0..10 {
@@ -471,6 +476,7 @@ mod tests {
             unique,
             blink: 0,
             cursor_x: 0,
+            groups: t.group_count as i32,
         };
         let mut l = SpriteLayer::default();
         m.draw(&Env::default(), t, false, &|_| 0, &mut l);
@@ -501,7 +507,7 @@ mod tests {
             (st.thumb, st.caption, st.from, st.to, st.train_type) =
                 (0x100 + i, 0x200 + i, 0x300 + i, 0x400 + i, 0x500 + i);
         }
-        for g in 0..GROUP_LEVEL_COUNT as usize {
+        for g in 0..t.group_count {
             assert_eq!(drawn_rows(&t, g, false), table_rows(&t, g), "group {g}");
         }
     }
@@ -529,7 +535,7 @@ mod tests {
     fn group_4_cursor_follows_the_rows() {
         for (unique, last) in [(true, 0), (false, 3)] {
             let mut replay = false;
-            let mut m = RouteSelect::new(0, unique, &mut vec![]);
+            let mut m = RouteSelect::new(0, unique, GROUP_COUNT, &mut vec![]);
             let down = press(|i| i.down = true);
             for _ in 0..4 {
                 run(&mut m, down, &mut replay);
@@ -572,7 +578,7 @@ mod tests {
         let bytes = data.exe().unwrap();
         let exe = shuppatsu_formats::exe::Exe::parse(&bytes).unwrap();
         let t = FrontTables::read(&exe).unwrap();
-        for g in 0..GROUP_LEVEL_COUNT as usize {
+        for g in 0..t.group_count {
             assert_eq!(drawn_rows(&t, g, false), table_rows(&t, g), "group {g}");
             if g != 4 {
                 assert_eq!(drawn_rows(&t, g, true), table_rows(&t, g), "group {g}");
@@ -590,7 +596,7 @@ mod tests {
     #[test]
     fn cancel_goes_back_a_level() {
         let mut replay = false;
-        let mut m = RouteSelect::new(0, true, &mut vec![]);
+        let mut m = RouteSelect::new(0, true, GROUP_COUNT, &mut vec![]);
         run(&mut m, press(|i| i.down = true), &mut replay);
         settle(&mut m, &mut replay);
         run(&mut m, press(|i| i.confirm = true), &mut replay);

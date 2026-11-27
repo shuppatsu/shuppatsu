@@ -1064,7 +1064,13 @@ fn install_with(
     let locale = Locale::load(&cfg.lang, cfg.dir.as_deref(), &sheets)?;
     let identity = cfg.lang == IDENTITY_LANG;
     if identity {
-        bank.set_label_font(None);
+        // Data from the Dreamcast release has port-lettered cells (the exit dialog's title,
+        // title menu items) in every language.
+        if crate::input::is_dreamcast(exe) {
+            install_label_font(bank)?;
+        } else {
+            bank.set_label_font(None);
+        }
         bank.set_display_label_font(None);
         if locale.is_identity() {
             bank.set_text(None);

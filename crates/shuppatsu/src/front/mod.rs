@@ -63,6 +63,9 @@ pub struct Env {
     pub sound_device: bool,
     /// Setting `movie_in_menu` (port): the title menu shows its sixth item, the movie.
     pub movie_in_menu: bool,
+    /// Every stage of the route select has a clear mark ([`title::komachi_unlocked`]): the
+    /// Dreamcast release's title menu then shows the movie.
+    pub komachi: bool,
     /// The button legends: the original's for the control mode, or with `hybrid_input` those of
     /// the last device used ([`Hint::new`]).
     pub hint: Hint,
@@ -77,6 +80,7 @@ impl Default for Env {
             force_feedback: false,
             sound_device: true,
             movie_in_menu: false,
+            komachi: false,
             hint: Hint::Keys,
         }
     }
@@ -294,6 +298,7 @@ pub fn mark_backdrops(bank: &mut shuppatsu_render::sprites::SpriteBank, t: &Fron
 /// translations are installed (their `rect`s name the new rows).
 pub fn add_port_art(bank: &mut shuppatsu_render::sprites::SpriteBank, t: &mut FrontTables) {
     title::add_movie_label_five(bank, t);
+    t.port_title = title::add_port_title_cells(bank, t);
     options::add_port_rows(bank, t);
 }
 
@@ -683,6 +688,8 @@ pub mod tests_support {
             route_r_label: d,
             route_r_key: d,
             title_items: [d; TITLE_ITEM_COUNT],
+            dreamcast_title: false,
+            port_title: None,
             option_selected: vec![d; 38],
             option_normal: vec![d; 38],
             option_lists: [
@@ -696,6 +703,7 @@ pub mod tests_support {
             control_pictures: [0x49e; 6],
             groups: [(0x126, [1, 2, 3, -1]); GROUP_COUNT],
             group_stages: stages.map(|s| s.to_vec()),
+            group_count: GROUP_COUNT,
             stages: std::array::from_fn(|i| SelectStage {
                 thumb: 1,
                 caption: 2,

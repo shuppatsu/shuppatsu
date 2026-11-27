@@ -377,6 +377,18 @@ impl SpriteBank {
         }
     }
 
+    /// The layer palette a slot showing `tilemap` is drawn with when it has an art palette
+    /// ([`SpriteBank::resolve_art_palettes`]); a widget painting over such art uses it too.
+    pub fn art_palette_slot(&self, tilemap: u16) -> Option<u8> {
+        let &(_, k) = self
+            .art_palettes
+            .tilemaps
+            .iter()
+            .find(|(m, _)| *m == tilemap)?;
+        let slot = GAME_PALETTES + usize::from(k);
+        (slot < PALETTE_COUNT).then_some(slot as u8)
+    }
+
     /// `layer` with every slot that shows a tilemap with an art palette switched to that
     /// palette, and the art palettes in the layer's palettes from [`GAME_PALETTES`] on;
     /// borrowed unchanged when the bank has none (all original data).

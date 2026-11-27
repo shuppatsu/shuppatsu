@@ -15,6 +15,11 @@ setup_intro = "ディスクイメージ（.cue・.gdi・.mds・.mdf・.bin・.is
 setup_intro2 = "一度だけ確認してコピーします。次回からは自動で起動します。このウィンドウにドロップすることもできます。"
 # ドリームキャスト版のデータで使う終了確認（ドリームキャスト版には終了ダイアログがない）。
 exit_title = "終了しますか？"
+# ドリームキャスト版のタイトルメニューでポートが描く項目（タイトルと小さな英語の副題）。
+title_quit = "ゲーム終了"
+title_quit_sub = "Quit Game"
+title_calibrate = "専用コントローラー設定"
+title_calibrate_sub = "Controller Setup"
 setup_places = "場所"
 setup_empty = "このフォルダーは空か、読み込めません。"
 setup_keys = "上下キー 選択   Enter 開く・使う   Backspace 上のフォルダー   Esc 終了"

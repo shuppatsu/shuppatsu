@@ -255,7 +255,30 @@ palettes 128..255).
   **likely**) sit in the image as plain i32 at the function's address (`code::stack_values`).
 - **The game runs on an imported Dreamcast disc**: attract, the driving view with the full HUD,
   the continue prompt (with the Dreamcast's own 'press the START button' balloon).
-- **Next**: the title menu's item 4 (Dreamcast ロード・セーブ vs the PC's ゲーム終了) and the
-  English catalogue for the Dreamcast's own sheets; the remaining tables of §3.5 (ending
+- **Title menu and route-select groups**: §11. **done**
+- **Next**: the English catalogue for the Dreamcast's own sheets; the remaining tables of §3.5 (ending
   credits, coupling HUD, attract posters, menus); fallbacks for the six PC-only sprites; data
   tests that assert PC values need Dreamcast expectations; a play-through of every screen.
+
+## 11. The front end against the PC's
+
+- **Title menu** (DC `0x1a0c4` update, `0x1a29c` draw; items DC 0x982a8 on sheet 0x4b1, converted
+  tbl 0x560, the PC's 512×96 label layout): アーケードモード, ゲーム設定, ランキングを見る,
+  ロード・セーブ (VMU) and, only once every route-select stage has a clear mark (`0x19f78` walks a
+  33-bit mask of the marks), LOVE特急こまち. There is no exit and no calibration item. The cursor
+  maximum is 3 or 4, row spacing 0x6a, as the PC's. **confirmed** (code read)
+  Port (decided: mixed): the rows keep the Dreamcast's labels and order. ロード・セーブ's row is
+  ゲーム終了, a copy of its cell with the text blanked to the cell's background and lettered with
+  `ui.title_quit` / `title_quit_sub` in the colours the art's title and subtitle use. The movie
+  row follows the Dreamcast unlock or setting `movie_in_menu`. In control mode 6 the calibration
+  row comes last, on a blanked copy of the fifth cell (its "5"), or with the number box blanked
+  too and a port-lettered "6" after the movie (`front/title.rs` `add_port_title_cells`).
+  Lettered cells use the bundled label font in `ja` too.
+- **Route select groups** (DC 0x22e90 sets the line count to 4; groups DC 0x99718, 4 × 20 bytes;
+  lists DC 0x99768, 4 × 6 × i32): 北陸 5 6 8 9 7, 東北 **0 3 17 4 1 2**, 関東 11 10 20 16, 関西
+  13 15 12 14. The PC's fifth group (東北 again, stage 2 four times, menus.md §6.1) does not exist:
+  its stage 2 is in the 東北 list instead of the PC's stage 18. The stage table (21 × 32 bytes)
+  is the Dreamcast's own; its stage 20 says route 18, which the select code overrides to route
+  10 with the variant flag (DC `0x23904`), as the PC's does. **confirmed** (bytes, code read)
+  Port: `FrontTables::group_count` is 4 for such data and the map takes the four lists (a tool
+  hint).

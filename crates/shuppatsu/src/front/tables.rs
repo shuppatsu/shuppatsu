@@ -69,6 +69,10 @@ pub const CONTROL_MODES: usize = 7;
 /// stages (6 × i32, −1 padded) at `0x47cb74`, and the stage table `0x4656ac` (21 × 32 bytes).
 const GROUPS: u32 = 0x47cb10;
 pub const GROUP_COUNT: usize = 5;
+/// The Dreamcast release's line level has four groups (DC 0x22e90 sets the count to 4, where
+/// the PC's 0x435490 sets 5): its lists (DC 0x99768) have stage 2 in group 1 and no
+/// counterpart of the PC's fifth group, stage 2 four times (docs/re/dreamcast.md §11).
+const DC_GROUP_COUNT: usize = 4;
 pub const GROUP_THUMBS: usize = 4;
 const GROUP_STAGES: u32 = 0x47cb74;
 pub const GROUP_STAGE_MAX: usize = 6;
@@ -153,6 +157,11 @@ pub struct FrontTables {
     pub route_r_label: TextDesc,
     pub route_r_key: TextDesc,
     pub title_items: [TextDesc; TITLE_ITEM_COUNT],
+    /// Data from the Dreamcast release: its title sheet has ロード・セーブ and the movie as items
+    /// 4 and 5, where the PC has ゲーム終了 and 専用コントローラー設定 (docs/re/dreamcast.md §11).
+    pub dreamcast_title: bool,
+    /// The port's blank title cells for such data ([`super::title::add_port_title_cells`]).
+    pub port_title: Option<super::title::PortTitleCells>,
     pub option_selected: Vec<TextDesc>,
     pub option_normal: Vec<TextDesc>,
     /// Per item: label index, then the value indices.
@@ -160,6 +169,9 @@ pub struct FrontTables {
     pub control_pictures: [i16; CONTROL_MODES - 1],
     pub groups: [(i16, [i16; GROUP_THUMBS]); GROUP_COUNT],
     pub group_stages: [Vec<usize>; GROUP_COUNT],
+    /// The groups the line level shows ([`GROUP_COUNT`], or 4 for the Dreamcast release's
+    /// data); the rest of `groups` and `group_stages` are empty.
+    pub group_count: usize,
     pub stages: [SelectStage; SELECT_STAGES],
     pub group_frame: Vec<Placement>,
     pub group_header: Placement,
@@ -329,12 +341,17 @@ impl FrontTables {
             }
             out
         };
+        let group_count = if crate::input::is_dreamcast(exe) {
+            DC_GROUP_COUNT
+        } else {
+            GROUP_COUNT
+        };
         let mut groups = [(0i16, [0i16; GROUP_THUMBS]); GROUP_COUNT];
         let mut group_stages: [Vec<usize>; GROUP_COUNT] = Default::default();
         {
-            let g = exe.reader_at(GROUPS, 20 * GROUP_COUNT, WHAT)?;
-            let s = exe.reader_at(GROUP_STAGES, 4 * GROUP_STAGE_MAX * GROUP_COUNT, WHAT)?;
-            for i in 0..GROUP_COUNT {
+            let g = exe.reader_at(GROUPS, 20 * group_count, WHAT)?;
+            let s = exe.reader_at(GROUP_STAGES, 4 * GROUP_STAGE_MAX * group_count, WHAT)?;
+            for i in 0..group_count {
                 groups[i].0 = i16::try_from(g.i32(20 * i)?)?;
                 for (k, thumb) in groups[i].1.iter_mut().enumerate() {
                     *thumb = i16::try_from(g.i32(20 * i + 4 + 4 * k)?)?;
@@ -403,12 +420,15 @@ impl FrontTables {
             route_r_label: desc(exe, ROUTE_R_LABEL)?,
             route_r_key: desc(exe, ROUTE_R_KEY)?,
             title_items: descs(exe, TITLE_ITEMS)?,
+            dreamcast_title: crate::input::is_dreamcast(exe),
+            port_title: None,
             option_selected: option_text(OPTION_SELECTED)?,
             option_normal: option_text(OPTION_NORMAL)?,
             option_lists,
             control_pictures,
             groups,
             group_stages,
+            group_count,
             stages,
             group_frame: records(GROUP_FRAME, 4)?,
             group_header: placement(exe, GROUP_HEADER)?,

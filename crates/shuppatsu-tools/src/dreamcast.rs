@@ -548,6 +548,15 @@ const HINTS: &[Hint] = &[
         dc_va: 0x982cc,
         sprites: &[0, 0x10, 0x20],
     },
+    // Route-select group lists, 6 × i32 (−1 padded) per group: the Dreamcast has four (DC
+    // 0x22e90 sets the line count to 4), its group 1 with stage 2 where the PC has 18; the
+    // PC's fifth list (stage 2 four times) has no counterpart.
+    Hint {
+        pc_va: 0x47cb74,
+        len: 0x60,
+        dc_va: 0x99768,
+        sprites: &[],
+    },
     // Attract items: 13 function pointers then 0 (PC 0x484e30 for Attract_Run 0x402700, DC
     // 0xce0e8: the same sequence, four photo items in a row).
     Hint {
