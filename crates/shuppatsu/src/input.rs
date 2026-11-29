@@ -633,12 +633,10 @@ pub(crate) mod tests {
 
     #[test]
     fn bindings_from_exe() {
-        let Some(dir) = std::env::var_os("SHUPPATSU_DATA_DIR") else {
+        let Ok(data) = crate::scene::GameData::from_env() else {
             return;
         };
-        let path =
-            std::path::Path::new(&dir).join("install/Program_Executable_Files/BIN/dengo3k.exe");
-        let bytes = std::fs::read(path).unwrap();
+        let bytes = data.exe().unwrap();
         let b = Bindings::read(&Exe::parse(&bytes).unwrap()).unwrap();
         assert_eq!(b.modes[0], bindings().modes[0]);
         assert_eq!(b.modes[1].power_up, 0x2c);

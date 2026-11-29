@@ -478,36 +478,50 @@ mod tests {
         let exe = Exe::parse(&bytes).unwrap();
         let t = FrontTables::read(&exe).unwrap();
         assert_eq!(t.origin, (0, 0));
-        // menus.md §3: five title items on tbl 0x513, rows 0, 6, 12, 18, 24.
-        assert!(t.title_items.iter().all(|d| d.tbl == 0x513));
+        // menus.md §3: five title items on tbl 0x513 (the Dreamcast's own sheet, import id
+        // 0x560: docs/re/dreamcast.md §11), rows 0, 6, 12, 18, 24.
+        let sheet = if t.dreamcast { 0x560 } else { 0x513 };
+        assert!(t.title_items.iter().all(|d| d.tbl == sheet));
         assert_eq!(
             t.title_items.map(|d| d.row),
             [0, 6, 12, 18, 24],
             "title rows"
         );
-        let m = t.movie_item();
-        assert_eq!(
-            (m.tbl, m.col, m.row, m.w, m.h),
-            (0x513, 0, 30, -1, 6),
-            "the movie label"
-        );
+        if !t.dreamcast {
+            let m = t.movie_item();
+            assert_eq!(
+                (m.tbl, m.col, m.row, m.w, m.h),
+                (0x513, 0, 30, -1, 6),
+                "the movie label"
+            );
+        }
         // §4: option values.
         assert_eq!(t.option_values(1), &[6, 7, 8, 9]);
         assert_eq!(t.option_values(3), &[14, 15]);
         assert_eq!(t.option_values(4), &[16, 7, 19]);
         assert_eq!(t.option_values(0).len(), 7);
-        // §6.1: groups and their stages.
+        // §6.1: groups and their stages (the Dreamcast's four: docs/re/dreamcast.md §11).
         assert_eq!(t.group_stages[0], [5, 6, 8, 9, 7]);
-        assert_eq!(t.group_stages[1], [0, 3, 17, 18, 4, 1]);
         assert_eq!(t.group_stages[2], [11, 10, 20, 16]);
         assert_eq!(t.group_stages[3], [13, 15, 12, 14]);
-        assert_eq!(t.group_stages[4], [2, 2, 2, 2]);
         assert_eq!(t.groups[0].0, 0x126);
-        assert_eq!(t.stages[20].route, 20);
         assert_eq!(t.stages[12].route, 12);
         assert_eq!(t.train_row.len(), TRAIN_ROW_RECORDS);
-        assert_eq!(t.train_row[15].slot, 28);
-        assert_eq!(t.group_header.slot, 13);
+        if t.dreamcast {
+            assert_eq!(t.group_count, 4);
+            assert_eq!(t.group_stages[1], [0, 3, 17, 4, 1, 2]);
+            // Its stage 20 says route 18; the select code makes it 10 with the variant flag.
+            assert_eq!(t.stages[20].route, 18);
+            // 15 train-row records, slots one higher than the PC's, then the end mark.
+            assert_eq!((t.train_row[14].slot, t.train_row[15].x), (28, -1));
+            assert_eq!(t.group_header.slot, 14);
+        } else {
+            assert_eq!(t.group_stages[1], [0, 3, 17, 18, 4, 1]);
+            assert_eq!(t.group_stages[4], [2, 2, 2, 2]);
+            assert_eq!(t.stages[20].route, 20);
+            assert_eq!(t.train_row[15].slot, 28);
+            assert_eq!(t.group_header.slot, 13);
+        }
         assert_eq!(t.board_layout[4].slot, 58);
         assert_eq!(t.board_series.len(), 13);
         assert_eq!(t.board_types.len(), 5);

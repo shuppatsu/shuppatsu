@@ -250,8 +250,11 @@ mod tests {
         assert_eq!(t.origin, (0, 0));
         // menus.md §9: overrun banners m×1秒 / m×2秒 / m×3秒.
         assert_eq!(&t.overrun_banners[1..], &[0x1a3, 0x1a4, 0x1a5]);
-        assert_eq!(t.dialog_main.frame, 0x541);
-        assert_eq!(t.dialog_main.items.len(), 3);
+        // The Dreamcast's pause menu: its own frame sheet (DC 0x4d1, import id 0x562) and a
+        // fourth item, 画面位置調整 (docs/re/dreamcast.md §10).
+        let dreamcast = crate::input::is_dreamcast(&exe);
+        assert_eq!(t.dialog_main.frame, if dreamcast { 0x562 } else { 0x541 });
+        assert_eq!(t.dialog_main.items.len(), if dreamcast { 4 } else { 3 });
         assert_eq!(t.dialog_quit.items.len(), 2);
         assert_eq!(t.report_background().slot, 43);
         assert_eq!(

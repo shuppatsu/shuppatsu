@@ -548,10 +548,9 @@ mod tests {
         assert_eq!(r.sound, 0x1a3);
         assert!(matches!(r.kind, Kind::FlyBy(FlyBy { sound_at: 70, .. })));
         assert_eq!(IntroRow::read(&exe, 0).unwrap(), Some(chase_row()));
-        let offsets = shuppatsu_formats::code::stack_table(
-            exe.bytes_at(CHASE_CODE, CHASE_CODE_LEN).unwrap(),
-            STAGES,
-        );
+        // As the port reads them: from the code, or from the stack table of an import of the
+        // Dreamcast release (docs/re/dreamcast.md §10).
+        let offsets = stack_values(&exe, CHASE_CODE, CHASE_CODE_LEN, STAGES);
         assert_eq!(
             offsets.unwrap(),
             [

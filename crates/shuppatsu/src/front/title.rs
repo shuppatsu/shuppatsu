@@ -508,6 +508,11 @@ mod tests {
             &shuppatsu_formats::cg::CgFile::parse(&data.read("cg.rom").unwrap()).unwrap(),
             shuppatsu_formats::cg::parse_tbl(&data.read("tbl.rom").unwrap()).unwrap(),
         );
+        if t.dreamcast {
+            // Its sheet ends with the fifth label, the movie, numbered 5 (no sixth to compose).
+            assert!(!add_movie_label_five(&mut bank, &t));
+            return;
+        }
         assert!(add_movie_label_five(&mut bank, &t));
         assert!(!add_movie_label_five(&mut bank, &t), "only once");
         let (movie, five, new) = (t.movie_item(), t.title_items[4], movie_label_five(&t));
