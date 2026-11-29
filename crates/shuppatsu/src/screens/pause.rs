@@ -58,6 +58,25 @@ pub struct DialogDef {
     pub frame_size: (i16, i16),
 }
 
+/// The PC's pause menu items: 運転再開, 運転中止, 始発駅に戻る.
+const MAIN_ITEMS: usize = 3;
+
+/// The main dialog as the port shows it. Data from the Dreamcast release has a fourth item,
+/// 画面位置調整 (moving the picture on a TV); decided: hidden, and the three items moved down by
+/// half a row so they sit centred in its frame, which is sized for four (docs/re/dreamcast.md
+/// §10).
+fn main_items(d: &Dialog) -> Dialog {
+    let mut d = d.clone();
+    if d.items.len() > MAIN_ITEMS {
+        let hidden = (d.items.len() - MAIN_ITEMS) as i8;
+        d.items.truncate(MAIN_ITEMS);
+        d.items_y = d
+            .items_y
+            .saturating_add(d.spacing.saturating_mul(hidden) / 2);
+    }
+    d
+}
+
 /// The dialogs and texts the pause menu needs.
 #[derive(Debug, Clone)]
 pub struct PauseDefs {
@@ -76,7 +95,7 @@ impl PauseDefs {
             frame_size: map_size(d.frame),
         };
         Self {
-            main: def(&t.dialog_main),
+            main: def(&main_items(&t.dialog_main)),
             quit: def(&t.dialog_quit),
             retry: def(&t.dialog_retry),
             text: t.dialog_text.clone(),
@@ -309,6 +328,17 @@ mod tests {
             },
             frame_size: (320, 192),
         }
+    }
+
+    /// The Dreamcast's main dialog (four items) shows the PC's three, centred in its frame.
+    #[test]
+    fn the_fourth_item_is_hidden() {
+        let dc = dialog(0x562, 1, vec![4, 6, 8, 10]).dialog;
+        let d = main_items(&dc);
+        assert_eq!(d.items, [4, 6, 8]);
+        assert_eq!(d.items_y, 64 + 20);
+        let pc = dialog(0x541, 1, vec![4, 6, 8]).dialog;
+        assert_eq!(main_items(&pc), pc);
     }
 
     fn defs() -> PauseDefs {

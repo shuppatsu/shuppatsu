@@ -238,8 +238,9 @@ palettes 128..255).
   **confirmed**
 - **Dialogs and title items** (tool `HINTS`, found by reading the code): title items DC 0x982a8
   (sheet 0x4b1: 1 アーケードモード, 2 ゲーム設定, 3 ランキングを見る, 4 ロード・セーブ, 5 LOVE特急こまち),
-  pause main / quit / retry DC 0x982c8..0x982f8 (the main menu has a fourth item 画面位置調整, which
-  the port's pause logic treats as resume), dialog texts DC 0xcc3cc (sheet 0x4d4). **confirmed**
+  pause main / quit / retry DC 0x982c8..0x982f8 (the main menu has a fourth item 画面位置調整,
+  moving the picture on a TV; decided: hidden, the three others centred in its frame,
+  `screens::pause::main_items`), dialog texts DC 0xcc3cc (sheet 0x4d4). **confirmed**
 - **Function starts**: the exe's `.pdata` lists all 2092 functions; Ghidra's analysis finds 70 %
   of them. `scripts/ghidra/CreatePdataFunctions.java` adds the rest; the map tool reads `.pdata`
   itself.
@@ -260,11 +261,10 @@ palettes 128..255).
   diagrams, which wait for the controls page)
 - **Menu headers**: §13. **done**
 - **Attract, intro, ending and coupling tables**: §14. **done** but its "still open" list
-- **Controls page**: §15. **done** but how mode 6 is listed
+- **Controls page**: §15. **done**
 - **Data tests**: Dreamcast expectations; all pass on an import but the presentation test of
   the uncommitted work in progress.
-- **Next**: the station caption (§14); how the controls page lists mode 6 and what the pause
-  item 画面位置調整 does (both decisions); fallbacks for the six PC-only sprites; data tests that
+- **Next**: the station caption (§14); fallbacks for the six PC-only sprites; data tests that
   assert PC values need Dreamcast expectations; a play-through of every screen (the controls
   page with its mascot and diagrams).
 
@@ -425,4 +425,4 @@ palettes 128..255).
   Dreamcast controller with L (マスコン切る / ブレーキ解除), R (PROモード ON/OFF), Y (非常ブレーキ),
   B (警笛) and the lever directions; `[dreamcast.tbl]` letters them.
 - Port: the Dreamcast's pictures and positions; the labels stay the port's seven at the PC's
-  rows (open: how mode 6 is listed, §10).
+  rows (decided: all seven listed whatever is plugged in, the port cannot tell).
