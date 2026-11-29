@@ -425,3 +425,10 @@ palettes 128..255).
   B (警笛) and the lever directions; `[dreamcast.tbl]` letters them.
 - Port: the Dreamcast's pictures and positions; the labels stay the port's seven at the PC's
   rows (decided: all seven listed whatever is plugged in, the port cannot tell).
+
+## 16. Screens with the Dreamcast's own sprites
+
+- **Station result monitor** — confirmed (code read). DC 0x4160c sets slot 0x57 to its own
+  frame (DC 0x25e, import id 0x557, 160×176) at (0x40 − dx, 0x80 − dy), dx / dy the
+  screen-position offsets (0 in the port, the item being hidden: §10); the PC's frame 0x25e
+  (PC-only) sits at (0x10 + dx, 0xc0 − dy). `screens::result` picks by release.

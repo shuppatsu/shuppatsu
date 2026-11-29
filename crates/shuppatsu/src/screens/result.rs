@@ -37,11 +37,14 @@ const SLOT_MONITOR: usize = 0x57;
 
 // Tilemaps (0x413f30).
 const TBL_TITLE: i16 = 0x1a0;
-/// Monitor frame for resolution mode 1 (0x25f / 0x260 are modes 2 / 3).
-const TBL_MONITOR: i16 = 0x25e;
-/// Monitor frame position in mode 1 (0x414110: x 16 + offset x, y 192 − offset y; the eeprom
-/// screen offset 0x856358/59 is 0 here).
-const MONITOR_POS: (i16, i16) = (0x10, 0xc0);
+/// Monitor frame for resolution mode 1 (0x25f / 0x260 are modes 2 / 3) and its position in
+/// mode 1 (0x414110: x 16 + offset x, y 192 − offset y; the eeprom screen offset 0x856358/59
+/// is 0 here).
+const MONITOR: (i16, (i16, i16)) = (0x25e, (0x10, 0xc0));
+/// The Dreamcast release's own frame (its sprite 0x25e, import id 0x557) and place (DC
+/// 0x4160c: x 0x40 − offset x, y 0x80 − offset y, the screen-position offset 0 here;
+/// docs/re/dreamcast.md §16).
+const DC_MONITOR: (i16, (i16, i16)) = (0x557, (0x40, 0x80));
 const TBL_STOP_OK: i16 = 0x1c9;
 const TBL_STOP_EXCELLENT: i16 = 0x1cc;
 const TBL_STOP_FAR: i16 = 0x1a6;
@@ -131,6 +134,8 @@ pub struct ResultDefs {
     pub result_digits: [i16; 10],
     pub time_digits: [i16; 10],
     pub overrun_banners: [i16; 4],
+    /// The monitor frame's tilemap and position ([`MONITOR`], [`DC_MONITOR`]).
+    pub monitor: (i16, (i16, i16)),
 }
 
 impl ResultDefs {
@@ -141,6 +146,7 @@ impl ResultDefs {
             result_digits: t.result_digits,
             time_digits: t.time_digits,
             overrun_banners: t.overrun_banners,
+            monitor: if t.dreamcast { DC_MONITOR } else { MONITOR },
         }
     }
 }
@@ -277,15 +283,10 @@ impl StationResultScreen {
             };
             self.slots.place(&p);
         }
-        self.slots.image(SLOT_MONITOR, TBL_MONITOR);
+        let (tbl, (x, y)) = self.defs.monitor;
+        self.slots.image(SLOT_MONITOR, tbl);
         let m = self.slots.get(SLOT_MONITOR).copied().unwrap_or(Slot::CLEAR);
-        self.slots.place_at(
-            SLOT_MONITOR,
-            MONITOR_POS.0,
-            MONITOR_POS.1,
-            m.layer,
-            m.palette,
-        );
+        self.slots.place_at(SLOT_MONITOR, x, y, m.layer, m.palette);
         self.slots.image(SLOT_TITLE, TBL_TITLE);
     }
 
@@ -478,6 +479,7 @@ mod tests {
             result_digits: std::array::from_fn(|i| 0x1b3 + i as i16),
             time_digits: std::array::from_fn(|i| 0x401 + i as i16),
             overrun_banners: [0x1a2, 0x1a3, 0x1a4, 0x1a5],
+            monitor: MONITOR,
         }
     }
 

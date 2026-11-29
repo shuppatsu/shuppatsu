@@ -95,6 +95,8 @@ pub struct ScreenTables {
     pub dialog_retry: Dialog,
     pub dialog_text: Vec<TextDesc>,
     pub ranking: super::ranking::RankingTables,
+    /// The exe is an import of the Dreamcast release's (some screens use its own sprites).
+    pub dreamcast: bool,
 }
 
 impl ScreenTables {
@@ -151,6 +153,7 @@ impl ScreenTables {
             dialog_retry: dialog(exe, DIALOG_RETRY)?,
             dialog_text,
             ranking: super::ranking::RankingTables::read(exe)?,
+            dreamcast: crate::input::is_dreamcast(exe),
         };
         for d in [&t.dialog_main, &t.dialog_quit, &t.dialog_retry] {
             let max = d.items.iter().copied().max().unwrap_or(0);

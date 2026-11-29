@@ -528,6 +528,7 @@ mod tests {
                 result_digits: [0; 10],
                 time_digits: [0; 10],
                 overrun_banners: [0; 4],
+                monitor: (0x25e, (0x10, 0xc0)),
             },
             continue_: ContinueDefs {
                 origin: (0, 0),
