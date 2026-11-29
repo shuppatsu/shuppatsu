@@ -557,6 +557,14 @@ const HINTS: &[Hint] = &[
         dc_va: 0x99768,
         sprites: &[],
     },
+    // Name-entry legends, keyboard and lever: 2 × {u16 sheet, u8 col, u8 row, u8 w, u8 h}
+    // (PC 0x486184 / 0x48618a on sheet 0x53f; DC 0xd09d8 on its own sheet 0x4cf, pad and lever).
+    Hint {
+        pc_va: 0x486184,
+        len: 12,
+        dc_va: 0xd09d8,
+        sprites: &[0, 6],
+    },
     // Attract items: 13 function pointers then 0 (PC 0x484e30 for Attract_Run 0x402700, DC
     // 0xce0e8: the same sequence, four photo items in a row).
     Hint {
