@@ -802,7 +802,21 @@ impl App {
                             )
                         }
                         TitleChoice::Calibrate => {
-                            Screen::Calibrate(CalibrationScreen::new(t, &mut r.layer))
+                            let mut c = CalibrationScreen::new(t, &mut r.layer);
+                            if t.dreamcast {
+                                let s = |id: &str| self.ui.get(id).to_owned();
+                                c = c.with_port_text(crate::front::calibrate::PortText {
+                                    titles: [
+                                        s("calibrate_power_title"),
+                                        s("calibrate_brake_title"),
+                                    ],
+                                    prompts: [s("calibrate_power"), s("calibrate_brake")],
+                                    off: s("calibrate_off"),
+                                    release: s("calibrate_release"),
+                                    emergency: s("calibrate_emergency"),
+                                });
+                            }
+                            Screen::Calibrate(c)
                         }
                         TitleChoice::Movie => {
                             // 0x42a1c0 case 5: the menu BGM stops for the movie.

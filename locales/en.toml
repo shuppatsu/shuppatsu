@@ -1183,6 +1183,19 @@ replay = { rect = [6, 0, 6, 2], region = [13, 4, 72, 23], style = "plain", text 
     { region = [18, 25, 170, 30], text = "Tōge no Kamameshi Honpo" },
     { region = [190, 17, 146, 46], align = "center", text = "Oginoya" },
 ] }
+# The controller mode's diagram (DC 0x490, import id 0x558, 288×272): ON/OFF, C and the arrows
+# stay.
+0x558 = { parts = [
+    { region = [4, 24, 57, 22], group = "labels", text = "Power" },                        # マスコン
+    { region = [68, 4, 50, 22], backdrop = "solid", group = "power", text = "Off" },        # 切る
+    { region = [68, 47, 50, 22], backdrop = "solid", group = "power", text = "Accelerate" }, # 加速
+    { region = [156, 22, 57, 24], group = "labels", text = "Brake" },                      # ブレーキ
+    { region = [220, 4, 54, 22], backdrop = "solid", group = "brake", text = "Emergency" }, # 非常
+    { region = [220, 47, 54, 22], backdrop = "solid", group = "brake", text = "Release" },  # 解除
+    { region = [28, 218, 90, 20], text = "Pro Mode" },                                     # PROモード
+    { region = [185, 242, 92, 20], group = "labels", text = "Horn" },                      # 警笛
+] }
+
 # The 特急はくたか sign: the Dreamcast's 特急 badge sits a pixel further right (x 9–33).
 0x3e9 = { parts = [{ region = [9, 5, 25, 30], text = "Ltd.\nExp." }, { region = [34, 5, 86, 30], text = "Hakutaka" }] }
 
@@ -1641,6 +1654,16 @@ setup_intro2 = "It is checked and copied once; afterwards the game starts by its
 # The exit confirmation drawn by the port for data from the Dreamcast release, which has no
 # exit dialog of its own (docs/re/dreamcast.md §3.5).
 exit_title = "Quit the game?"
+# The controller calibration drawn by the port for data from the Dreamcast release, which has
+# no calibration screen (crates/shuppatsu/src/front/calibrate.rs); {position} is one of the
+# three words below or a notch number.
+calibrate_power_title = "Power Lever Setup"
+calibrate_brake_title = "Brake Lever Setup"
+calibrate_power = "Set the power lever to {position} and press A."
+calibrate_brake = "Set the brake lever to {position} and press A."
+calibrate_off = "Off"
+calibrate_release = "Release"
+calibrate_emergency = "Emergency"
 setup_places = "Places"
 setup_empty = "This folder is empty or cannot be read."
 setup_keys = "Up/Down choose   Enter open or use   Backspace parent folder   Esc quit"

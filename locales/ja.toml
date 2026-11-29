@@ -15,6 +15,14 @@ setup_intro = "ディスクイメージ（.cue・.gdi・.mds・.mdf・.bin・.is
 setup_intro2 = "一度だけ確認してコピーします。次回からは自動で起動します。このウィンドウにドロップすることもできます。"
 # ドリームキャスト版のデータで使う終了確認（ドリームキャスト版には終了ダイアログがない）。
 exit_title = "終了しますか？"
+# ドリームキャスト版のデータでポートが描くコントローラー調整画面（ドリームキャスト版には調整画面がない）。
+calibrate_power_title = "マスコン調整"
+calibrate_brake_title = "ブレーキ調整"
+calibrate_power = "マスコンを「{position}」にして、Aボタンを押してください。"
+calibrate_brake = "ブレーキを「{position}」にして、Aボタンを押してください。"
+calibrate_off = "切"
+calibrate_release = "解除"
+calibrate_emergency = "非常"
 setup_places = "場所"
 setup_empty = "このフォルダーは空か、読み込めません。"
 setup_keys = "上下キー 選択   Enter 開く・使う   Backspace 上のフォルダー   Esc 終了"

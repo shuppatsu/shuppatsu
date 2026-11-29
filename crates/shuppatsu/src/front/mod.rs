@@ -425,10 +425,15 @@ pub fn draw_menu_header(l: &mut SpriteLayer, t: &FrontTables, env: &Env, page: u
         PAL_LABEL,
         layer,
     );
+    draw_backdrop(l, t, layer);
+}
+
+/// The menus' background (0x42a820, slot 0xb7 on). Res mode 1 has one full-screen picture;
+/// the Dreamcast's header (DC 0x195c8) tiles the 224-px picture 0x4ff (DC 0x49f) from
+/// (−224, −112) to the screen's edges, offset by a word that stays 0 (DC 0xc87a4), as the
+/// PC's full-screen picture 0x501 does not exist there (docs/re/dreamcast.md §13).
+pub fn draw_backdrop(l: &mut SpriteLayer, t: &FrontTables, layer: u8) {
     if t.dreamcast {
-        // The Dreamcast's header (DC 0x195c8) tiles the 224-px picture 0x4ff (DC 0x49f) from
-        // (−224, −112) to the screen's edges, offset by a word that stays 0 (DC 0xc87a4);
-        // the PC's full-screen picture 0x501 does not exist there.
         let mut i = 0;
         for y in (-0x70..0x1e0).step_by(0xe0) {
             for x in (-0xe0..0x280).step_by(0xe0) {
@@ -446,7 +451,6 @@ pub fn draw_menu_header(l: &mut SpriteLayer, t: &FrontTables, env: &Env, page: u
         }
         return;
     }
-    // Res mode 1 has one full-screen background picture.
     put(l, slot::BACKGROUND, tbl::BACKGROUND, 0, 0, PAL_MENU, layer);
 }
 

@@ -432,3 +432,10 @@ palettes 128..255).
   frame (DC 0x25e, import id 0x557, 160×176) at (0x40 − dx, 0x80 − dy), dx / dy the
   screen-position offsets (0 in the port, the item being hidden: §10); the PC's frame 0x25e
   (PC-only) sits at (0x10 + dx, 0xc0 − dy). `screens::result` picks by release.
+- **Controller calibration** — confirmed (absent). The Dreamcast has no calibration screen
+  (no counterpart of PC 0x434a00 and none of its art: the lever pictures 0x4a7.. / 0x4b1..,
+  the prompts 0x52c..0x53b, the titles 0x48c478). Port (decided: PC-only needs get port-drawn
+  UI): the menu backdrop, the Dreamcast's controller photo (import id 0x55a) and port text for
+  the titles and the step's instruction (`ui.calibrate_*`, `front::calibrate::PortText`).
+- **Controller-mode diagram** — 0x558 gets `[dreamcast.tbl]` English like the six pad
+  diagrams (§15).
