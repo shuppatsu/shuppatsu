@@ -115,6 +115,38 @@ const MODE_ARRAYS: &[(u32, &str)] = &[
     (0x466f58, "chosen y: 200 at DC 0x42e50, 0x42ef8"),
     (0x467680, "girl x: 0x180 at DC 0x43340"),
     (0x467690, "girl y: 0x30 at DC 0x43340"),
+    // docs/re/dreamcast.md §14: the attract screens.
+    (0x457980, "GMQ logo x: 0xf at DC 0x27340"),
+    (
+        0x457990,
+        "GMQ logo y: 0x198 at DC 0x27340 with the VGA flag DC 0x491920 (0x180 without)",
+    ),
+    (0x4579a0, "3000 badge x: 0x4b at DC 0x2722c"),
+    (0x4579b0, "3000 badge y: 0x6a at DC 0x2722c"),
+    (0x4579c0, "locomotive width: 0x80 in DC 0x276e8's offsets"),
+    (0x4579e0, "logo width: 640 − 2 × 0xd8 at DC 0x276e8"),
+    (0x457a00, "locomotive y: 318 in DC 0x276e8's pool (0x2790c)"),
+    (0x457a10, "logo y: 0x66 at DC 0x276e8"),
+    (0x458aac, "ending clock y: 0x30 at DC 0x292b4"),
+    (0x458c60, "intro caption x: 0x18 at DC 0x33d78, 0x34070"),
+    (0x458c70, "intro caption y: 0x198 at DC 0x33d78, 0x34070"),
+];
+
+/// The PC's per-mode `{x, y}` tables (4 × 8 bytes per entry, 0x20 apart) whose Dreamcast
+/// counterpart is a call's immediates: `(first entry, entries, evidence)`. The image gets the
+/// PC's 640×480 pair (`const` records), which the Dreamcast's immediates equal
+/// (docs/re/dreamcast.md §14).
+const PAIR_ARRAYS: &[(u32, u32, &str)] = &[
+    (
+        0x458fd0,
+        14,
+        "coupling HUD slots 0x3f..0x4b and the unit: DC 0x34424 (its second, VGA set of calls)",
+    ),
+    (
+        0x459190,
+        2,
+        "coupling captions 0x2d8 / 0x2d9: (0xa0, 0xa4) and (0x88, 0xb4) at DC 0x34424",
+    ),
 ];
 
 /// Tables the PC builds on the stack (`code::stack_table`): `(function VA, code bytes, values,
@@ -515,6 +547,7 @@ struct ExeMap {
 /// are the Dreamcast's at `dc_va`; `sprites` are offsets of u16 sprite-id fields (Dreamcast ids,
 /// translated), which the search can't tell when the two sprites aren't related by the sprite
 /// map (the Dreamcast's own sheets for the PC's).
+#[derive(Clone, Copy)]
 struct Hint {
     pc_va: u32,
     len: u32,
@@ -617,6 +650,25 @@ const HINTS: &[Hint] = &[
         dc_va: 0xcd1ec,
         sprites: &[0, 6],
     },
+    // The intro's picture frames, 15 × i32 sprite ids in sets of five (PC 0x457a20, read by
+    // 0x402fb0; DC 0xa2be0, literal pools 0x27c68, 0x27e50, 0x27f80 and 0xa2bf4 / 0xa2c08 for
+    // the later sets), right before the credits tables on both.
+    Hint {
+        pc_va: 0x457a20,
+        len: 0x3c,
+        dc_va: 0xa2be0,
+        sprites: &[0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56],
+    },
+    // The attract title's fade target for palette 0x17. The PC fades to palette 25 (0x48b290,
+    // 0x4037f0), which the Dreamcast does not have (its GAME_INIT DC 0x3b848 sets no 0x19 /
+    // 0x1a); its title (DC 0x286c8, 0x276e8) fades to its palette block + 0x2400 (DC 0xcabcc,
+    // the PC's palette 14 place), which this puts where the port's fade reads.
+    Hint {
+        pc_va: 0x48b290,
+        len: 0x400,
+        dc_va: 0xcabcc,
+        sprites: &[],
+    },
     // Name-entry legends, keyboard and lever: 2 × {u16 sheet, u8 col, u8 row, u8 w, u8 h}
     // (PC 0x486184 / 0x48618a on sheet 0x53f; DC 0xd09d8 on its own sheet 0x4cf, pad and lever).
     Hint {
@@ -644,6 +696,56 @@ const HINTS: &[Hint] = &[
         ],
     },
 ];
+
+/// Tables of the PC's per-resolution-mode records whose 640×480 entry the Dreamcast keeps
+/// alone: `count` entries of `len` bytes, every `pc_stride` bytes from `pc_va` (the mode-1
+/// entry of the first record) and back to back from `dc_va`; `sprites` as in [`Hint`], per
+/// entry.
+struct Strided {
+    pc_va: u32,
+    pc_stride: u32,
+    dc_va: u32,
+    len: u32,
+    count: u32,
+    sprites: &'static [u32],
+}
+
+/// docs/re/dreamcast.md §14: the ending credits, 0x30-byte records of four 12-byte placements
+/// `{tbl, x, y, fade kind, n, duration}`, 36 with the end mark (PC 0x4040a0 / 0x404920; DC
+/// literal pools 0x29238, 0x29240, 0x2a090).
+const STRIDED: &[Strided] = &[
+    // The plain ending's (PC 0x457a5c, DC 0xa2c1c).
+    Strided {
+        pc_va: 0x457a68,
+        pc_stride: 0x30,
+        dc_va: 0xa2c1c,
+        len: 12,
+        count: 36,
+        sprites: &[0],
+    },
+    // The full ending's (PC 0x45811c, DC 0xa2dcc).
+    Strided {
+        pc_va: 0x458128,
+        pc_stride: 0x30,
+        dc_va: 0xa2dcc,
+        len: 12,
+        count: 36,
+        sprites: &[0],
+    },
+];
+
+/// [`HINTS`] and the entries of [`STRIDED`] as hints of their own.
+fn hints() -> Vec<Hint> {
+    let strided = STRIDED.iter().flat_map(|s| {
+        (0..s.count).map(move |k| Hint {
+            pc_va: s.pc_va + k * s.pc_stride,
+            len: s.len,
+            dc_va: s.dc_va + k * s.len,
+            sprites: s.sprites,
+        })
+    });
+    HINTS.iter().copied().chain(strided).collect()
+}
 
 /// The PC data as words, and lookups into the Dreamcast data.
 struct Words<'a> {
@@ -928,7 +1030,8 @@ fn exe_map(
         }
     }
     // Tables found by reading the code (HINTS) override whatever the search chose.
-    for h in HINTS {
+    let hints = hints();
+    for h in &hints {
         let delta = i64::from(h.dc_va) - i64::from(h.pc_va);
         for va in (h.pc_va..h.pc_va + h.len).step_by(4) {
             if let Some(i) = w.index(va) {
@@ -963,7 +1066,7 @@ fn exe_map(
         differs: Vec::new(),
         unmapped: Vec::new(),
     };
-    for h in HINTS {
+    for h in &hints {
         map.sprite_fields
             .extend(h.sprites.iter().map(|o| h.pc_va + o));
     }
@@ -1398,6 +1501,19 @@ fn map(
         })
         .collect::<Result<_>>()?;
     m.consts = code_constants(&pc_exe, &dc_exe, &em.unmapped, reads);
+    // In the pair tables the 640×480 pairs replace words found by value alone.
+    m.consts.retain(|&(c, _)| {
+        !PAIR_ARRAYS
+            .iter()
+            .any(|&(va, count, _)| (va..va + count * 0x20).contains(&c))
+    });
+    for &(va, count, _) in PAIR_ARRAYS {
+        for k in 0..count {
+            let pair = va + 8 + k * 0x20;
+            m.consts.push((pair, pc_exe.bytes_at(pair, 8)?.to_vec()));
+        }
+    }
+    m.consts.sort_by_key(|c| c.0);
     println!(
         "exe: {} constants ({} bytes) found in the Dreamcast's code instead of its data",
         m.consts.len(),

@@ -259,7 +259,8 @@ palettes 128..255).
 - **English catalogue for the Dreamcast's sheets**: §12. **done** (but the control-mode
   diagrams, which wait for the controls page)
 - **Menu headers**: §13. **done**
-- **Next**: the remaining tables of §3.5 (ending credits, coupling HUD, attract posters, menus); fallbacks for the six PC-only sprites; data tests that
+- **Attract, intro, ending and coupling tables**: §14. **done** but its "still open" list
+- **Next**: the rest of §14's open tables; fallbacks for the six PC-only sprites; data tests that
   assert PC values need Dreamcast expectations; a play-through of every screen (the controls
   page with its mascot and diagrams).
 
@@ -344,3 +345,37 @@ palettes 128..255).
   DC 0x996dc / 0x996e8 / 0x99700 (PC 0x47cab0 / 0x47cac4 / 0x47cae4) and its titles 路線選択 /
   電車選択 at DC 0xcd1ec (PC 0x48c584), bar 0x4b3 (PC 0x515). There is no R-key legend and the
   legends do not move down at the train level; the port follows (`draw_route_header`).
+
+## 14. Attract, intro, ending and coupling tables
+
+- **Ending credits** — confirmed (bytes). The PC's text tables (0x45811c full, 0x457a5c plain)
+  hold 0x30-byte records of four per-mode placements `{tbl, x, y, fade kind, n, duration}`;
+  the Dreamcast keeps only the 640×480 one, 12 bytes back to back (DC 0xa2dcc full, 0xa2c1c
+  plain; literal pools DC 0x29238, 0x29240, 0x2a090). All 36 entries equal the PC's mode-1
+  ones but entry 33, the Dreamcast's own logo (its sprite 0x220, an `extra`) at y 0x180. The
+  tool's strided hints map each entry (`STRIDED`); its end mark is −1 then zeros.
+- **Intro picture frames** — confirmed. PC 0x457a20 (15 × i32 sprite ids, sets B / D / G)
+  is DC 0xa2be0, directly before the plain credits on both (pools DC 0x27c68, 0x27e50,
+  0x27f80).
+- **Attract and intro geometry** — confirmed (code read). The PC's per-mode arrays are
+  immediates on the Dreamcast, equal to the PC's 640×480 values: GMQ logo (15, 408) at DC
+  0x27340, 3000 badge (75, 106) at DC 0x2722c, the logo animation DC 0x276e8 (locomotive width
+  0x80, logo width 640 − 2 × 0xd8, locomotive y 318, logo y 0x66), the intro caption (0x18,
+  0x198) at DC 0x33d78 / 0x34070, the ending clock y 0x30 at DC 0x292b4 (its x base is 0xa8,
+  the PC's 0xa4: the port keeps the PC's, 4 px left). `mode` records.
+- **The video-output flag** — likely. DC 0x491920 is 1 when `GetVideoOutputFormat()` returns 4
+  (DC 0x19208), presumably VGA. With it the Dreamcast uses the PC's 640×480 positions (the GMQ
+  logo y 0x198, the HUD table 0xae734, the coupling HUD's second set of calls); without it,
+  positions moved for a TV (0x180, 0xae8e4).
+- **Coupling HUD** — confirmed (code read). The PC's `{x, y}` × 4 tables (13 slots and the
+  unit at 0x458fd0, captions at 0x459190) are immediates of DC 0x34424, the VGA set equal to
+  the PC's mode-1 pairs: `const` records of those pairs (tool `PAIR_ARRAYS`).
+- **Title fade** — confirmed. The PC fades palette 0x17 to palette 25 (0x48b290, PC
+  0x4037f0); the Dreamcast has no palettes 25 / 26 (its GAME_INIT DC 0x3b848 sets none) and
+  fades to its palette block + 0x2400 (DC 0xcabcc, DC 0x286c8 / 0x276e8), mapped to PC
+  0x48b290.
+- **Still open**: the station plates (PC 0x46645c by name id, PC 0x40f780 with the arrow
+  0x4b8: no Dreamcast counterpart, its plates work differently; with the PC-only sprites of
+  §10); the digital speedometer, lamp and caption positions (0x47ca28 / 0x47ca38, 0x47ca48 /
+  0x47ca58, 0x466ec8 / 0x466ed8) and the f32 pair at 0x47ca68 (PC 0x4350b0); the weather
+  overlay's constants (0x47c350, 0x47c3d0, 0x4697b0).
