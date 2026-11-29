@@ -517,7 +517,7 @@ impl Play {
         // translation drawn.
         let s = opts.settings;
         let phrases = if (s.one_line_captions || s.board_names) && bank.has_label_font() {
-            crate::locale::caption_phrases(&opts.locale)?
+            crate::locale::caption_phrases(&opts.locale, crate::input::is_dreamcast(&exe))?
         } else {
             None
         };

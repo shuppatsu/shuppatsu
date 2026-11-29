@@ -522,9 +522,8 @@ impl Catalogue {
 
     /// The text of every whole-tilemap entry with a single part, by tilemap id (the station
     /// names of the name sprites, among others).
-    pub fn tbl_texts(&self) -> HashMap<u16, String> {
-        self.entries
-            .iter()
+    pub fn tbl_texts(&self, dreamcast: bool) -> HashMap<u16, String> {
+        self.whole_tilemaps(dreamcast)
             .filter_map(|e| match (&e.key, e.text.parts.as_slice()) {
                 (Key::Tbl { tbl, rect }, [p]) if *rect == SubRect::WHOLE.canonical() => {
                     Some((*tbl, p.text.clone()))
@@ -536,16 +535,34 @@ impl Catalogue {
 
     /// The parts of every whole-tilemap entry, by tilemap id (the ending's staff credits read
     /// their texts, regions and shared groups: `staff_roll`).
-    pub fn tbl_parts(&self) -> HashMap<u16, Vec<TextPart>> {
-        self.entries
-            .iter()
+    pub fn tbl_parts(&self, dreamcast: bool) -> HashMap<u16, Vec<TextPart>> {
+        self.whole_tilemaps(dreamcast)
             .filter_map(|e| match &e.key {
-                Key::Tbl { tbl, rect } if *rect == SubRect::WHOLE.canonical() => {
-                    Some((*tbl, e.text.parts.clone()))
-                }
+                Key::Tbl { tbl, .. } => Some((*tbl, e.text.parts.clone())),
                 _ => None,
             })
             .collect()
+    }
+
+    /// The whole-tilemap entries for data from the Dreamcast release (`dreamcast`) or the
+    /// PC's: `[dreamcast.tbl]` ones replace the shared ones for the same tilemap there and are
+    /// left out here ([`Catalogue::entries_for`]).
+    fn whole_tilemaps(&self, dreamcast: bool) -> impl Iterator<Item = &Entry> {
+        let whole = |e: &&Entry| matches!(e.key, Key::Tbl { rect, .. } if rect == SubRect::WHOLE.canonical());
+        let own: std::collections::HashSet<u16> = self
+            .entries
+            .iter()
+            .filter(whole)
+            .filter(|e| e.dreamcast && dreamcast)
+            .map(|e| e.key.tbl())
+            .collect();
+        self.entries.iter().filter(whole).filter(move |e| {
+            if e.dreamcast {
+                dreamcast
+            } else {
+                !own.contains(&e.key.tbl())
+            }
+        })
     }
 }
 
@@ -563,8 +580,9 @@ pub struct CaptionPhrases {
 }
 
 /// The `[caption]` phrases of `cfg`'s catalogue, or `None` unless text overrides are drawn
-/// ([`LocaleConfig::active`]) and the catalogue has them.
-pub fn caption_phrases(cfg: &LocaleConfig) -> Result<Option<CaptionPhrases>> {
+/// ([`LocaleConfig::active`]) and the catalogue has them; `dreamcast` for data from the
+/// Dreamcast release.
+pub fn caption_phrases(cfg: &LocaleConfig, dreamcast: bool) -> Result<Option<CaptionPhrases>> {
     if !cfg.active() {
         return Ok(None);
     }
@@ -580,8 +598,8 @@ pub fn caption_phrases(cfg: &LocaleConfig) -> Result<Option<CaptionPhrases>> {
     }
     Ok(Some(CaptionPhrases {
         by_kind,
-        tbl_texts: cat.tbl_texts(),
-        tbl_parts: cat.tbl_parts(),
+        tbl_texts: cat.tbl_texts(dreamcast),
+        tbl_parts: cat.tbl_parts(dreamcast),
         fonts: cat.caption_fonts,
         staff_kanji: cat
             .staff_kanji
@@ -1345,7 +1363,7 @@ mod tests {
             let p = cat.captions.iter().find(|(c, _)| c == k);
             assert!(p.is_some_and(|(_, t)| t.contains("{name}")), "caption {k}");
         }
-        assert_eq!(cat.tbl_texts()[&0xe6], "Higashi-Kanagawa");
+        assert_eq!(cat.tbl_texts(false)[&0xe6], "Higashi-Kanagawa");
     }
 
     /// Every character of the built-in catalogues is in the bundled font: a missing one draws

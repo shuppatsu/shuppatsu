@@ -61,15 +61,19 @@ const KANJI_WHITE: u8 = 78;
 const KEPT: [(u16, [u16; 4], Place); 7] = [
     // 電車でGO!2 and STAFF of the title card.
     (0x3a8, [4, 6, 274, 85], Place::Stay),
-    (0x3a8, [290, 57, 169, 27], Place::Stay),
+    // STAFF: from row 57 on the PC's art, 56 on the Dreamcast's.
+    (0x3a8, [290, 56, 169, 28], Place::Stay),
     // The JR mark before 株式会社ジェイアール東日本企画 (part 1).
     (0x3bd, [8, 25, 60, 33], Place::Before(1)),
     // The Stack Lab. logo under 協力 (part 0).
-    (0x3c2, [94, 3, 235, 42], Place::After(0)),
+    // The Stack Lab. logo; the Dreamcast's reaches a pixel further up and right.
+    (0x3c2, [94, 2, 236, 43], Place::After(0)),
     // GD and ID after デザイン (part 1), GM2 HEAD on its own.
     (0x3b5, [272, 18, 32, 16], Place::After(1)),
-    (0x3b6, [278, 19, 26, 15], Place::After(1)),
-    (0x3bc, [211, 7, 130, 16], Place::Right),
+    // ID: from row 19 on the PC's art, 18 on the Dreamcast's (as 0x3b5's on both).
+    (0x3b6, [278, 18, 26, 16], Place::After(1)),
+    // GM2 HEAD; the Dreamcast's is a pixel wider on both sides and one taller.
+    (0x3bc, [210, 7, 132, 17], Place::Right),
 ];
 
 /// Original ink that is dropped: the ・ between the two names of 0x3c6 (stacked here).

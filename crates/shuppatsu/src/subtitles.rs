@@ -401,7 +401,7 @@ impl SubtitleBook {
         data: &crate::scene::GameData,
         tables: &SoundTables,
     ) -> anyhow::Result<Self> {
-        let tbl = cat.tbl_texts();
+        let tbl = cat.tbl_texts(crate::input::is_dreamcast(exe));
         let hud = shuppatsu_formats::hud::HudTables::read(exe)?;
         let names = hud
             .station_names

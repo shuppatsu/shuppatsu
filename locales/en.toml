@@ -1175,6 +1175,15 @@ replay = { rect = [6, 0, 6, 2], region = [13, 4, 72, 23], style = "plain", text 
 
 # Options values that read differently: the sound values are ステレオ / モノラル, and the
 # control modes are the Dreamcast controller's two-handle and one-handle layouts.
+# Its own sprites in the ending credits (docs/re/dreamcast.md §14): the Oginoya credit is its
+# sprite 0x25d (import id 0x556), laid out as the PC's 0x2ae.
+[dreamcast.tbl]
+0x556 = { align = "left", parts = [  # 協力 / 峠の釜めし本舗 おぎのや (a brush-lettered logo), 336×64
+    { region = [2, 1, 150, 20], shared_group = "ending.role", text = "Thanks to" },
+    { region = [18, 25, 170, 30], text = "Tōge no Kamameshi Honpo" },
+    { region = [190, 17, 146, 46], align = "center", text = "Oginoya" },
+] }
+
 [dreamcast.sheet.0x4fa]
 14 = { text = "Stereo", align = "left", shared_group = "options.values", layout = "cell", group_outline = true }   # ステレオ
 15 = { text = "Mono", align = "left", shared_group = "options.values", layout = "cell", group_outline = true }   # モノラル

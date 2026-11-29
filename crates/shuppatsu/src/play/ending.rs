@@ -885,7 +885,7 @@ mod roll_tests {
         crate::locale::install_label_font(&mut bank).unwrap();
         let parts = crate::locale::Catalogue::load("en", None)
             .unwrap()
-            .tbl_parts();
+            .tbl_parts(crate::input::is_dreamcast(&exe));
         let tbls = t
             .full
             .iter()
@@ -910,9 +910,10 @@ mod roll_tests {
     /// bare or in parentheses), where the names come out a little smaller.
     #[test]
     fn staff_roll_fits_both_endings() {
-        let parts = crate::locale::Catalogue::load("en", None)
-            .unwrap()
-            .tbl_parts();
+        // Both releases' credits (`[dreamcast.tbl]` adds the Dreamcast's own).
+        let cat = crate::locale::Catalogue::load("en", None).unwrap();
+        let mut parts = cat.tbl_parts(false);
+        parts.extend(cat.tbl_parts(true));
         let wrappable = [
             "JR East Marketing & Communications, Inc.",
             "Planning & Reference Materials",
@@ -959,9 +960,10 @@ mod roll_tests {
             let mut kanji_texts = 0;
             for (shown, bands) in &all {
                 let Some(screen) = roll.layout(&m, shown, *bands) else {
-                    // Only the blank credit and the closing logos keep their sprites.
+                    // Only the blank credit and the closing logos keep their sprites (the
+                    // Dreamcast's own GMQ logo, import id 0x555, for the PC's 0x304).
                     assert!(
-                        shown.iter().all(|s| [0x304, 0x15e].contains(&s.0)),
+                        shown.iter().all(|s| [0x304, 0x15e, 0x555].contains(&s.0)),
                         "{shown:x?}"
                     );
                     continue;
@@ -1010,7 +1012,7 @@ mod roll_tests {
     fn every_credited_name_has_kanji() {
         let parts = crate::locale::Catalogue::load("en", None)
             .unwrap()
-            .tbl_parts();
+            .tbl_parts(false);
         let mut names = 0;
         for (tbl, ps) in &parts {
             for p in ps {
@@ -1038,9 +1040,12 @@ mod roll_tests {
         let Some((_, bank, t)) = data_roll(None) else {
             return;
         };
+        let dreamcast = crate::scene::GameData::from_env()
+            .and_then(|d| d.exe())
+            .is_ok_and(|b| Exe::parse(&b).is_ok_and(|e| crate::input::is_dreamcast(&e)));
         let parts = crate::locale::Catalogue::load("en", None)
             .unwrap()
-            .tbl_parts();
+            .tbl_parts(dreamcast);
         let mut n = 0;
         for tbl in t.full.iter().filter_map(|r| u16::try_from(r.tbl).ok()) {
             let Some(p) = parts.get(&tbl) else {
