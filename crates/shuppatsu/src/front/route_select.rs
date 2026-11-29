@@ -335,7 +335,12 @@ impl RouteSelect {
                     r.layer as u8,
                 );
             }
-            let r = &row[rec::REPLAY];
+            // The replay mark's record (the PC's 16th); data from the Dreamcast release has
+            // none, its 16th is the table's end (x = −1, slot 0), whose slot would land on
+            // another row's (docs/re/dreamcast.md §14).
+            let Some(r) = row.get(rec::REPLAY).filter(|r| r.x != -1) else {
+                continue;
+            };
             if !replay {
                 super::hide(l, r.slot as usize + off);
             } else if replay_exists(s) {
@@ -583,6 +588,10 @@ mod tests {
             if g != 4 {
                 assert_eq!(drawn_rows(&t, g, true), table_rows(&t, g), "group {g}");
             }
+        }
+        // The PC's fifth group; the Dreamcast's has four (docs/re/dreamcast.md §11).
+        if t.group_count <= 4 {
+            return;
         }
         let first = table_rows(&t, 4)[0];
         assert_eq!(

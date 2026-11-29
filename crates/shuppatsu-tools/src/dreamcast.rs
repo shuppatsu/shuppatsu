@@ -696,6 +696,15 @@ const HINTS: &[Hint] = &[
         dc_va: 0xcabcc,
         sprites: &[],
     },
+    // The end of the route select's train-row placements (PC 0x463e6c, 16 × 10 bytes; DC
+    // 0xae09c, 15 and the end mark): the slot of record 14 and what follows, where the PC has
+    // its 16th record (the replay mark) and the Dreamcast x = −1.
+    Hint {
+        pc_va: 0x463f00,
+        len: 12,
+        dc_va: 0xae130,
+        sprites: &[],
+    },
     // Name-entry legends, keyboard and lever: 2 × {u16 sheet, u8 col, u8 row, u8 w, u8 h}
     // (PC 0x486184 / 0x48618a on sheet 0x53f; DC 0xd09d8 on its own sheet 0x4cf, pad and lever).
     Hint {
