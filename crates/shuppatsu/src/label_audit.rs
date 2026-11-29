@@ -180,7 +180,12 @@ pub const ALLOW: &[Allow] = &[
               region are the kanji's outline",
     },
     Allow {
-        keys: &["sheet 0x544 #22", "sheet 0x544 #23"],
+        keys: &[
+            "sheet 0x544 #22",
+            "sheet 0x544 #23",
+            "sheet 0x564 #22",
+            "sheet 0x564 #23",
+        ],
         part: 0,
         class: "intrudes",
         why: "the arrow's tip touches 右 at x 88; one pixel of the tip goes rather than a column \
@@ -194,10 +199,28 @@ pub const ALLOW: &[Allow] = &[
             "sheet 0x544 #19",
             "sheet 0x544 #20",
             "sheet 0x544 #21",
+            "sheet 0x564 #16",
+            "sheet 0x564 #17",
+            "sheet 0x564 #18",
+            "sheet 0x564 #19",
+            "sheet 0x564 #20",
+            "sheet 0x564 #21",
         ],
         part: 0,
         class: "nearby",
         why: "the arrow icon left of the word stays",
+    },
+    Allow {
+        keys: &["sheet 0x561 #0", "sheet 0x561 #1"],
+        part: 1,
+        class: "nearby",
+        why: "the Dreamcast's A / B button picture between Confirm and button stays",
+    },
+    Allow {
+        keys: &["sheet 0x561 #0", "sheet 0x561 #1"],
+        part: 2,
+        class: "nearby",
+        why: "the Dreamcast's A / B button picture between Confirm and button stays",
     },
     Allow {
         keys: SIGNS,
@@ -376,8 +399,7 @@ pub fn key_name(k: &Key) -> String {
 /// are skipped (the catalogue test reports those).
 pub fn audit(cat: &Catalogue, sheets: &SheetTables, bank: &SpriteBank) -> Result<Vec<Audited>> {
     let mut out = Vec::new();
-    for e in &cat.entries {
-        let (tbl, rect) = e.key.resolve(sheets)?;
+    for (e, (tbl, rect)) in cat.entries_for(sheets)? {
         let Some(map) = bank.tilemaps().get(usize::from(tbl)) else {
             continue;
         };
@@ -916,9 +938,10 @@ mod tests {
             bad.len(),
             bad.join("\n")
         );
-        // Every allowance is still needed.
+        // Every allowance is still needed (of the sprites this data has: a sheet of the other
+        // release's is not audited).
         for a in ALLOW {
-            for k in a.keys {
+            for k in a.keys.iter().filter(|k| items.iter().any(|i| i.key == **k)) {
                 assert!(
                     items.iter().any(|i| i.key == *k
                         && i.part == a.part

@@ -15,11 +15,6 @@ setup_intro = "ディスクイメージ（.cue・.gdi・.mds・.mdf・.bin・.is
 setup_intro2 = "一度だけ確認してコピーします。次回からは自動で起動します。このウィンドウにドロップすることもできます。"
 # ドリームキャスト版のデータで使う終了確認（ドリームキャスト版には終了ダイアログがない）。
 exit_title = "終了しますか？"
-# ドリームキャスト版のタイトルメニューでポートが描く項目（タイトルと小さな英語の副題）。
-title_quit = "ゲーム終了"
-title_quit_sub = "Quit Game"
-title_calibrate = "専用コントローラー設定"
-title_calibrate_sub = "Controller Setup"
 setup_places = "場所"
 setup_empty = "このフォルダーは空か、読み込めません。"
 setup_keys = "上下キー 選択   Enter 開く・使う   Backspace 上のフォルダー   Esc 終了"
@@ -198,3 +193,13 @@ port_label = { rect = [0, 38, 12, 2], text = "ポート設定", align = "left", 
 
 [sheet.0x4fb]
 port_label = { rect = [0, 38, 12, 2], text = "ポート設定", align = "left", shared_group = "options.labels" }
+
+# Data from the Dreamcast release: the title menu's port cells (front/title.rs
+# `add_port_title_cells`, docs/re/dreamcast.md §11). Its fourth label is ロード・セーブ and it has
+# no calibration label, so ゲーム終了 is lettered on a copy of label 3 and the calibration item on
+# copies of label 4 (the second with a 6 for its 5), laid out as the labels: the big title, and
+# the small Latin subtitle in the bottom right.
+[dreamcast.sheet.0x560]
+quit = { rect = [0, 30, -1, 6], parts = [{ region = [92, 4, 406, 68], font = "display", text = "ゲーム終了" }, { region = [296, 75, 202, 18], align = "right", shared_group = "title.subtitles", text = "Quit Game" }] }
+calibrate = { rect = [0, 36, -1, 6], parts = [{ region = [92, 4, 406, 68], font = "display", text = "専用コントローラー設定" }, { region = [192, 75, 306, 18], align = "right", shared_group = "title.subtitles", text = "Controller Setup" }] }
+calibrate_6 = { rect = [0, 42, -1, 6], parts = [{ region = [3, 2, 53, 92], font = "display", text = "6" }, { region = [92, 4, 406, 68], font = "display", text = "専用コントローラー設定" }, { region = [192, 75, 306, 18], align = "right", shared_group = "title.subtitles", text = "Controller Setup" }] }

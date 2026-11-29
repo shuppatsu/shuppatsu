@@ -27,6 +27,12 @@ Keyed by the sprite's identity in the original:
   (`crates/shuppatsu/src/locale.rs`) and read from the user's exe at runtime. Named keys with an
   explicit `rect` cover labels without a known descriptor (most screen headers, the
   replay mark).
+* `[dreamcast.tbl]`, `[dreamcast.sheet.<tbl>]`: the same, for data imported from the
+  Dreamcast release only (docs/re/dreamcast.md §12). There such an entry replaces the shared
+  entry for the same sprite; with the PC's data `[dreamcast]` is ignored. It holds the
+  Dreamcast's own sheets (`DREAMCAST_SHEETS` in `locale.rs`: the title items, the dialog
+  texts, the name-entry legends, numbered as the import numbers them) and the shared sprites
+  whose Dreamcast art reads differently (options values, two screen headers).
 * `[station_plate]`: the English name of each vertical station plate, keyed by the plate's
   tilemap id (`0x4e1 = "Yokohama"`). These are not sprite overrides: they feed the horizontal
   plate layout below.
@@ -37,8 +43,9 @@ Keyed by the sprite's identity in the original:
   settings.md "In the game"): string ID → text (`lang = "Language"`, `lang_desc = "…"`). The
   IDs are listed by `known_ui_key` in `crates/shuppatsu/src/front/port_settings.rs`; an
   unknown one is an error. `locales/ja.toml` holds `[meta]` and `[ui]`: the Japanese of
-  these strings, written for the port, and one sprite entry, `port_label`: the options list's
-  seventh row, a port-made cell (`ja` stays the identity for every sprite of the original). A string
+  these strings, written for the port, and the sprite entries of port-made cells: `port_label`,
+  the options list's seventh row, and on Dreamcast data the title menu's `quit`, `calibrate`
+  and `calibrate_6` (`ja` stays the identity for every sprite of the original). A string
   missing in a language falls back to English.
 
 Values are a string, or a table with `text` and options:

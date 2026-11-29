@@ -256,9 +256,13 @@ palettes 128..255).
 - **The game runs on an imported Dreamcast disc**: attract, the driving view with the full HUD,
   the continue prompt (with the Dreamcast's own 'press the START button' balloon).
 - **Title menu and route-select groups**: §11. **done**
-- **Next**: the English catalogue for the Dreamcast's own sheets; the remaining tables of §3.5 (ending
-  credits, coupling HUD, attract posters, menus); fallbacks for the six PC-only sprites; data
-  tests that assert PC values need Dreamcast expectations; a play-through of every screen.
+- **English catalogue for the Dreamcast's sheets**: §12. **done** (but the control-mode
+  diagrams, which wait for the controls page)
+- **Next**: the remaining tables of §3.5 (ending credits, coupling HUD, attract posters, menus,
+  and the menu headers: their legend pictures draw garbled, and 路線選択 / 電車選択 and the
+  legend words have zero descriptors); fallbacks for the six PC-only sprites; data tests that
+  assert PC values need Dreamcast expectations; a play-through of every screen (the controls
+  page with its mascot and diagrams).
 
 ## 11. The front end against the PC's
 
@@ -268,12 +272,11 @@ palettes 128..255).
   33-bit mask of the marks), LOVE特急こまち. There is no exit and no calibration item. The cursor
   maximum is 3 or 4, row spacing 0x6a, as the PC's. **confirmed** (code read)
   Port (decided: mixed): the rows keep the Dreamcast's labels and order. ロード・セーブ's row is
-  ゲーム終了, a copy of its cell with the text blanked to the cell's background and lettered with
-  `ui.title_quit` / `title_quit_sub` in the colours the art's title and subtitle use. The movie
-  row follows the Dreamcast unlock or setting `movie_in_menu`. In control mode 6 the calibration
-  row comes last, on a blanked copy of the fifth cell (its "5"), or with the number box blanked
-  too and a port-lettered "6" after the movie (`front/title.rs` `add_port_title_cells`).
-  Lettered cells use the bundled label font in `ja` too.
+  ゲーム終了, on a copy of its cell under the sheet (row 30) that the catalogues letter (§12).
+  The movie row follows the Dreamcast unlock or setting `movie_in_menu`. In control mode 6 the
+  calibration row comes last, on a copy of the fifth cell (row 36, its "5"), or after the movie
+  on another copy (row 42) whose "5" the catalogue letters as 6 (`front/title.rs`
+  `add_port_title_cells`).
 - **Route select groups** (DC 0x22e90 sets the line count to 4; groups DC 0x99718, 4 × 20 bytes;
   lists DC 0x99768, 4 × 6 × i32): 北陸 5 6 8 9 7, 東北 **0 3 17 4 1 2**, 関東 11 10 20 16, 関西
   13 15 12 14. The PC's fifth group (東北 again, stage 2 four times, menus.md §6.1) does not exist:
@@ -282,3 +285,37 @@ palettes 128..255).
   10 with the variant flag (DC `0x23904`), as the PC's does. **confirmed** (bytes, code read)
   Port: `FrontTables::group_count` is 4 for such data and the map takes the four lists (a tool
   hint).
+
+## 12. Text: the Dreamcast's own sheets and the catalogue
+
+- **Sheets the import renames** — confirmed (descriptor bytes at the PC tables' addresses).
+  Three of the PC's string-sheet tables (`SHEETS`, menus.md §1.2) hold descriptors that name
+  the Dreamcast's own sheet, which the import numbers after the PC's 0x555 sprites in the order
+  of the map's `extra` list:
+
+  | PC table | PC sheet | Dreamcast sheet (import id) | Entries | Differences |
+  |---|---|---|---|---|
+  | 0x47c778 title items | 0x513 | 0x4b1 (0x560) | 5 | ロード・セーブ for ゲーム終了, LOVE特急こまち 5th, no calibration |
+  | 0x486184 / 0x48618a name-entry legends | 0x53f | 0x4cf (0x561) | 2 | pad (方向ボタン, Ⓐ) and brake lever (Ⓑ) |
+  | 0x48bbb0 dialog texts | 0x544 | 0x4d4 (0x564) | 28 | 10/11 画面位置調整 for 終了しますか?; no 28 (0x0001 ends the table) |
+
+  The name-entry legends were imported as raw Dreamcast ids (the search left them unmarked);
+  a tool hint (PC 0x486184 ← DC 0xd09d8, two sprite fields) fixes that. `SheetTables::read`
+  reads such a table under the Dreamcast id with its own count (`DREAMCAST_SHEETS`). The
+  tables of the screen headers 路線選択 / 電車選択 (0x48c584, 0x48c58a) and the legend words
+  (0x47c538) are zeros in the import: their Dreamcast counterparts are not found yet (§10,
+  the garbled menu headers).
+- **Shared sprites whose art differs** — confirmed (shape comparison of every catalogued
+  sprite between the two banks). With the same id and size: options values 14/15 (ステレオ /
+  モノラル for オン / オフ; the port's Sound option is still on/off) and 22–27 (ツーハンドル A–D,
+  ワンハンドル A / B for キーボード A–D, ジョイパッド, ジョイスティック); header sheet 0x54d rows 27 / 30
+  (ロードする / セーブする for マスコン調整 / ブレーキ調整), with 電車選択 / 路線選択 as rows 33 / 36; the
+  control-mode diagrams 0x49a, 0x49b, 0x49f, 0x4a2 (the Dreamcast controller's layouts; the
+  Dreamcast's controls page shows a mascot where the PC shows them, not reproduced yet).
+  0x25a, 0x445–0x448, 0x545 and 0x546 differ only outside the translated regions.
+- **Catalogue**: `[dreamcast.sheet.*]` / `[dreamcast.tbl]` entries (docs/localisation.md)
+  replace the shared ones on Dreamcast data. The title menu's port cells (§11) are copies of
+  the fourth and fifth labels lettered by named entries in both catalogues (`quit`,
+  `calibrate`, `calibrate_6` with a "6" for the copied "5"), so they share the items' size.
+  The control-mode diagrams have no Dreamcast entries yet (the label audit on Dreamcast data
+  reports them).

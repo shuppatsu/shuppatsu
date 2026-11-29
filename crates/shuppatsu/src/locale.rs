@@ -59,35 +59,76 @@ pub const SHEETS: &[(u16, &[(u32, usize)])] = &[
     (0x50b, &[(0x47c538, 5)]),
 ];
 
+/// The Dreamcast's own sheets where the PC has one of [`SHEETS`], as the import numbers them:
+/// `(sheet, PC sheet, descriptors)`. The import puts the Dreamcast's descriptors at the PC
+/// table's address, naming its sheet (docs/re/dreamcast.md §3.5, §12). The ids are the
+/// import's: PC sprite count 0x555 plus the place in the map's `extra` list.
+pub const DREAMCAST_SHEETS: &[(u16, u16, usize)] = &[
+    // Title items 1 アーケードモード … 5 LOVE特急こまち (DC sheet 0x4b1, table DC 0x982a8).
+    (0x560, 0x513, 5),
+    // Name-entry legends, pad and lever (DC sheet 0x4cf, DC 0xd09d8).
+    (0x561, 0x53f, 2),
+    // Pause and dialog texts (DC sheet 0x4d4, DC 0xcc3cc): the PC's indices, with 画面位置調整
+    // at 10 / 11 for the PC's 終了しますか?, and no 28 (0x1 ends the table).
+    (0x564, 0x544, 28),
+];
+
 fn sheet_len(tbl: u16) -> Option<usize> {
     SHEETS
         .iter()
         .find(|(t, _)| *t == tbl)
         .map(|(_, tables)| tables.iter().map(|(_, n)| n).sum())
+        .or_else(|| {
+            DREAMCAST_SHEETS
+                .iter()
+                .find(|(t, ..)| *t == tbl)
+                .map(|&(.., n)| n)
+        })
+}
+
+/// A sheet with a descriptor table on either release ([`SHEETS`], [`DREAMCAST_SHEETS`]).
+fn is_sheet(tbl: u16) -> bool {
+    sheet_len(tbl).is_some()
 }
 
 /// The descriptor sub-rectangles of every sheet in [`SHEETS`], read from the user's exe.
 #[derive(Debug, Clone, Default)]
 pub struct SheetTables {
     pub descriptors: HashMap<u16, Vec<SubRect>>,
+    /// The exe is the import of the Dreamcast release's: the catalogues' `[dreamcast]`
+    /// entries apply ([`Catalogue::entries_for`]).
+    pub dreamcast: bool,
 }
 
 impl SheetTables {
     pub fn read(exe: &Exe<'_>) -> Result<Self> {
         let mut descriptors = HashMap::new();
-        // Data from the Dreamcast release names its own sheets where the PC has some (the title
-        // items, the dialog texts: docs/re/dreamcast.md §3.5); the catalogue describes the PC's,
-        // so such a sheet is left out and its art shows as it is.
+        // Data from the Dreamcast release names its own sheets where the PC has some
+        // ([`DREAMCAST_SHEETS`]): those are read under the Dreamcast's id, with its count. A
+        // table the import has no counterpart for (zeros) is left out, and its art shows as
+        // it is.
         let dreamcast = crate::input::is_dreamcast(exe);
-        'sheets: for &(sheet, tables) in SHEETS {
+        'sheets: for &(pc_sheet, tables) in SHEETS {
+            let (sheet, mut left) = if dreamcast {
+                let first = exe.reader_at(tables[0].0, 2, "sheet descriptors")?.u16(0)?;
+                match DREAMCAST_SHEETS
+                    .iter()
+                    .find(|(t, p, _)| *t == first && *p == pc_sheet)
+                {
+                    Some(&(t, _, n)) => (t, n),
+                    None if first == pc_sheet => (pc_sheet, usize::MAX),
+                    None => continue 'sheets,
+                }
+            } else {
+                (pc_sheet, usize::MAX)
+            };
             let mut rects = Vec::new();
             for &(va, n) in tables {
+                let n = n.min(left);
+                left -= n;
                 let r = exe.reader_at(va, 6 * n, "sheet descriptors")?;
                 for i in 0..n {
                     let tbl = r.u16(6 * i)?;
-                    if dreamcast && tbl != sheet {
-                        continue 'sheets;
-                    }
                     ensure!(
                         tbl == sheet,
                         "descriptor {va:#x}+{i} names tbl {tbl:#x}, expected sheet {sheet:#x}"
@@ -102,7 +143,19 @@ impl SheetTables {
             }
             descriptors.insert(sheet, rects);
         }
-        Ok(Self { descriptors })
+        Ok(Self {
+            descriptors,
+            dreamcast,
+        })
+    }
+
+    /// Whether `key` applies to this data: a descriptor of a sheet the other release has
+    /// (or one the import left out) does not.
+    fn applies(&self, key: &Key) -> bool {
+        match key {
+            Key::Sheet { tbl, .. } => !is_sheet(*tbl) || self.descriptors.contains_key(tbl),
+            Key::Rect { .. } | Key::Tbl { .. } => true,
+        }
     }
 }
 
@@ -149,6 +202,64 @@ impl Key {
 pub struct Entry {
     pub key: Key,
     pub text: TextOverride,
+    /// From `[dreamcast]`: for data imported from the Dreamcast release only, where it
+    /// replaces an entry for the same sprite.
+    pub dreamcast: bool,
+}
+
+/// The sprite entries of a `[tbl]` or `[sheet]` section (`section`), for the Dreamcast
+/// release only when `dreamcast` (`[dreamcast.tbl]`, `[dreamcast.sheet]`).
+fn parse_sprites(
+    section: &str,
+    value: &toml::Value,
+    dreamcast: bool,
+    entries: &mut Vec<Entry>,
+) -> Result<()> {
+    if section == "tbl" {
+        let t = value.as_table().context("[tbl] must be a table")?;
+        for (k, v) in t {
+            let tbl = parse_id(k).with_context(|| format!("tbl key {k:?}"))?;
+            let (text, rect) = parse_entry(v).with_context(|| format!("tbl.{k}"))?;
+            let rect = rect.unwrap_or(SubRect::WHOLE).canonical();
+            entries.push(Entry {
+                key: Key::Tbl { tbl, rect },
+                text,
+                dreamcast,
+            });
+        }
+        return Ok(());
+    }
+    let sheets = value.as_table().context("[sheet] must be a table")?;
+    for (sk, sv) in sheets {
+        let tbl = parse_id(sk).with_context(|| format!("sheet key {sk:?}"))?;
+        let t = sv.as_table().with_context(|| format!("sheet.{sk}"))?;
+        for (k, v) in t {
+            let ctx = || format!("sheet.{sk}.{k}");
+            let (text, rect) = parse_entry(v).with_context(ctx)?;
+            let key = if let Ok(index) = k.parse::<usize>() {
+                let len = sheet_len(tbl).with_context(|| {
+                    format!("{}: sheet {tbl:#x} has no descriptor table", ctx())
+                })?;
+                ensure!(index < len, "{}: index ≥ {len}", ctx());
+                ensure!(rect.is_none(), "{}: rect on a descriptor", ctx());
+                Key::Sheet { tbl, index }
+            } else {
+                let rect =
+                    rect.with_context(|| format!("{}: a named sheet entry needs a rect", ctx()))?;
+                Key::Rect {
+                    tbl,
+                    name: k.clone(),
+                    rect: rect.canonical(),
+                }
+            };
+            entries.push(Entry {
+                key,
+                text,
+                dreamcast,
+            });
+        }
+    }
+    Ok(())
 }
 
 /// A parsed `locales/<lang>.toml`.
@@ -195,6 +306,32 @@ pub const CAPTION_KINDS: [&str; 7] = [
 ];
 
 impl Catalogue {
+    /// The sprite entries for the data `sheets` was read from, each with the tilemap and
+    /// rectangle it applies to. On data from the Dreamcast release a `[dreamcast]` entry
+    /// replaces the shared ones for its sprite; on the PC's, `[dreamcast]` is left out. A
+    /// descriptor of a sheet the data lacks is left out too.
+    pub fn entries_for(&self, sheets: &SheetTables) -> Result<Vec<(&Entry, (u16, SubRect))>> {
+        let mut out = Vec::with_capacity(self.entries.len());
+        for e in self
+            .entries
+            .iter()
+            .filter(|e| e.dreamcast && sheets.dreamcast)
+        {
+            out.push((e, e.key.resolve(sheets)?));
+        }
+        let own: std::collections::HashSet<(u16, SubRect)> = out.iter().map(|(_, k)| *k).collect();
+        for e in self.entries.iter().filter(|e| !e.dreamcast) {
+            if !sheets.applies(&e.key) {
+                continue;
+            }
+            let key = e.key.resolve(sheets)?;
+            if !own.contains(&key) {
+                out.push((e, key));
+            }
+        }
+        Ok(out)
+    }
+
     /// `<dir>/<lang>.toml` when a directory is given and the file exists, else the built-in
     /// catalogue of `lang`.
     pub fn load(lang: &str, dir: Option<&Path>) -> Result<Self> {
@@ -277,45 +414,18 @@ impl Catalogue {
                         }
                     }
                 }
-                "tbl" => {
-                    let t = value.as_table().context("[tbl] must be a table")?;
+                "tbl" | "sheet" => parse_sprites(section, value, false, &mut entries)?,
+                "dreamcast" => {
+                    // Entries for data imported from the Dreamcast release, which replace
+                    // the ones above for the same sprite (docs/localisation.md).
+                    let t = value.as_table().context("[dreamcast] must be a table")?;
                     for (k, v) in t {
-                        let tbl = parse_id(k).with_context(|| format!("tbl key {k:?}"))?;
-                        let (text, rect) = parse_entry(v).with_context(|| format!("tbl.{k}"))?;
-                        let rect = rect.unwrap_or(SubRect::WHOLE).canonical();
-                        entries.push(Entry {
-                            key: Key::Tbl { tbl, rect },
-                            text,
-                        });
-                    }
-                }
-                "sheet" => {
-                    let sheets = value.as_table().context("[sheet] must be a table")?;
-                    for (sk, sv) in sheets {
-                        let tbl = parse_id(sk).with_context(|| format!("sheet key {sk:?}"))?;
-                        let t = sv.as_table().with_context(|| format!("sheet.{sk}"))?;
-                        for (k, v) in t {
-                            let ctx = || format!("sheet.{sk}.{k}");
-                            let (text, rect) = parse_entry(v).with_context(ctx)?;
-                            let key = if let Ok(index) = k.parse::<usize>() {
-                                let len = sheet_len(tbl).with_context(|| {
-                                    format!("{}: sheet {tbl:#x} has no descriptor table", ctx())
-                                })?;
-                                ensure!(index < len, "{}: index ≥ {len}", ctx());
-                                ensure!(rect.is_none(), "{}: rect on a descriptor", ctx());
-                                Key::Sheet { tbl, index }
-                            } else {
-                                let rect = rect.with_context(|| {
-                                    format!("{}: a named sheet entry needs a rect", ctx())
-                                })?;
-                                Key::Rect {
-                                    tbl,
-                                    name: k.clone(),
-                                    rect: rect.canonical(),
-                                }
-                            };
-                            entries.push(Entry { key, text });
-                        }
+                        ensure!(
+                            matches!(k.as_str(), "tbl" | "sheet"),
+                            "unknown section dreamcast.{k}"
+                        );
+                        parse_sprites(k, v, true, &mut entries)
+                            .with_context(|| format!("dreamcast.{k}"))?;
                     }
                 }
                 "station_plate" => {
@@ -711,15 +821,7 @@ impl Locale {
     /// Resolves sheet descriptors to rectangles. Two entries for the same sprite are an error.
     pub fn from_catalogue(cat: &Catalogue, sheets: &SheetTables) -> Result<Self> {
         let mut map = HashMap::new();
-        for e in &cat.entries {
-            // A sheet [`SheetTables::read`] left out (Dreamcast data) has no translations.
-            if let Key::Sheet { tbl, .. } = &e.key
-                && !sheets.descriptors.contains_key(tbl)
-                && SHEETS.iter().any(|(s, _)| s == tbl)
-            {
-                continue;
-            }
-            let (tbl, rect) = e.key.resolve(sheets)?;
+        for (e, (tbl, rect)) in cat.entries_for(sheets)? {
             ensure!(
                 map.insert((tbl, rect), e.text.clone()).is_none(),
                 "two entries for tbl {tbl:#x} {rect:?} ({:?})",
@@ -1159,8 +1261,29 @@ mod tests {
                     .collect();
                 (t, rects)
             })
+            .chain(DREAMCAST_SHEETS.iter().map(|&(t, _, n)| {
+                let rects = (0..n)
+                    .map(|i| SubRect {
+                        col: 0,
+                        row: (2 * i) as i8,
+                        w: -1,
+                        h: 2,
+                    })
+                    .collect();
+                (t, rects)
+            }))
             .collect();
-        SheetTables { descriptors }
+        SheetTables {
+            descriptors,
+            dreamcast: false,
+        }
+    }
+
+    fn fake_dreamcast_sheets() -> SheetTables {
+        SheetTables {
+            dreamcast: true,
+            ..fake_sheets()
+        }
     }
 
     #[test]
@@ -1170,7 +1293,18 @@ mod tests {
         assert!(cat.entries.len() > 300, "{} entries", cat.entries.len());
         // Resolving catches duplicate sprites.
         let l = Locale::from_catalogue(&cat, &fake_sheets()).unwrap();
-        assert_eq!(l.len(), cat.entries.len());
+        let shared = cat.entries.iter().filter(|e| !e.dreamcast).count();
+        assert_eq!(l.len(), shared);
+        // On data from the Dreamcast release `[dreamcast]` adds its sheets and replaces
+        // some entries.
+        let dc = Locale::from_catalogue(&cat, &fake_dreamcast_sheets()).unwrap();
+        assert!(dc.len() > shared && dc.len() < cat.entries.len());
+        let rect = |index| (0x4fa, fake_dreamcast_sheets().descriptors[&0x4fa][index]);
+        let text = |l: &Locale, (t, r): (u16, SubRect)| {
+            l.lookup(t as i16, r).unwrap().parts[0].text.clone()
+        };
+        assert_eq!(text(&l, rect(26)), "Gamepad");
+        assert_eq!(text(&dc, rect(26)), "One-handle A");
         // Spot checks: a HUD label, a sheet descriptor, a named sheet rect.
         assert!(l.lookup(0x206, SubRect::WHOLE).is_some());
         // The vertical plates are named for the horizontal layout, not overridden as art.
@@ -1290,14 +1424,19 @@ mod tests {
         };
         assert!(en.lookup(0x206, whole).is_some());
         // Japanese is the identity for the original's sprites: it names only the port's own
-        // cells, the options sheets' rows from 38 (`front::options::add_port_rows`).
-        let ja = Locale::load("ja", None, &sheets).unwrap();
-        assert_eq!(ja.len(), 2);
+        // cells, the options sheets' rows from 38 (`front::options::add_port_rows`) and, on
+        // data from the Dreamcast release, its title sheet's from 30
+        // (`front::title::add_port_title_cells`).
+        assert_eq!(Locale::load("ja", None, &sheets).unwrap().len(), 2);
+        let ja = Locale::load("ja", None, &fake_dreamcast_sheets()).unwrap();
+        assert_eq!(ja.len(), 5);
         for (tbl, rect, _) in ja.overrides() {
-            assert!(
-                [0x4fa, 0x4fb].contains(&tbl) && rect.row >= 38,
-                "{tbl:#x} {rect:?}"
-            );
+            let first = match tbl {
+                0x4fa | 0x4fb => 38,
+                0x560 => 30,
+                _ => panic!("{tbl:#x} {rect:?}"),
+            };
+            assert!(rect.row >= first, "{tbl:#x} {rect:?}");
         }
         assert!(ja.lookup(0x206, SubRect::WHOLE).is_none());
         assert!(Locale::load("xx", None, &sheets).is_err());

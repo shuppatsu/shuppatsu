@@ -14,9 +14,7 @@ use super::{Env, PAL_MENU, ScrollList, snd};
 use crate::screens::tables::TextDesc;
 use crate::screens::{MenuInput, Sfx};
 use shuppatsu_formats::cg::{TILE_PIXELS, TILE_SIZE, Tilemap};
-use shuppatsu_render::sprites::SpriteLayer;
-use shuppatsu_render::sprites::{Paint, SpriteBank, TextStyle, WidgetKind};
-use shuppatsu_render::text::{Align, FontRole};
+use shuppatsu_render::sprites::{SpriteBank, SpriteLayer};
 
 /// Header page of the title (0x42a820(0)).
 const HEADER_PAGE: usize = 0;
@@ -132,46 +130,18 @@ pub fn add_movie_label_five(bank: &mut SpriteBank, t: &FrontTables) -> bool {
     true
 }
 
-/// Port, data from the Dreamcast release: blank title cells for the PC's items its sheet has
-/// no label for, with the colours the port draws their text in. Built by
-/// [`add_port_title_cells`] in rows under the sheet.
+/// Port, data from the Dreamcast release: title cells for the PC's items its sheet has no
+/// label for, composed by [`add_port_title_cells`] in rows under the sheet (30, 36, 42) and
+/// lettered by the catalogues (`[sheet.0x560]` `quit`, `calibrate`, `calibrate_6`), as the
+/// PC's `komachi_5`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PortTitleCells {
-    /// The fourth label (ロード・セーブ) without its text: frame, colour bar and "4".
+    /// A copy of the fourth label (ロード・セーブ, "4") for ゲーム終了.
     pub quit: TextDesc,
-    /// The fifth label (LOVE特急こまち) without its text: frame, colour bar and "5".
+    /// A copy of the fifth label (LOVE特急こまち, "5") for 専用コントローラー設定 as the fifth row.
     pub fifth: TextDesc,
-    /// The fifth label without its text and number, for a sixth row.
+    /// Another copy of the fifth label, for it as the sixth row (the catalogue letters a "6").
     pub sixth: TextDesc,
-    /// Where the title text goes, `[x, y, w, h]` in label pixels; the subtitle's band.
-    pub title: [i16; 4],
-    pub subtitle: [i16; 4],
-    /// The palette the cells are drawn with: the sheet's art palette, else the menu's.
-    pub palette: u8,
-    /// Palette indices of the big title, the subtitle and the number.
-    pub ink: u8,
-    pub sub_ink: u8,
-    pub number_ink: u8,
-}
-
-/// The most common index in `px` (`w` wide) over `[x0, x1) × [y0, y1)`, other than `skip`.
-fn commonest(px: &[u8], w: usize, [x0, y0, x1, y1]: [usize; 4], skip: Option<u8>) -> Option<u8> {
-    let mut n = [0usize; 256];
-    for y in y0..y1 {
-        for &p in &px[y * w + x0..y * w + x1] {
-            n[usize::from(p)] += 1;
-        }
-    }
-    (0..=255u8)
-        .filter(|&i| Some(i) != skip && n[usize::from(i)] > 0)
-        .max_by_key(|&i| n[usize::from(i)])
-}
-
-/// Paints `[x0, x1) × [y0, y1)` of `px` (`w` wide) in `index`.
-fn fill(px: &mut [u8], w: usize, [x0, y0, x1, y1]: [usize; 4], index: u8) {
-    for y in y0..y1 {
-        px[y * w + x0..y * w + x1].fill(index);
-    }
 }
 
 /// Appends `px` (the sheet's full width, whole tiles) as new rows of tilemap `tbl`; the first
@@ -207,18 +177,23 @@ fn append_rows(bank: &mut SpriteBank, tbl: u16, px: &[u8]) -> Option<i8> {
 
 /// Composes the [`PortTitleCells`] of data from the Dreamcast release (docs/re/dreamcast.md
 /// §11): its title sheet has ロード・セーブ where the PC has ゲーム終了 and no 専用コントローラー設定,
-/// so those rows are its own labels with the text blanked to the background, which the menu
-/// letters with the port's strings. `None` for the PC's data, or a sheet of another shape.
+/// so those rows are copies of its own labels, which the catalogues letter with the port's
+/// text (the copies keep the lettering, so the text finds its colours, outline and size in
+/// it). Call it once, before the translations are installed. `None` for the PC's data, or a
+/// sheet of another shape.
 pub fn add_port_title_cells(bank: &mut SpriteBank, t: &FrontTables) -> Option<PortTitleCells> {
     if !t.dreamcast_title {
         return None;
     }
     let (four, five) = (t.title_items[3], t.title_items[4]);
     let tbl = u16::try_from(four.tbl).ok()?;
-    let map = bank.tilemaps().get(usize::from(tbl))?.clone();
+    let map = bank.tilemaps().get(usize::from(tbl))?;
     let (w, h) = (map.width, u8::try_from(four.h).ok()?);
-    let (pw, ph) = (usize::from(w) * TILE_SIZE, usize::from(h) * TILE_SIZE);
-    if five.tbl != four.tbl || five.h != four.h || pw < 2 * NUMBER_BOX[2] || ph <= NUMBER_BOX[3] {
+    // Once: the sheet ends with the fifth label (rows 24..30 of 30).
+    if five.tbl != four.tbl
+        || five.h != four.h
+        || i16::from(map.height) != i16::from(five.row) + i16::from(five.h)
+    {
         return None;
     }
     let render = |row: i8| {
@@ -226,83 +201,18 @@ pub fn add_port_title_cells(bank: &mut SpriteBank, t: &FrontTables) -> Option<Po
             .ok()
             .map(|r| bank.render_rect(tbl, (0, r, w, h)))
     };
-    let (mut quit, mut fifth) = (render(four.row)?, render(five.row)?);
-    // The text area: right of the colour bar to the frame, measured along the middle line.
-    let mid = ph / 2;
-    let bg = commonest(
-        &quit,
-        pw,
-        [NUMBER_BOX[2], NUMBER_BOX[1], pw, NUMBER_BOX[3]],
-        None,
-    )?;
-    let line = &quit[mid * pw..(mid + 1) * pw];
-    let x0 = (NUMBER_BOX[2]..pw).find(|&x| line[x] != bg)?;
-    let x0 = (x0..pw).find(|&x| line[x] == bg)?;
-    let x1 = (x0..pw).rev().find(|&x| line[x] == bg)? + 1;
-    let (y0, y1) = (NUMBER_BOX[1], NUMBER_BOX[3]);
-    // The PC's title and subtitle bands (locales/en.toml `[sheet.0x513]`).
-    let band = (ph * 3) / 4;
-    let ink = commonest(&quit, pw, [x0, y0, x1, band], Some(bg))?;
-    let sub_ink = commonest(&quit, pw, [x0, band, x1, y1], Some(bg)).unwrap_or(ink);
-    let number_bg = commonest(&quit, pw, NUMBER_BOX, None)?;
-    let number_ink = commonest(&quit, pw, NUMBER_BOX, Some(number_bg))?;
-    fill(&mut quit, pw, [x0, y0, x1, y1], bg);
-    fill(&mut fifth, pw, [x0, y0, x1, y1], bg);
-    let mut sixth = fifth.clone();
-    fill(&mut sixth, pw, NUMBER_BOX, number_bg);
-    let px: Vec<u8> = [quit, fifth, sixth].concat();
+    let (quit, fifth) = (render(four.row)?, render(five.row)?);
+    let px: Vec<u8> = [quit, fifth.clone(), fifth].concat();
     let first = append_rows(bank, tbl, &px)?;
     let at = |k: i8| TextDesc {
         row: first + k * four.h,
         ..four
     };
-    let i = |v: usize| i16::try_from(v).unwrap_or(i16::MAX);
     Some(PortTitleCells {
         quit: at(0),
         fifth: at(1),
         sixth: at(2),
-        palette: bank.art_palette_slot(tbl).unwrap_or(PAL_MENU),
-        title: [i(x0), i(y0), i(x1 - x0), i(band - y0)],
-        subtitle: [i(x0), i(band), i(x1 - x0), i(y1 - band)],
-        ink,
-        sub_ink,
-        number_ink,
     })
-}
-
-/// What a row shows: a label of the sheet, or a port cell lettered with the port's strings.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Art {
-    Label(TextDesc),
-    Port {
-        cell: TextDesc,
-        text: PortLabel,
-        /// A number the port letters in the cell's blanked number box.
-        number: Option<u8>,
-    },
-}
-
-/// The port's strings of [`Art::Port`] cells.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PortLabel {
-    Quit,
-    Calibrate,
-}
-
-/// The port's title strings: `(title, subtitle)` per [`PortLabel`] (`ui.title_quit`, …).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct PortText {
-    pub quit: (String, String),
-    pub calibrate: (String, String),
-}
-
-impl PortText {
-    fn get(&self, l: PortLabel) -> &(String, String) {
-        match l {
-            PortLabel::Quit => &self.quit,
-            PortLabel::Calibrate => &self.calibrate,
-        }
-    }
 }
 
 /// The rows shown, in order.
@@ -315,8 +225,8 @@ impl PortText {
 /// has a clear mark (`0x19f78`), LOVE特急こまち. The port keeps its labels and order, with
 /// ゲーム終了 (a port cell) for ロード・セーブ, the movie also with `movie_in_menu`, and the
 /// calibration item (a port cell) last in mode 6.
-fn rows(env: &Env, t: &FrontTables) -> Vec<(TitleChoice, Art)> {
-    let label = |i: usize| Art::Label(t.title_items[i]);
+fn rows(env: &Env, t: &FrontTables) -> Vec<(TitleChoice, TextDesc)> {
+    let label = |i: usize| t.title_items[i];
     let mut v = vec![
         (TitleChoice::Arcade, label(0)),
         (TitleChoice::Options, label(1)),
@@ -334,15 +244,13 @@ fn rows(env: &Env, t: &FrontTables) -> Vec<(TitleChoice, Art)> {
             } else {
                 t.movie_item()
             };
-            v.push((TitleChoice::Movie, Art::Label(d)));
+            v.push((TitleChoice::Movie, d));
         }
         return v;
     }
-    let port = |cell: TextDesc, text, number| Art::Port { cell, text, number };
     v.push((
         TitleChoice::Exit,
-        t.port_title
-            .map_or(label(3), |c| port(c.quit, PortLabel::Quit, None)),
+        t.port_title.map_or(t.title_items[3], |c| c.quit),
     ));
     if env.komachi || env.movie_in_menu {
         v.push((TitleChoice::Movie, label(4)));
@@ -350,12 +258,8 @@ fn rows(env: &Env, t: &FrontTables) -> Vec<(TitleChoice, Art)> {
     if env.control_mode == 6
         && let Some(c) = t.port_title
     {
-        let art = if v.len() == 4 {
-            port(c.fifth, PortLabel::Calibrate, None)
-        } else {
-            port(c.sixth, PortLabel::Calibrate, Some(v.len() as u8 + 1))
-        };
-        v.push((TitleChoice::Calibrate, art));
+        let d = if v.len() == 4 { c.fifth } else { c.sixth };
+        v.push((TitleChoice::Calibrate, d));
     }
     v
 }
@@ -367,8 +271,6 @@ pub struct TitleMenu {
     blink: i32,
     /// The cursor frame's x.
     x: i16,
-    /// The port's strings for data from the Dreamcast release.
-    port_text: PortText,
 }
 
 impl TitleMenu {
@@ -378,14 +280,7 @@ impl TitleMenu {
             list: ScrollList::settled(cursor),
             blink: 0,
             x: cursor_x,
-            port_text: PortText::default(),
         }
-    }
-
-    /// The strings the port letters its own title cells with.
-    pub fn with_port_text(mut self, text: PortText) -> Self {
-        self.port_text = text;
-        self
     }
 
     /// The last cursor index: four items, five with the Densha de GO! controller (mode 6), one more with
@@ -445,18 +340,9 @@ impl TitleMenu {
     fn draw(&self, env: &Env, t: &FrontTables, l: &mut SpriteLayer) {
         super::draw_menu_header(l, t, env, HEADER_PAGE);
         let rows = rows(env, t);
-        for (i, (_, art)) in rows.iter().enumerate() {
+        for (i, &(_, d)) in rows.iter().enumerate() {
             let y = (ITEM_Y + ROW_I * i as i32 + self.list.scroll) as i16;
-            let x = self.x + ITEM_DX;
-            match *art {
-                Art::Label(d) => super::text(l, SLOT_ITEMS + i, d, x, y, PAL_MENU, LAYER),
-                Art::Port { cell, text, number } => {
-                    super::text(l, SLOT_ITEMS + i, cell, x, y, PAL_MENU, LAYER);
-                    if let Some(c) = t.port_title {
-                        self.letter(l, &c, text, number, (x, y));
-                    }
-                }
-            }
+            super::text(l, SLOT_ITEMS + i, d, self.x + ITEM_DX, y, PAL_MENU, LAYER);
         }
         super::draw_cursor(
             l,
@@ -467,79 +353,7 @@ impl TitleMenu {
             LAYER,
         );
     }
-
-    /// The port's text on a blank title cell at `(x, y)`: the title, the subtitle (right
-    /// aligned, as the labels') and a number.
-    fn letter(
-        &self,
-        l: &mut SpriteLayer,
-        c: &PortTitleCells,
-        label: PortLabel,
-        number: Option<u8>,
-        (x, y): (i16, i16),
-    ) {
-        let (title, subtitle) = self.port_text.get(label);
-        let rect = |[rx, ry, rw, rh]: [i16; 4]| {
-            [
-                f32::from(x + rx),
-                f32::from(y + ry),
-                f32::from(rw),
-                f32::from(rh),
-            ]
-        };
-        let paint = |index| Paint {
-            palette: c.palette,
-            index,
-        };
-        let style = |index, cap, align, font| TextStyle {
-            align,
-            font,
-            ..TextStyle::plain(paint(index), Some(cap))
-        };
-        l.add_widget(
-            LAYER,
-            rect(c.title),
-            WidgetKind::Text {
-                text: title.clone(),
-                style: style(c.ink, TITLE_CAP, Align::Center, FontRole::Display),
-            },
-        );
-        l.add_widget(
-            LAYER,
-            rect(c.subtitle),
-            WidgetKind::Text {
-                text: subtitle.clone(),
-                style: style(c.sub_ink, SUBTITLE_CAP, Align::Right, FontRole::Body),
-            },
-        );
-        if let Some(n) = number {
-            let [x0, y0, x1, y1] = NUMBER_BOX.map(|v| v as i16);
-            l.add_widget(
-                LAYER,
-                rect([x0, y0, x1 - x0, y1 - y0]),
-                WidgetKind::Text {
-                    text: n.to_string(),
-                    style: style(c.number_ink, NUMBER_CAP, Align::Center, FontRole::Display),
-                },
-            );
-        }
-    }
 }
-
-/// The string IDs of the catalogues' `[ui]` sections the port's title cells use ([`PortText`]).
-pub const UI_IDS: &[&str] = &[
-    "title_quit",
-    "title_quit_sub",
-    "title_calibrate",
-    "title_calibrate_sub",
-];
-
-/// Port: capital heights of the lettered title cells, in label pixels, so that the glyphs come
-/// near the art's (the katakana about 50 px high, the subtitles 12, the digits 66: sheet 0x513
-/// dumped; the bundled font's kana stand about 0.83 cap high).
-const TITLE_CAP: f32 = 58.0;
-const SUBTITLE_CAP: f32 = 10.0;
-const NUMBER_CAP: f32 = 60.0;
 
 const ROW_I: i32 = super::ROW;
 
@@ -739,12 +553,6 @@ mod dreamcast_tests {
             quit: cell(30),
             fifth: cell(36),
             sixth: cell(42),
-            title: [88, 2, 400, 70],
-            subtitle: [88, 72, 400, 22],
-            palette: PAL_MENU,
-            ink: 2,
-            sub_ink: 4,
-            number_ink: 2,
         });
         t
     }
@@ -755,7 +563,7 @@ mod dreamcast_tests {
 
     /// The Dreamcast release's menu: ロード・セーブ's place is the port's quit cell, the
     /// movie (its own fifth label) shows once unlocked or with `movie_in_menu`, and the
-    /// calibration cell comes last in mode 6, numbered by the port when sixth.
+    /// calibration cell comes last in mode 6, the "6" copy when sixth.
     #[test]
     fn dreamcast_rows() {
         use TitleChoice::*;
@@ -764,23 +572,13 @@ mod dreamcast_tests {
         let base = Env::default();
         assert_eq!(choices(&base, &t), [Arcade, Options, Ranking, Exit]);
         let r = rows(&base, &t);
-        assert_eq!(r[2].1, Art::Label(t.title_items[2]));
-        assert_eq!(
-            r[3].1,
-            Art::Port {
-                cell: c.quit,
-                text: PortLabel::Quit,
-                number: None
-            }
-        );
+        assert_eq!(r[2].1, t.title_items[2]);
+        assert_eq!(r[3].1, c.quit);
         let unlocked = Env {
             komachi: true,
             ..base
         };
-        assert_eq!(
-            rows(&unlocked, &t)[4],
-            (Movie, Art::Label(t.title_items[4]))
-        );
+        assert_eq!(rows(&unlocked, &t)[4], (Movie, t.title_items[4]));
         let setting = Env {
             movie_in_menu: true,
             ..base
@@ -790,17 +588,7 @@ mod dreamcast_tests {
             control_mode: 6,
             ..base
         };
-        assert_eq!(
-            rows(&mode6, &t)[4],
-            (
-                Calibrate,
-                Art::Port {
-                    cell: c.fifth,
-                    text: PortLabel::Calibrate,
-                    number: None
-                }
-            )
-        );
+        assert_eq!(rows(&mode6, &t)[4], (Calibrate, c.fifth));
         let both = Env {
             komachi: true,
             ..mode6
@@ -809,48 +597,27 @@ mod dreamcast_tests {
             choices(&both, &t),
             [Arcade, Options, Ranking, Exit, Movie, Calibrate]
         );
-        assert_eq!(
-            rows(&both, &t)[5].1,
-            Art::Port {
-                cell: c.sixth,
-                text: PortLabel::Calibrate,
-                number: Some(6)
-            }
-        );
+        assert_eq!(rows(&both, &t)[5].1, c.sixth);
         assert_eq!(TitleMenu::cursor_of(&both, &t, Calibrate), 5);
         // The PC's menu ignores the Dreamcast unlock.
         let pc = super::super::tests_support::tables();
         assert_eq!(choices(&unlocked, &pc), [Arcade, Options, Ranking, Exit]);
     }
 
-    /// The quit cell is lettered with the port's strings, in the cell's palette.
+    /// The quit row draws the port cell.
     #[test]
-    fn the_quit_cell_is_lettered() {
+    fn the_quit_row_draws_the_port_cell() {
         let t = dreamcast_tables();
-        let m = TitleMenu::new(0, 0).with_port_text(PortText {
-            quit: ("ゲーム終了".into(), "Quit Game".into()),
-            calibrate: Default::default(),
-        });
         let mut l = SpriteLayer::default();
-        m.draw(&Env::default(), &t, &mut l);
-        let texts: Vec<&str> = l
-            .widgets
-            .iter()
-            .filter_map(|w| match &w.kind {
-                WidgetKind::Text { text, style } if style.paint.palette == PAL_MENU => {
-                    Some(text.as_str())
-                }
-                _ => None,
-            })
-            .collect();
-        assert_eq!(texts, ["ゲーム終了", "Quit Game"]);
+        TitleMenu::new(0, 0).draw(&Env::default(), &t, &mut l);
         assert_eq!(l.slots[SLOT_ITEMS + 3].row, 30);
     }
 
     /// Data from the Dreamcast release (`SHUPPATSU_DATA_DIR` an import of its disc): the port
-    /// cells are the fourth and fifth labels with their text blanked, under the sheet.
+    /// cells are copies of the fourth and fifth labels under the sheet, and the catalogues
+    /// letter them.
     #[test]
-    fn port_title_cells_blank_the_text() {
+    fn port_title_cells_copy_the_labels() {
         let Ok(data) = crate::scene::GameData::from_env() else {
             eprintln!("skipped: SHUPPATSU_DATA_DIR not set");
             return;
@@ -867,24 +634,28 @@ mod dreamcast_tests {
             return;
         }
         let c = add_port_title_cells(&mut bank, &t).expect("the cells");
-        eprintln!("{c:?}");
-        let four = t.title_items[3];
-        assert_eq!(
-            (c.fifth.row - c.quit.row, c.sixth.row - c.fifth.row),
-            (four.h, four.h)
-        );
+        assert_eq!(add_port_title_cells(&mut bank, &t), None, "once");
+        let (four, five) = (t.title_items[3], t.title_items[4]);
+        assert_eq!((c.quit.row, c.fifth.row, c.sixth.row), (30, 36, 42));
         let tbl = four.tbl as u16;
         let w = bank.tilemaps()[usize::from(tbl)].width;
         let rect = |d: TextDesc| bank.render_rect(tbl, (0, d.row as u8, w, d.h as u8));
-        let (art, cell) = (rect(four), rect(c.quit));
-        let pw = usize::from(w) * TILE_SIZE;
-        let [x, y, cw, ch] = c.title.map(|v| v as usize);
-        let differs = |a: &[u8], b: &[u8], [x0, y0, x1, y1]: [usize; 4]| {
-            (y0..y1).any(|yy| (x0..x1).any(|xx| a[yy * pw + xx] != b[yy * pw + xx]))
-        };
-        assert!(differs(&art, &cell, [x, y, x + cw, y + ch]), "text blanked");
-        assert!(!differs(&art, &cell, NUMBER_BOX), "the number kept");
-        let bg = cell[(y + 2) * pw + x + 2];
-        assert!((y..y + ch).all(|yy| cell[yy * pw + x..yy * pw + x + cw].iter().all(|&p| p == bg)));
+        assert!(rect(c.quit) == rect(four));
+        assert!(rect(c.fifth) == rect(five) && rect(c.sixth) == rect(five));
+        // The catalogues name the cells.
+        let sheets = crate::locale::SheetTables::read(&exe).unwrap();
+        for lang in ["en", "ja"] {
+            let cat = crate::locale::Catalogue::load(lang, None).unwrap();
+            let l = crate::locale::Locale::from_catalogue(&cat, &sheets).unwrap();
+            for d in [c.quit, c.fifth, c.sixth] {
+                let r = shuppatsu_render::text::SubRect {
+                    col: d.col,
+                    row: d.row,
+                    w: d.w,
+                    h: d.h,
+                };
+                assert!(l.lookup(d.tbl, r).is_some(), "{lang}: row {}", d.row);
+            }
+        }
     }
 }

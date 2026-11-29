@@ -23,7 +23,7 @@ use crate::front::prerun::{DepartureBoard, LeverCheck};
 use crate::front::records::{self, Records, RecordsStep};
 use crate::front::route_select::{Chosen, RouteResult, RouteSelect};
 use crate::front::tables::FrontTables;
-use crate::front::title::{PortText, TitleChoice, TitleMenu, komachi_unlocked};
+use crate::front::title::{TitleChoice, TitleMenu, komachi_unlocked};
 use crate::front::{Env, snd};
 use crate::gamepad::{Controls, JoyState, PadOptions, PadProfile, PadSource};
 use crate::movie::MoviePlayer;
@@ -227,15 +227,6 @@ fn map_size(bank: &shuppatsu_render::sprites::SpriteBank, tbl: usize) -> (i16, i
 /// behaviour, menus.md §14.1) the title menu again after the same three ticks, its cursor on
 /// ゲーム終了 (the menu BGM restarts with it); off, the original's: attract at the title picture
 /// (0x42a1c0 case 0).
-/// The title menu with the port's strings for the cells it letters itself.
-fn title_menu(ui: &UiText, cursor: i32, cursor_x: i16) -> TitleMenu {
-    let pair = |t: &str, s: &str| (ui.get(t).to_owned(), ui.get(s).to_owned());
-    TitleMenu::new(cursor, cursor_x).with_port_text(PortText {
-        quit: pair("title_quit", "title_quit_sub"),
-        calibrate: pair("title_calibrate", "title_calibrate_sub"),
-    })
-}
-
 fn exit_declined(to_menu: bool) -> (i32, Next) {
     let next = if to_menu {
         Next::Title { cursor: EXIT_ITEM }
@@ -487,7 +478,7 @@ impl App {
             Next::Title { cursor } => {
                 // TitleMenu_Run 0x42a1c0 starts the menu BGM.
                 sfx.push(Sfx::Play(snd::BGM_MENU));
-                Screen::Title(title_menu(&self.ui, cursor, self.defs.cursor_x))
+                Screen::Title(TitleMenu::new(cursor, self.defs.cursor_x))
             }
             Next::RouteSelect => Screen::RouteSelect(RouteSelect::new(
                 self.defs.cursor_x,
@@ -502,7 +493,7 @@ impl App {
                     Some(r) => Screen::Records(r),
                     None => {
                         sfx.push(Sfx::Play(snd::BGM_MENU));
-                        Screen::Title(title_menu(&self.ui, 2, self.defs.cursor_x))
+                        Screen::Title(TitleMenu::new(2, self.defs.cursor_x))
                     }
                 }
             }
@@ -623,8 +614,7 @@ impl App {
             }
             MovieFrom::Title => {
                 sfx.push(Sfx::Play(snd::BGM_MENU));
-                Screen::Title(title_menu(
-                    &self.ui,
+                Screen::Title(TitleMenu::new(
                     TitleMenu::cursor_of(&env, &self.defs.front, TitleChoice::Movie),
                     self.defs.cursor_x,
                 ))
@@ -842,10 +832,11 @@ impl App {
                         options::destroy(&mut r.layer);
                         match res {
                             ListResult::Back => {
-                                if !self.opts.locale.active() {
+                                // Dreamcast data keeps it: its exit dialog letters its title.
+                                if !self.opts.locale.active() && !t.dreamcast_title {
                                     r.bank.set_label_font(None);
                                 }
-                                Screen::Title(title_menu(&self.ui, 1, self.defs.cursor_x))
+                                Screen::Title(TitleMenu::new(1, self.defs.cursor_x))
                             }
                             ListResult::Open(options::item::PORT) => {
                                 Screen::PortSettings(PortSettings::new())
@@ -936,7 +927,7 @@ impl App {
                     RecordsStep::Done => {
                         Records::destroy(&mut r.layer);
                         sfx.push(Sfx::Play(snd::BGM_MENU));
-                        Screen::Title(title_menu(&self.ui, 2, self.defs.cursor_x))
+                        Screen::Title(TitleMenu::new(2, self.defs.cursor_x))
                     }
                 }
             }
@@ -944,8 +935,7 @@ impl App {
                 None => Screen::Calibrate(c),
                 Some(cal) => {
                     calibrated = cal;
-                    Screen::Title(title_menu(
-                        &self.ui,
+                    Screen::Title(TitleMenu::new(
                         TitleMenu::cursor_of(&env, t, TitleChoice::Calibrate),
                         self.defs.cursor_x,
                     ))
