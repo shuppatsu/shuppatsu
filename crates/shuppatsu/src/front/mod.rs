@@ -240,6 +240,9 @@ impl ScrollList {
 pub mod tbl {
     /// Full-screen menu background in res mode 1 (0x42a820, slot 0xb7).
     pub const BACKGROUND: i16 = 0x501;
+    /// Its 224×224 tile, which res mode 0 and the Dreamcast's header repeat (0x42a820, DC
+    /// 0x195c8).
+    pub const BACKGROUND_TILE: i16 = 0x4ff;
     /// The "select / decide / back" legend frame (0x42a820, slot 0x8a).
     pub const LEGEND_FRAME: i16 = 0x502;
     /// Cursor frame and the more-below / more-above arrows (0x42b530, 0x435510).
@@ -304,11 +307,21 @@ pub fn add_port_art(bank: &mut shuppatsu_render::sprites::SpriteBank, t: &mut Fr
 
 /// The legend set for the hints: keyboard modes, the pad (mode 4) or the levers (5/6); the
 /// glyphs replace the keyboard set's pictures ([`legend_glyphs`]).
-fn legend_set(l: &Legends<TextDesc>, hint: Hint) -> (TextDesc, TextDesc, TextDesc) {
-    match hint {
-        Hint::Pad => (l.word_pad, l.upper_pad, l.lower_pad),
-        Hint::Levers => (l.word_lever, l.upper_pad, l.lower_pad),
-        Hint::Keys | Hint::Glyphs => (l.word_keys, l.upper_keys, l.lower_keys),
+///
+/// Data from the Dreamcast release has two sets, in the PC's keys and pad places (§13 of
+/// docs/re/dreamcast.md): the d-pad with B / A, and, when a Densha de GO! controller is
+/// connected (DC 0x20998 returns 1), its brake lever with C / B. It has no keyboard, so the
+/// first serves every hint but the levers.
+fn legend_set(
+    l: &Legends<TextDesc>,
+    hint: Hint,
+    dreamcast: bool,
+) -> (TextDesc, TextDesc, TextDesc) {
+    match (hint, dreamcast) {
+        (Hint::Levers, true) => (l.word_pad, l.upper_pad, l.lower_pad),
+        (_, true) | (Hint::Keys | Hint::Glyphs, false) => (l.word_keys, l.upper_keys, l.lower_keys),
+        (Hint::Pad, false) => (l.word_pad, l.upper_pad, l.lower_pad),
+        (Hint::Levers, false) => (l.word_lever, l.upper_pad, l.lower_pad),
     }
 }
 
@@ -359,7 +372,7 @@ pub fn draw_menu_header(l: &mut SpriteLayer, t: &FrontTables, env: &Env, page: u
     if let Some(&d) = t.header_text.get(page) {
         text(l, slot::TITLE, d, x0 + 0x60, 0x20, PAL_MENU, layer);
     }
-    let (word, upper, lower) = legend_set(&t.title_legends, env.hint);
+    let (word, upper, lower) = legend_set(&t.title_legends, env.hint, t.dreamcast);
     text(l, slot::WORD, word, x0 + 0x180, 0x20, PAL_MENU, layer);
     text(l, slot::UPPER, upper, x0 + 0x250, 0x20, PAL_MENU, layer);
     text(l, slot::LOWER, lower, x0 + 0x250, 0x40, PAL_MENU, layer);
@@ -412,21 +425,45 @@ pub fn draw_menu_header(l: &mut SpriteLayer, t: &FrontTables, env: &Env, page: u
         PAL_LABEL,
         layer,
     );
+    if t.dreamcast {
+        // The Dreamcast's header (DC 0x195c8) tiles the 224-px picture 0x4ff (DC 0x49f) from
+        // (−224, −112) to the screen's edges, offset by a word that stays 0 (DC 0xc87a4);
+        // the PC's full-screen picture 0x501 does not exist there.
+        let mut i = 0;
+        for y in (-0x70..0x1e0).step_by(0xe0) {
+            for x in (-0xe0..0x280).step_by(0xe0) {
+                put(
+                    l,
+                    slot::BACKGROUND + i,
+                    tbl::BACKGROUND_TILE,
+                    x,
+                    y,
+                    PAL_MENU,
+                    layer,
+                );
+                i += 1;
+            }
+        }
+        return;
+    }
     // Res mode 1 has one full-screen background picture.
     put(l, slot::BACKGROUND, tbl::BACKGROUND, 0, 0, PAL_MENU, layer);
 }
 
 /// `0x436210(level)`: the route-select header (layer 1, no background picture); at the train
-/// level the key legends sit 16 px lower and the R-key (replay) legend appears.
+/// level the key legends sit 16 px lower and the R-key (replay) legend appears, but with data
+/// from the Dreamcast release (docs/re/dreamcast.md §13).
 pub fn draw_route_header(l: &mut SpriteLayer, t: &FrontTables, env: &Env, level: usize) {
     let (x0, _) = t.origin;
     let layer = 1;
-    let dy = if level != 0 { 0x10 } else { 0 };
+    // The Dreamcast's (DC 0x22cf8) has neither the shift nor the R-key legend.
+    let r_legend = level != 0 && !t.dreamcast;
+    let dy = if r_legend { 0x10 } else { 0 };
     put(l, slot::BAR, tbl::ROUTE_BAR, x0, 0, PAL_MENU, layer);
     if let Some(&d) = t.route_titles.get(level.min(1)) {
         text(l, slot::TITLE, d, x0 + 0x60, 0x20, PAL_MENU, layer);
     }
-    let (word, upper, lower) = legend_set(&t.route_legends, env.hint);
+    let (word, upper, lower) = legend_set(&t.route_legends, env.hint, t.dreamcast);
     text(l, slot::WORD, word, x0 + 0x180, 0x20, PAL_MENU, layer);
     text(
         l,
@@ -495,7 +532,7 @@ pub fn draw_route_header(l: &mut SpriteLayer, t: &FrontTables, env: &Env, level:
         PAL_LABEL,
         layer,
     );
-    if level != 0 {
+    if r_legend {
         text(l, slot::R_KEY, t.route_r_key, x0 + 0x250, 0x10, PAL_MENU, 0);
         text(
             l,
@@ -688,7 +725,7 @@ pub mod tests_support {
             route_r_label: d,
             route_r_key: d,
             title_items: [d; TITLE_ITEM_COUNT],
-            dreamcast_title: false,
+            dreamcast: false,
             port_title: None,
             option_selected: vec![d; 38],
             option_normal: vec![d; 38],

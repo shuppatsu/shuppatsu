@@ -557,6 +557,66 @@ const HINTS: &[Hint] = &[
         dc_va: 0x99768,
         sprites: &[],
     },
+    // Menu header (PC 0x42a820, DC 0x195c8; docs/re/dreamcast.md §13): 11 page titles
+    // {u16 sheet, u8 col, u8 row, u8 w, u8 h} then 11 bar tilemaps (i16) and a pad.
+    Hint {
+        pc_va: 0x47c4c8,
+        len: 0x5c,
+        dc_va: 0x98018,
+        sprites: &[
+            0, 6, 12, 18, 24, 30, 36, 42, 48, 54, 60, 0x44, 0x46, 0x48, 0x4a, 0x4c, 0x4e, 0x50,
+            0x52, 0x54, 0x56, 0x58,
+        ],
+    },
+    // Its key / pad picture (slot 0x84 on the Dreamcast): two variants where the PC has three
+    // (keys, pad, lever); the lever one stays unmapped.
+    Hint {
+        pc_va: 0x47c524,
+        len: 12,
+        dc_va: 0x98074,
+        sprites: &[0, 6],
+    },
+    // Its labels 選択 / キャンセル / 決定 and a fourth (the PC's five: おわり, モード切替).
+    Hint {
+        pc_va: 0x47c538,
+        len: 0x18,
+        dc_va: 0x98080,
+        sprites: &[0, 6, 12, 18],
+    },
+    // Its upper / lower button pictures, keys then pad, as the PC's 0x47c558..0x47c570.
+    Hint {
+        pc_va: 0x47c558,
+        len: 0x18,
+        dc_va: 0x98098,
+        sprites: &[0, 6, 12, 18],
+    },
+    // The route-select header (PC 0x436210, DC 0x22cf8), the same three tables: key / pad
+    // picture, labels, button pictures (PC 0x47cab0, 0x47cac4, 0x47cae4).
+    Hint {
+        pc_va: 0x47cab0,
+        len: 12,
+        dc_va: 0x996dc,
+        sprites: &[0, 6],
+    },
+    Hint {
+        pc_va: 0x47cac4,
+        len: 0x18,
+        dc_va: 0x996e8,
+        sprites: &[0, 6, 12, 18],
+    },
+    Hint {
+        pc_va: 0x47cae4,
+        len: 0x18,
+        dc_va: 0x99700,
+        sprites: &[0, 6, 12, 18],
+    },
+    // Its page titles 路線選択 / 電車選択 on the header sheet (PC 0x48c584, DC 0xcd1ec).
+    Hint {
+        pc_va: 0x48c584,
+        len: 12,
+        dc_va: 0xcd1ec,
+        sprites: &[0, 6],
+    },
     // Name-entry legends, keyboard and lever: 2 × {u16 sheet, u8 col, u8 row, u8 w, u8 h}
     // (PC 0x486184 / 0x48618a on sheet 0x53f; DC 0xd09d8 on its own sheet 0x4cf, pad and lever).
     Hint {

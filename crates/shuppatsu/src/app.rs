@@ -833,7 +833,7 @@ impl App {
                         match res {
                             ListResult::Back => {
                                 // Dreamcast data keeps it: its exit dialog letters its title.
-                                if !self.opts.locale.active() && !t.dreamcast_title {
+                                if !self.opts.locale.active() && !t.dreamcast {
                                     r.bank.set_label_font(None);
                                 }
                                 Screen::Title(TitleMenu::new(1, self.defs.cursor_x))
@@ -1936,9 +1936,11 @@ mod tests {
         app.apply_port_setting(index("lang")).unwrap();
         assert_eq!(app.ui.get("title"), "ポート設定");
         let ja = app.res().bank.text().map(|t| t.len());
+        // And, with data from the Dreamcast release, its title menu's three port cells.
+        let port_cells = if app.defs.front.dreamcast { 5 } else { 2 };
         assert_eq!(
             ja,
-            Some(2),
+            Some(port_cells),
             "the original art, but for the port's seventh options row"
         );
 

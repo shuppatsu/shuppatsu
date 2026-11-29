@@ -64,6 +64,9 @@ pub const SHEETS: &[(u16, &[(u32, usize)])] = &[
 /// table's address, naming its sheet (docs/re/dreamcast.md §3.5, §12). The ids are the
 /// import's: PC sprite count 0x555 plus the place in the map's `extra` list.
 pub const DREAMCAST_SHEETS: &[(u16, u16, usize)] = &[
+    // Legend words 選択 / キャンセル / 決定 / おわり of the menu headers (DC sheet 0x4a9, DC
+    // 0x98080; the route select's DC 0x996e8 holds the same four).
+    (0x55f, 0x50b, 4),
     // Title items 1 アーケードモード … 5 LOVE特急こまち (DC sheet 0x4b1, table DC 0x982a8).
     (0x560, 0x513, 5),
     // Name-entry legends, pad and lever (DC sheet 0x4cf, DC 0xd09d8).

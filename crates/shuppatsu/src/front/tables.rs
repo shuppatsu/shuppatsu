@@ -157,9 +157,11 @@ pub struct FrontTables {
     pub route_r_label: TextDesc,
     pub route_r_key: TextDesc,
     pub title_items: [TextDesc; TITLE_ITEM_COUNT],
-    /// Data from the Dreamcast release: its title sheet has ロード・セーブ and the movie as items
-    /// 4 and 5, where the PC has ゲーム終了 and 専用コントローラー設定 (docs/re/dreamcast.md §11).
-    pub dreamcast_title: bool,
+    /// Data from the Dreamcast release (`crate::input::is_dreamcast`): its title sheet has
+    /// ロード・セーブ and the movie as items 4 and 5, where the PC has ゲーム終了 and
+    /// 専用コントローラー設定 (docs/re/dreamcast.md §11), and its menu header draws a tiled
+    /// backdrop (§13).
+    pub dreamcast: bool,
     /// The port's blank title cells for such data ([`super::title::add_port_title_cells`]).
     pub port_title: Option<super::title::PortTitleCells>,
     pub option_selected: Vec<TextDesc>,
@@ -420,7 +422,7 @@ impl FrontTables {
             route_r_label: desc(exe, ROUTE_R_LABEL)?,
             route_r_key: desc(exe, ROUTE_R_KEY)?,
             title_items: descs(exe, TITLE_ITEMS)?,
-            dreamcast_title: crate::input::is_dreamcast(exe),
+            dreamcast: crate::input::is_dreamcast(exe),
             port_title: None,
             option_selected: option_text(OPTION_SELECTED)?,
             option_normal: option_text(OPTION_NORMAL)?,

@@ -258,9 +258,8 @@ palettes 128..255).
 - **Title menu and route-select groups**: §11. **done**
 - **English catalogue for the Dreamcast's sheets**: §12. **done** (but the control-mode
   diagrams, which wait for the controls page)
-- **Next**: the remaining tables of §3.5 (ending credits, coupling HUD, attract posters, menus,
-  and the menu headers: their legend pictures draw garbled, and 路線選択 / 電車選択 and the
-  legend words have zero descriptors); fallbacks for the six PC-only sprites; data tests that
+- **Menu headers**: §13. **done**
+- **Next**: the remaining tables of §3.5 (ending credits, coupling HUD, attract posters, menus); fallbacks for the six PC-only sprites; data tests that
   assert PC values need Dreamcast expectations; a play-through of every screen (the controls
   page with its mascot and diagrams).
 
@@ -302,9 +301,8 @@ palettes 128..255).
   The name-entry legends were imported as raw Dreamcast ids (the search left them unmarked);
   a tool hint (PC 0x486184 ← DC 0xd09d8, two sprite fields) fixes that. `SheetTables::read`
   reads such a table under the Dreamcast id with its own count (`DREAMCAST_SHEETS`). The
-  tables of the screen headers 路線選択 / 電車選択 (0x48c584, 0x48c58a) and the legend words
-  (0x47c538) are zeros in the import: their Dreamcast counterparts are not found yet (§10,
-  the garbled menu headers).
+  legend words (0x47c538) name the Dreamcast's sheet 0x4a9 (import id 0x55f, four words) since
+  the header tables are mapped (§13).
 - **Shared sprites whose art differs** — confirmed (shape comparison of every catalogued
   sprite between the two banks). With the same id and size: options values 14/15 (ステレオ /
   モノラル for オン / オフ; decided: on such data the port's Sound option mixes in stereo or
@@ -321,3 +319,28 @@ palettes 128..255).
   `calibrate`, `calibrate_6` with a "6" for the copied "5"), so they share the items' size.
   The control-mode diagrams have no Dreamcast entries yet (the label audit on Dreamcast data
   reports them).
+
+## 13. The menu headers
+
+- **Title / options header** (PC 0x42a820, DC 0x195c8) — confirmed (code read, bytes). The
+  same tables in the same formats, without the PC's per-mode origins: page titles DC 0x98018
+  (11 × 6 bytes on the header sheet) and page bars DC 0x9805c (11 × i16) for PC 0x47c4c8 /
+  0x47c50c; the key / pad picture DC 0x98074 (two descriptors where the PC has keys, pad and
+  lever), the labels DC 0x98080 (選択, キャンセル, 決定, おわり on the Dreamcast's own sheet 0x4a9;
+  the PC's five add モード切替), the button pictures DC 0x98098 (four, the PC's
+  0x47c558..0x47c570 order). Slots differ (title 0x83, bar 0x8b, pictures 0x84 / 0x88 / 0x8a,
+  labels 0x85 / 0x87 / 0x89, frame 0x86 = tbl 0x4a0, the PC's 0x502); the port keeps its own.
+  Tool hints map the four tables.
+- **Legend variant** — confirmed. DC 0x20998 returns the controller kind DC 0x20a3c stores:
+  1 when two analog bytes of the device state (+0x3c, +0x3d) read ≥ 0xf0 (the Densha de GO!
+  controller), else 0. Kind 0 draws the first set (the d-pad, B cancel, A confirm), kind 1 the
+  second (the brake lever, C, B). The port uses the second for its lever hint, the first for
+  every other (`front::legend_set`).
+- **Backdrop** — confirmed (code read), the offset **likely**. Instead of the PC's full-screen
+  0x501 the Dreamcast tiles the 224-px picture 0x4ff (DC 0x49f, PC res mode 0's tile) from
+  (−224, −112) in 224-px steps to x < 640, y < 480, both offset by the word at DC 0xc87a4,
+  which is 0 in the image and which no other code addresses.
+- **Route-select header** (PC 0x436210, DC 0x22cf8) — confirmed. The same three tables at
+  DC 0x996dc / 0x996e8 / 0x99700 (PC 0x47cab0 / 0x47cac4 / 0x47cae4) and its titles 路線選択 /
+  電車選択 at DC 0xcd1ec (PC 0x48c584), bar 0x4b3 (PC 0x515). There is no R-key legend and the
+  legends do not move down at the train level; the port follows (`draw_route_header`).

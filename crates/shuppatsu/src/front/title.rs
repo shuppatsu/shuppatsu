@@ -182,7 +182,7 @@ fn append_rows(bank: &mut SpriteBank, tbl: u16, px: &[u8]) -> Option<i8> {
 /// it). Call it once, before the translations are installed. `None` for the PC's data, or a
 /// sheet of another shape.
 pub fn add_port_title_cells(bank: &mut SpriteBank, t: &FrontTables) -> Option<PortTitleCells> {
-    if !t.dreamcast_title {
+    if !t.dreamcast {
         return None;
     }
     let (four, five) = (t.title_items[3], t.title_items[4]);
@@ -232,7 +232,7 @@ fn rows(env: &Env, t: &FrontTables) -> Vec<(TitleChoice, TextDesc)> {
         (TitleChoice::Options, label(1)),
         (TitleChoice::Ranking, label(2)),
     ];
-    if !t.dreamcast_title {
+    if !t.dreamcast {
         v.push((TitleChoice::Exit, label(3)));
         if env.control_mode == 6 {
             v.push((TitleChoice::Calibrate, label(4)));
@@ -544,7 +544,7 @@ mod dreamcast_tests {
 
     fn dreamcast_tables() -> FrontTables {
         let mut t = super::super::tests_support::tables();
-        t.dreamcast_title = true;
+        t.dreamcast = true;
         let cell = |row| TextDesc {
             row,
             ..t.title_items[3]
@@ -629,7 +629,7 @@ mod dreamcast_tests {
             &shuppatsu_formats::cg::CgFile::parse(&data.read("cg.rom").unwrap()).unwrap(),
             shuppatsu_formats::cg::parse_tbl(&data.read("tbl.rom").unwrap()).unwrap(),
         );
-        if !t.dreamcast_title {
+        if !t.dreamcast {
             assert_eq!(add_port_title_cells(&mut bank, &t), None, "PC data");
             return;
         }
