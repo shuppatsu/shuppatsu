@@ -264,9 +264,8 @@ palettes 128..255).
 - **Controls page**: §15. **done**
 - **Data tests**: Dreamcast expectations; all pass on an import but the presentation test of
   the uncommitted work in progress.
-- **Next**: the station caption (§14); fallbacks for the six PC-only sprites; data tests that
-  assert PC values need Dreamcast expectations; a play-through of every screen (the controls
-  page with its mascot and diagrams).
+- **Next**: the station caption (§14); the PC-only sprites (the plate arrow is moot, §14); a
+  play-through of every screen.
 
 ## 11. The front end against the PC's
 
