@@ -260,7 +260,11 @@ palettes 128..255).
   diagrams, which wait for the controls page)
 - **Menu headers**: §13. **done**
 - **Attract, intro, ending and coupling tables**: §14. **done** but its "still open" list
-- **Next**: the rest of §14's open tables; fallbacks for the six PC-only sprites; data tests that
+- **Controls page**: §15. **done** but how mode 6 is listed
+- **Data tests**: Dreamcast expectations; all pass on an import but the presentation test of
+  the uncommitted work in progress.
+- **Next**: the station caption (§14); how the controls page lists mode 6 and what the pause
+  item 画面位置調整 does (both decisions); fallbacks for the six PC-only sprites; data tests that
   assert PC values need Dreamcast expectations; a play-through of every screen (the controls
   page with its mascot and diagrams).
 
