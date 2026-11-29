@@ -1086,17 +1086,16 @@ mod tests {
             cg::parse_tbl(&data.read("tbl.rom").unwrap()).unwrap(),
         );
         let mut hud = Hud::new(&exe, 10).unwrap();
+        if crate::input::is_dreamcast(&exe) {
+            // No station plates on the Dreamcast (docs/re/dreamcast.md §14): no horizontal ones.
+            assert!(!hud.use_horizontal_plates(&bank, &HashMap::new()));
+            return;
+        }
         assert!(hud.use_horizontal_plates(&bank, &HashMap::new()));
         let e = hud.right_group.clone().unwrap();
         // 秒 (x 361, 0x40d / 0x40e) is inked up to 405 (exclusive); the pictures (x 411) from
-        // their first column: 6 px apart. The Dreamcast's HUD (its table DC 0xae734, docs/re/
-        // dreamcast.md §3.5) has them at 448 and 462.
-        let expected = if crate::input::is_dreamcast(&exe) {
-            (462.0, 448.0)
-        } else {
-            (411.0, 405.0)
-        };
-        assert_eq!((e.picture_left, e.panel_right), expected);
+        // their first column: 6 px apart.
+        assert_eq!((e.picture_left, e.panel_right), (411.0, 405.0));
         assert!(e.picture_left - e.panel_right >= plates_en::MIN_GAP);
         let mut layer = SpriteLayer::default();
         assert_eq!(

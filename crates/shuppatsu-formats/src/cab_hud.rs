@@ -218,7 +218,14 @@ impl CabTables {
         }
         Ok(Self {
             plates,
-            station_plates: ids::<STATION_NAME_COUNT>(exe, STATION_PLATES)?,
+            // The Dreamcast release has no station plates: its HUD has no rows for them (the
+            // map places the PC's slots 0x83..0x86 off the canvas) and the plate sprites are
+            // PC-only (docs/re/dreamcast.md §14), so an import of it has none.
+            station_plates: if crate::dreamcast::exe::is_synthesized(exe) {
+                [-1; STATION_NAME_COUNT]
+            } else {
+                ids::<STATION_NAME_COUNT>(exe, STATION_PLATES)?
+            },
             vehicles,
             speed_mode: i32s::<STAGE_COUNT>(exe, SPEED_MODE)?,
             atc_bar,

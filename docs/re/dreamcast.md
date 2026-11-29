@@ -398,6 +398,9 @@ palettes 128..255).
   y 0x10: on the Dreamcast that caption moves across the top of the screen, a different
   presentation from the PC's fixed one; DC 0x31b7c passes −1 everywhere (centred). The
   other callers (pools DC 0x388a4 and the task pointer at DC 0xd0d30) are not read yet.
-- **Still open**: the station plates (PC 0x46645c by name id, PC 0x40f780 with the arrow
-  0x4b8: no Dreamcast counterpart, its plates work differently; with the PC-only sprites of
-  §10); the station caption above.
+- **Station plates** — confirmed. The Dreamcast has none: its HUD table has no rows for the
+  PC's slots 0x83..0x86 ("from" plate, arrow 0x4b8, "next stop" plate; the map places them
+  off the canvas, §3.5), the vertical plate sprites (PC 0x4b9..) have no Dreamcast
+  counterpart, and nothing like the PC's plate update 0x40f780 occurs in its code. An import
+  reads every plate as none (`cab_hud`), so the English horizontal plates are not used.
+- **Still open**: the station caption above.

@@ -427,7 +427,13 @@ mod tests {
         let en =
             crate::locale::Catalogue::parse(include_str!("../../../../locales/en.toml")).unwrap();
         let romaji: HashMap<u16, String> = en.station_plates.into_iter().collect();
-        let p = EnglishPlates::new(&bank, &tables, &cab.station_plates, 4, &romaji).unwrap();
+        let plates = EnglishPlates::new(&bank, &tables, &cab.station_plates, 4, &romaji);
+        if crate::input::is_dreamcast(&exe) {
+            // No station plates on the Dreamcast (docs/re/dreamcast.md §14).
+            assert!(plates.is_none());
+            return;
+        }
+        let p = plates.unwrap();
         // Plates: black (1) and yellow (0xa); names: green lettering 0x1c (hud.md §3.7, §3.13).
         assert_eq!((p.colours.plate_bg, p.colours.plate_fg), (1, 0xa));
         assert_eq!(p.colours.letter, 0x1c);
