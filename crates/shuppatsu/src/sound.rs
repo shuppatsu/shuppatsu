@@ -39,6 +39,9 @@ pub struct Sound {
     tables: Arc<SoundTables>,
     /// The sound option (`0x856356`): off makes the sound thread ignore play messages.
     enabled: bool,
+    /// Data from the Dreamcast release: the option's values are ステレオ / モノラル, not
+    /// オン / オフ ([`Sound::set_option`]).
+    stereo_mono: bool,
     stage: Option<StageParts>,
     /// Force-feedback jolts (0x434940) since the last [`Sound::take_jolts`].
     jolts: u32,
@@ -80,6 +83,7 @@ impl Sound {
             snd: SoundSystem::new(tables.clone()),
             tables,
             enabled: true,
+            stereo_mono: crate::input::is_dreamcast(exe),
             stage: None,
             jolts: 0,
         }))
@@ -95,6 +99,7 @@ impl Sound {
             snd: SoundSystem::new(tables.clone()),
             tables,
             enabled: true,
+            stereo_mono: crate::input::is_dreamcast(exe),
             stage: None,
             jolts: 0,
         })
@@ -109,6 +114,31 @@ impl Sound {
             };
             out.set_config(config);
         }
+    }
+
+    /// The options' Sound value: the PC's オン (0) / オフ (1) switch the sound on or off;
+    /// the Dreamcast release's ステレオ (0) / モノラル (1) mix in stereo or mono (its value 1
+    /// downmixes rather than mutes; docs/re/dreamcast.md §12). Returns whether the sound was
+    /// switched back on (the caller restarts the menu BGM, as 0x42a460).
+    pub fn set_option(&mut self, value: u8) -> bool {
+        if self.stereo_mono {
+            self.set_enabled(true);
+            if let Some(out) = self.out.as_mut() {
+                let config = MixerConfig {
+                    mono: value != 0,
+                    ..out.config()
+                };
+                out.set_config(config);
+            }
+            return false;
+        }
+        let on = value == 0;
+        if !on {
+            self.stop_all();
+        }
+        let restarted = on && !self.enabled;
+        self.set_enabled(on);
+        restarted
     }
 
     /// Whether this plays on a device (not [`Sound::silent`]).

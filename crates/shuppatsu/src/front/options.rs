@@ -196,6 +196,8 @@ pub enum SetEffect {
     /// Sound switched on: restart the title BGM 0x19e.
     SoundOn,
 }
+// With data from the Dreamcast release the same two values are ステレオ / モノラル: the owner
+// mixes in stereo or mono instead (`Sound::set_option`).
 
 /// `Options_Set` 0x42a460.
 pub fn set(e: &mut Eeprom, item: usize, value: u8) -> SetEffect {

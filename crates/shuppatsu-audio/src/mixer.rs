@@ -105,6 +105,9 @@ pub struct MixerConfig {
     /// Ramp volume changes over a few milliseconds instead of stepping (avoids zipper noise on
     /// the per-tick motor/noise volume updates). Enhancement; off for arcade.
     pub smooth_volume: bool,
+    /// Both channels carry their sum: the Dreamcast release's Sound value モノラル
+    /// (docs/re/dreamcast.md §12).
+    pub mono: bool,
 }
 
 impl Default for MixerConfig {
@@ -113,6 +116,7 @@ impl Default for MixerConfig {
             master_volume: 1.0,
             interpolation: Interpolation::Linear,
             smooth_volume: false,
+            mono: false,
         }
     }
 }
@@ -662,6 +666,10 @@ impl Mixer {
                 l += a;
                 r += b;
             }
+            if self.config.mono {
+                let s = (l + r) * 0.5;
+                (l, r) = (s, s);
+            }
             let m = self.config.master_volume;
             frame[0] = (l * m).clamp(-1.0, 1.0);
             frame[1] = (r * m).clamp(-1.0, 1.0);
@@ -1006,6 +1014,20 @@ mod tests {
         let out = render(&mut m, 6);
         assert!(out[0] > 0.0 && out[0] < 0.5);
         assert!(out[10].abs() < 1e-6);
+    }
+
+    #[test]
+    fn mono_sums_the_channels() {
+        let cfg = MixerConfig {
+            mono: true,
+            ..MixerConfig::default()
+        };
+        let mut m = Mixer::new(bank(), CodeVolumes::uniform(127), 44_100, cfg);
+        m.apply(Command::Play(0x197));
+        m.apply(Command::Play(0x19e));
+        let out = render(&mut m, 1);
+        // Stereo: (0.75, -0.25).
+        assert_eq!((out[0], out[1]), (0.25, 0.25));
     }
 
     #[test]

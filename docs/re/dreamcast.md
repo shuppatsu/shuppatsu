@@ -307,7 +307,9 @@ palettes 128..255).
   the garbled menu headers).
 - **Shared sprites whose art differs** — confirmed (shape comparison of every catalogued
   sprite between the two banks). With the same id and size: options values 14/15 (ステレオ /
-  モノラル for オン / オフ; the port's Sound option is still on/off) and 22–27 (ツーハンドル A–D,
+  モノラル for オン / オフ; decided: on such data the port's Sound option mixes in stereo or
+  mono, the mixer summing both channels, instead of switching the sound on or off; what the
+  Dreamcast does for モノラル is **guess**: its sound library's mono output) and 22–27 (ツーハンドル A–D,
   ワンハンドル A / B for キーボード A–D, ジョイパッド, ジョイスティック); header sheet 0x54d rows 27 / 30
   (ロードする / セーブする for マスコン調整 / ブレーキ調整), with 電車選択 / 路線選択 as rows 33 / 36; the
   control-mode diagrams 0x49a, 0x49b, 0x49f, 0x4a2 (the Dreamcast controller's layouts; the

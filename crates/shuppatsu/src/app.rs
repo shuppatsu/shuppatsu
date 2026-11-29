@@ -299,7 +299,7 @@ impl App {
             crate::sound::Sound::open_device(data.data_dir(), &exe, opts.locale.audio_resampler)?
         };
         if let Some(s) = sound.as_mut() {
-            s.set_enabled(save.eeprom.options().sound == 0);
+            s.set_option(save.eeprom.options().sound);
         }
         let mut layer = SpriteLayer {
             scale: opts.locale.ui_scale,
@@ -1149,17 +1149,12 @@ impl App {
         match options::set(&mut r.save.eeprom, item, value) {
             SetEffect::None => {}
             SetEffect::ControlMode(mode) => self.rebuild_controls(mode)?,
-            SetEffect::SoundOff => {
-                if let Some(s) = r.sound.as_mut() {
-                    s.stop_all();
-                    s.set_enabled(false);
+            // On/off, or stereo/mono with data from the Dreamcast release.
+            SetEffect::SoundOff | SetEffect::SoundOn => {
+                let value = r.save.eeprom.options().sound;
+                if r.sound.as_mut().is_some_and(|s| s.set_option(value)) {
+                    sfx.push(Sfx::Play(snd::BGM_MENU));
                 }
-            }
-            SetEffect::SoundOn => {
-                if let Some(s) = r.sound.as_mut() {
-                    s.set_enabled(true);
-                }
-                sfx.push(Sfx::Play(snd::BGM_MENU));
             }
         }
         // Written at once (decided port behaviour; the original saves only at exit).
