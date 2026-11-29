@@ -374,8 +374,24 @@ palettes 128..255).
   0x4037f0); the Dreamcast has no palettes 25 / 26 (its GAME_INIT DC 0x3b848 sets none) and
   fades to its palette block + 0x2400 (DC 0xcabcc, DC 0x286c8 / 0x276e8), mapped to PC
   0x48b290.
+- **Speed display and lamp** — confirmed (code read). DC 0x22490 places the digital speed
+  (slot 0x81, tbl 0x53) at x 0x11 and y 0x1e0 − the height of tbl 0x53 (48) with the VGA
+  flag: (17, 432), the PC's. The size table at DC 0x4d3dc0 (16 bytes per tilemap,
+  width +8, height +0xc, filled by the sprite loader DC 0x1d644) bottom-aligns several HUD
+  parts this way. The dial is at (0x10, 345), the PC's (its table 0x47c9e8 was mapped). DC
+  0x22364 puts the brake lamp (slot 0x82) at (0x50, 0x91): one pixel below the PC's 144,
+  and the map gives the Dreamcast's (`MODE_VALUES`). The f32 pair 0x47ca68 (needle angle) is
+  not in the Dreamcast's code and the port does not read it.
+- **Rain wipers** — confirmed (bytes). The PC's table 0x47c31c..0x47c3e0 is DC 0xc5268..;
+  from 0x47c33c on every i16 is an i32 there (the values equal), and the f64s π/180, π/600
+  (PC 0x47c3d0) and π/2 (PC 0x4697b0) are literal-pool constants of the wiper code (DC
+  0x711e0, 0x70df8, 0x70bfc). The search had aligned the widened part wrongly (the wiper
+  geometry came out garbled); the tool now leaves it out and gives the PC's bytes as `const`
+  records (`WIDENED`).
+- **Station caption** — likely, open. The Dreamcast's caption set-up (DC 0x3d7b0, the PC's
+  0x410450) takes the position as parameters and centres the caption (x = 0x100 − width / 2,
+  + 0x40) when x < 0, at y + 0x18; the PC places it at the per-mode (80, 112) of 0x466ec8 /
+  0x466ed8, which stay unmapped (the port reads 0 there). Its callers are not read yet.
 - **Still open**: the station plates (PC 0x46645c by name id, PC 0x40f780 with the arrow
   0x4b8: no Dreamcast counterpart, its plates work differently; with the PC-only sprites of
-  §10); the digital speedometer, lamp and caption positions (0x47ca28 / 0x47ca38, 0x47ca48 /
-  0x47ca58, 0x466ec8 / 0x466ed8) and the f32 pair at 0x47ca68 (PC 0x4350b0); the weather
-  overlay's constants (0x47c350, 0x47c3d0, 0x4697b0).
+  §10); the station caption above.

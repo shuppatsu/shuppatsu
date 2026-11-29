@@ -130,7 +130,21 @@ const MODE_ARRAYS: &[(u32, &str)] = &[
     (0x458aac, "ending clock y: 0x30 at DC 0x292b4"),
     (0x458c60, "intro caption x: 0x18 at DC 0x33d78, 0x34070"),
     (0x458c70, "intro caption y: 0x198 at DC 0x33d78, 0x34070"),
+    (0x47ca28, "digital speed x: 0x11 at DC 0x22490"),
+    (
+        0x47ca38,
+        "digital speed y: 0x1e0 − the height of tbl 0x53 (48, the size table DC 0x4d3dc0) at DC 0x22490 with the VGA flag",
+    ),
+    (0x47ca48, "brake-lamp x: 0x50 at DC 0x22364"),
 ];
+
+/// Per-mode arrays whose Dreamcast value differs from the PC's 640×480 one: `(va, value,
+/// evidence)`.
+const MODE_VALUES: &[(u32, i32, &str)] = &[(
+    0x47ca58,
+    0x91,
+    "brake-lamp y: 0x91 at DC 0x22364, a pixel below the PC's 144",
+)];
 
 /// The PC's per-mode `{x, y}` tables (4 × 8 bytes per entry, 0x20 apart) whose Dreamcast
 /// counterpart is a call's immediates: `(first entry, entries, evidence)`. The image gets the
@@ -147,6 +161,19 @@ const PAIR_ARRAYS: &[(u32, u32, &str)] = &[
         2,
         "coupling captions 0x2d8 / 0x2d9: (0xa0, 0xa4) and (0x88, 0xb4) at DC 0x34424",
     ),
+];
+
+/// PC tables whose Dreamcast counterpart holds the same values with other field widths (or
+/// in its code): `(va, len, evidence)`. The search would align them wrongly, so they get no
+/// segment; the image gets the PC's bytes (`const` records), checked field by field against
+/// the Dreamcast's (docs/re/dreamcast.md §14).
+const WIDENED: &[(u32, u32, &str)] = &[
+    (
+        0x47c33c,
+        0xa4,
+        "rain wipers (PC 0x424950..): DC 0xc5288..0xc5338 with every i16 an i32, the same values; the f64 π/180 and π/600 at 0x47c3d0 are DC pools 0x711e0, 0x70df8",
+    ),
+    (0x4697b0, 8, "the wipers' f64 π/2: DC pool 0x70bfc"),
 ];
 
 /// Tables the PC builds on the stack (`code::stack_table`): `(function VA, code bytes, values,
@@ -1059,6 +1086,14 @@ fn exe_map(
             }
         }
     }
+    // Tables the Dreamcast keeps with other field widths ([`WIDENED`]): no segment.
+    for &(va, len, _) in WIDENED {
+        for v in (va..va + len).step_by(4) {
+            if let Some(i) = w.index(v) {
+                best[i] = (0, 0);
+            }
+        }
+    }
     let mut map = ExeMap {
         segments: Vec::new(),
         pointers: Vec::new(),
@@ -1490,7 +1525,9 @@ fn map(
     m.modes = MODE_ARRAYS
         .iter()
         .map(|&(va, _)| Ok((va, pc_exe.u32_at(va + 4)? as i32)))
+        .chain(MODE_VALUES.iter().map(|&(va, v, _)| Ok((va, v))))
         .collect::<Result<_>>()?;
+    m.modes.sort_by_key(|m| m.0);
     m.stacks = STACKS
         .iter()
         .map(|&(va, code, n, _)| {
@@ -1506,7 +1543,14 @@ fn map(
         !PAIR_ARRAYS
             .iter()
             .any(|&(va, count, _)| (va..va + count * 0x20).contains(&c))
+            && !WIDENED
+                .iter()
+                .any(|&(va, len, _)| (va..va + len).contains(&c))
     });
+    for &(va, len, _) in WIDENED {
+        m.consts
+            .push((va, pc_exe.bytes_at(va, len as usize)?.to_vec()));
+    }
     for &(va, count, _) in PAIR_ARRAYS {
         for k in 0..count {
             let pair = va + 8 + k * 0x20;
