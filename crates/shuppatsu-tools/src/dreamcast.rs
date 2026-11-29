@@ -705,6 +705,15 @@ const HINTS: &[Hint] = &[
         dc_va: 0xae130,
         sprites: &[],
     },
+    // The controls page's mode diagrams, 6 × i16 sprite ids and a 0 (PC 0x487684, read by
+    // 0x42ad10; DC 0xc87c0, read by DC 0x19bdc): mapped by the search, but its ids need
+    // translating.
+    Hint {
+        pc_va: 0x487684,
+        len: 12,
+        dc_va: 0xc87c0,
+        sprites: &[0, 2, 4, 6, 8, 10],
+    },
     // Name-entry legends, keyboard and lever: 2 × {u16 sheet, u8 col, u8 row, u8 w, u8 h}
     // (PC 0x486184 / 0x48618a on sheet 0x53f; DC 0xd09d8 on its own sheet 0x4cf, pad and lever).
     Hint {

@@ -53,6 +53,13 @@ const CONTROL_SECOND: [(i16, i16, i16); 6] = [
 ];
 const CONTROL_PICTURE_POS: (i16, i16) = (0x118, 0x90);
 const MODE6_PICTURES: [(i16, i16, i16); 2] = [(0x49d, 0x138, 0x90), (0x4a1, 0x180, 0xf8)];
+/// The Dreamcast release's page (DC 0x19bdc, docs/re/dreamcast.md §15): modes 0–5 show one
+/// picture for all (DC 0x4aa, PC id 0x50c) at (0x150, 0xd0) and the mode's diagram at
+/// (0x110, 0x98); mode 6 its own two pictures (DC 0x490 / 0x494, import ids 0x558 / 0x55a)
+/// where the PC has 0x49d / 0x4a1.
+const DC_CONTROL_SECOND: (i16, i16, i16) = (0x50c, 0x150, 0xd0);
+const DC_CONTROL_PICTURE_POS: (i16, i16) = (0x110, 0x98);
+const DC_MODE6_PICTURES: [(i16, i16, i16); 2] = [(0x558, 0x138, 0x90), (0x55a, 0x180, 0xf8)];
 
 /// Port only: the seventh label, "Port settings" (`item::PORT`), as an index of
 /// [`FrontTables::option_selected`] / [`FrontTables::option_normal`] after the exe's 38
@@ -451,15 +458,24 @@ impl ControlPage {
             super::hide(l, SLOT_PICTURE_2);
             return;
         }
+        let ((x, y), mode6) = if t.dreamcast {
+            (DC_CONTROL_PICTURE_POS, DC_MODE6_PICTURES)
+        } else {
+            (CONTROL_PICTURE_POS, MODE6_PICTURES)
+        };
         match usize::try_from(self.cursor) {
             Ok(m @ 0..=5) => {
-                put(l, SLOT_PICTURE_2, CONTROL_SECOND[m]);
-                let (x, y) = CONTROL_PICTURE_POS;
+                let second = if t.dreamcast {
+                    DC_CONTROL_SECOND
+                } else {
+                    CONTROL_SECOND[m]
+                };
+                put(l, SLOT_PICTURE_2, second);
                 put(l, SLOT_PICTURE, (t.control_pictures[m], x, y));
             }
             Ok(6) => {
-                put(l, SLOT_PICTURE_2, MODE6_PICTURES[1]);
-                put(l, SLOT_PICTURE, MODE6_PICTURES[0]);
+                put(l, SLOT_PICTURE_2, mode6[1]);
+                put(l, SLOT_PICTURE, mode6[0]);
             }
             _ => {}
         }

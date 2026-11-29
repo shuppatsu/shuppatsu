@@ -138,7 +138,7 @@ pub const ALLOW: &[Allow] = &[
               which only widens the room the text may grow into",
     },
     Allow {
-        keys: &["tbl 0x3e9"],
+        keys: &["tbl 0x3e9", "dreamcast tbl 0x3e9"],
         part: 1,
         class: "border",
         why: "the split-flap gap across the name panel goes with はくたか",
@@ -183,8 +183,8 @@ pub const ALLOW: &[Allow] = &[
         keys: &[
             "sheet 0x544 #22",
             "sheet 0x544 #23",
-            "sheet 0x564 #22",
-            "sheet 0x564 #23",
+            "dreamcast sheet 0x564 #22",
+            "dreamcast sheet 0x564 #23",
         ],
         part: 0,
         class: "intrudes",
@@ -199,25 +199,39 @@ pub const ALLOW: &[Allow] = &[
             "sheet 0x544 #19",
             "sheet 0x544 #20",
             "sheet 0x544 #21",
-            "sheet 0x564 #16",
-            "sheet 0x564 #17",
-            "sheet 0x564 #18",
-            "sheet 0x564 #19",
-            "sheet 0x564 #20",
-            "sheet 0x564 #21",
+            "dreamcast sheet 0x564 #16",
+            "dreamcast sheet 0x564 #17",
+            "dreamcast sheet 0x564 #18",
+            "dreamcast sheet 0x564 #19",
+            "dreamcast sheet 0x564 #20",
+            "dreamcast sheet 0x564 #21",
         ],
         part: 0,
         class: "nearby",
         why: "the arrow icon left of the word stays",
     },
     Allow {
-        keys: &["sheet 0x561 #0", "sheet 0x561 #1"],
+        keys: &["dreamcast tbl 0x3e9"],
+        part: 0,
+        class: "border",
+        why: "on the Dreamcast's sign the split-flap gap crosses the 特急 badge too; it goes with \
+              the kanji",
+    },
+    Allow {
+        keys: &["dreamcast tbl 0x49b"],
+        part: 5,
+        class: "intrudes",
+        why: "the Dreamcast's one-handle B diagram: ブレーキ starts on the row of the arrow's tip \
+              above it (y 269); two pixels of the tip go rather than a row of the word staying",
+    },
+    Allow {
+        keys: &["dreamcast sheet 0x561 #0", "dreamcast sheet 0x561 #1"],
         part: 1,
         class: "nearby",
         why: "the Dreamcast's A / B button picture between Confirm and button stays",
     },
     Allow {
-        keys: &["sheet 0x561 #0", "sheet 0x561 #1"],
+        keys: &["dreamcast sheet 0x561 #0", "dreamcast sheet 0x561 #1"],
         part: 2,
         class: "nearby",
         why: "the Dreamcast's A / B button picture between Confirm and button stays",
@@ -381,6 +395,17 @@ pub fn allowed(key: &str, part: usize, f: &Finding) -> Option<&'static str> {
         .map(|a| a.why)
 }
 
+/// A catalogue entry as the report and [`ALLOW`] spell it: [`key_name`], after `dreamcast `
+/// for an entry of `[dreamcast]` (`dreamcast tbl 0x49b`).
+pub fn entry_name(e: &crate::locale::Entry) -> String {
+    let key = key_name(&e.key);
+    if e.dreamcast {
+        format!("dreamcast {key}")
+    } else {
+        key
+    }
+}
+
 /// A catalogue key as the report and [`ALLOW`] spell it: `tbl 0x59`, `tbl 0x50b [6,0,6,2]`
 /// (an explicit tile rectangle), `sheet 0x544 #16`, `sheet 0x54d main_menu`.
 pub fn key_name(k: &Key) -> String {
@@ -429,7 +454,7 @@ pub fn audit(cat: &Catalogue, sheets: &SheetTables, bank: &SpriteBank) -> Result
                     })
                     .unwrap_or_default();
             out.push(Audited {
-                key: key_name(&e.key),
+                key: entry_name(e),
                 tbl,
                 rect: r,
                 size: (w, h),
@@ -666,7 +691,7 @@ pub fn run(args: &[String]) -> Result<()> {
         let entry = cat
             .entries
             .iter()
-            .find(|e| key_name(&e.key) == i.key)
+            .find(|e| entry_name(e) == i.key)
             .expect("audited entries come from the catalogue");
         let img = crop(&bank, i, &entry.text, pal, &font)?;
         std::fs::write(out.join("crops").join(name), img)?;
@@ -938,10 +963,14 @@ mod tests {
             bad.len(),
             bad.join("\n")
         );
-        // Every allowance is still needed (of the sprites this data has: a sheet of the other
-        // release's is not audited).
+        // Every allowance is still needed, of the entries of this data's release: the shared
+        // ones for the PC's data, `[dreamcast]` ones for the Dreamcast's (whose art can differ
+        // where the shared entries were measured).
+        let dreamcast = crate::input::is_dreamcast(&exe);
         for a in ALLOW {
-            for k in a.keys.iter().filter(|k| items.iter().any(|i| i.key == **k)) {
+            for k in a.keys.iter().filter(|k| {
+                k.starts_with("dreamcast ") == dreamcast && items.iter().any(|i| i.key == **k)
+            }) {
                 assert!(
                     items.iter().any(|i| i.key == *k
                         && i.part == a.part

@@ -1183,6 +1183,82 @@ replay = { rect = [6, 0, 6, 2], region = [13, 4, 72, 23], style = "plain", text 
     { region = [18, 25, 170, 30], text = "Tōge no Kamameshi Honpo" },
     { region = [190, 17, 146, 46], align = "center", text = "Oginoya" },
 ] }
+# The 特急はくたか sign: the Dreamcast's 特急 badge sits a pixel further right (x 9–33).
+0x3e9 = { parts = [{ region = [9, 5, 25, 30], text = "Ltd.\nExp." }, { region = [34, 5, 86, 30], text = "Hakutaka" }] }
+
+# The controls page's diagrams of the Dreamcast controller (DC 0x19bdc, docs/re/dreamcast.md §15),
+# 352×304: the button letters (L, R, Y, B), ON/OFF and the arrows between two words stay; a
+# value part uses its cell (`backdrop = "solid"`), a label the lettering's box, as the PC's.
+0x49f = { parts = [  # Two-handle A (DC 0x491): マスコン 切る⇕加速, ブレーキ 非常⇕解除
+    { region = [30, 2, 86, 44], text = "Power: Off\nBrake: Release" },                    # マスコン切る / ブレーキ解除 (L stays)
+    { region = [188, 2, 90, 20], group = "pro", text = "Pro Mode" },                       # PROモード (R and ON/OFF stay)
+    { region = [250, 74, 92, 20], text = "Emergency" },                                    # 非常ブレーキ (Y stays; the inner face)
+    { region = [249, 130, 93, 20], group = "labels", text = "Horn" },                      # 警笛 (B stays; the inner face)
+    { region = [4, 246, 57, 26], group = "labels", text = "Power" },                       # マスコン
+    { region = [68, 226, 50, 24], backdrop = "solid", group = "power", text = "Off" },
+    { region = [68, 271, 50, 23], backdrop = "solid", group = "power", text = "Accelerate" },
+    { region = [164, 246, 57, 26], group = "labels", text = "Brake" },                     # ブレーキ
+    { region = [228, 226, 56, 24], backdrop = "solid", group = "brake", text = "Emergency" },
+    { region = [228, 271, 56, 23], backdrop = "solid", group = "brake", text = "Release" },
+] }
+0x4a2 = { parts = [  # Two-handle B (DC 0x492): マスコン 切る⇕加速, ブレーキ 解除⇕非常
+    { region = [30, 2, 86, 44], text = "Power: Off\nBrake: Release" },                    # マスコン切る / ブレーキ解除 (L stays)
+    { region = [188, 2, 90, 20], group = "pro", text = "Pro Mode" },                       # PROモード (R and ON/OFF stay)
+    { region = [250, 74, 92, 20], text = "Emergency" },                                    # 非常ブレーキ (Y stays; the inner face)
+    { region = [249, 130, 93, 20], group = "labels", text = "Horn" },                      # 警笛 (B stays; the inner face)
+    { region = [4, 246, 57, 26], group = "labels", text = "Power" },                       # マスコン
+    { region = [68, 226, 50, 24], backdrop = "solid", group = "power", text = "Off" },
+    { region = [68, 271, 50, 23], backdrop = "solid", group = "power", text = "Accelerate" },
+    { region = [164, 246, 57, 26], group = "labels", text = "Brake" },                     # ブレーキ
+    { region = [228, 226, 56, 24], backdrop = "solid", group = "brake", text = "Release" },
+    { region = [228, 271, 56, 23], backdrop = "solid", group = "brake", text = "Emergency" },
+] }
+0x559 = { parts = [  # Two-handle C (DC 0x493): マスコン 加速⇕切る, ブレーキ 非常⇕解除
+    { region = [30, 2, 86, 44], text = "Power: Off\nBrake: Release" },                    # マスコン切る / ブレーキ解除 (L stays)
+    { region = [188, 2, 90, 20], group = "pro", text = "Pro Mode" },                       # PROモード (R and ON/OFF stay)
+    { region = [250, 74, 92, 20], text = "Emergency" },                                    # 非常ブレーキ (Y stays; the inner face)
+    { region = [249, 130, 93, 20], group = "labels", text = "Horn" },                      # 警笛 (B stays; the inner face)
+    { region = [4, 246, 57, 26], group = "labels", text = "Power" },                       # マスコン
+    { region = [68, 226, 50, 24], backdrop = "solid", group = "power", text = "Accelerate" },
+    { region = [68, 271, 50, 23], backdrop = "solid", group = "power", text = "Off" },
+    { region = [164, 246, 57, 26], group = "labels", text = "Brake" },                     # ブレーキ
+    { region = [228, 226, 56, 24], backdrop = "solid", group = "brake", text = "Emergency" },
+    { region = [228, 271, 56, 23], backdrop = "solid", group = "brake", text = "Release" },
+] }
+0x55b = { parts = [  # Two-handle D (DC 0x495): マスコン 加速⇕切る, ブレーキ 解除⇕非常
+    { region = [30, 2, 86, 44], text = "Power: Off\nBrake: Release" },                    # マスコン切る / ブレーキ解除 (L stays)
+    { region = [188, 2, 90, 20], group = "pro", text = "Pro Mode" },                       # PROモード (R and ON/OFF stay)
+    { region = [250, 74, 92, 20], text = "Emergency" },                                    # 非常ブレーキ (Y stays; the inner face)
+    { region = [249, 130, 93, 20], group = "labels", text = "Horn" },                      # 警笛 (B stays; the inner face)
+    { region = [4, 246, 57, 26], group = "labels", text = "Power" },                       # マスコン
+    { region = [68, 226, 50, 24], backdrop = "solid", group = "power", text = "Accelerate" },
+    { region = [68, 271, 50, 23], backdrop = "solid", group = "power", text = "Off" },
+    { region = [164, 246, 57, 26], group = "labels", text = "Brake" },                     # ブレーキ
+    { region = [228, 226, 56, 24], backdrop = "solid", group = "brake", text = "Release" },
+    { region = [228, 271, 56, 23], backdrop = "solid", group = "brake", text = "Emergency" },
+] }
+0x49a = { parts = [  # One-handle A (DC 0x48d): ブレーキ⇕マスコン, 非常▲切る▼加速
+    { region = [30, 2, 86, 44], text = "Power: Off\nBrake: Release" },                    # マスコン切る / ブレーキ解除 (L stays)
+    { region = [188, 2, 90, 20], group = "pro", text = "Pro Mode" },                       # PROモード (R and ON/OFF stay)
+    { region = [250, 74, 92, 20], text = "Emergency" },                                    # 非常ブレーキ (Y stays; the inner face)
+    { region = [249, 130, 93, 20], group = "labels", text = "Horn" },                      # 警笛 (B stays; the inner face)
+    { region = [4, 230, 57, 19], group = "labels", text = "Brake" },
+    { region = [4, 270, 57, 22], group = "labels", text = "Power" },
+    { region = [68, 219, 52, 20], backdrop = "solid", group = "lever", text = "Emergency" },
+    { region = [68, 250, 52, 19], backdrop = "solid", group = "lever", text = "Off" },
+    { region = [68, 281, 52, 21], backdrop = "solid", group = "lever", text = "Accelerate" },
+] }
+0x49b = { parts = [  # One-handle B (DC 0x48e): マスコン⇕ブレーキ, 加速▲切る▼非常
+    { region = [30, 2, 86, 44], text = "Power: Off\nBrake: Release" },                    # マスコン切る / ブレーキ解除 (L stays)
+    { region = [188, 2, 90, 20], group = "pro", text = "Pro Mode" },                       # PROモード (R and ON/OFF stay)
+    { region = [250, 74, 92, 20], text = "Emergency" },                                    # 非常ブレーキ (Y stays; the inner face)
+    { region = [249, 130, 93, 20], group = "labels", text = "Horn" },                      # 警笛 (B stays; the inner face)
+    { region = [4, 230, 57, 19], group = "labels", text = "Power" },
+    { region = [4, 269, 57, 23], group = "labels", text = "Brake" },
+    { region = [68, 219, 52, 20], backdrop = "solid", group = "lever", text = "Accelerate" },
+    { region = [68, 250, 52, 19], backdrop = "solid", group = "lever", text = "Off" },
+    { region = [68, 281, 52, 21], backdrop = "solid", group = "lever", text = "Emergency" },
+] }
 
 [dreamcast.sheet.0x4fa]
 14 = { text = "Stereo", align = "left", shared_group = "options.values", layout = "cell", group_outline = true }   # ステレオ

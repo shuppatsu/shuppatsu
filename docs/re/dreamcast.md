@@ -404,3 +404,21 @@ palettes 128..255).
   counterpart, and nothing like the PC's plate update 0x40f780 occurs in its code. An import
   reads every plate as none (`cab_hud`), so the English horizontal plates are not used.
 - **Still open**: the station caption above.
+
+## 15. The controls page
+
+- **Layout** (DC 0x19bdc, the PC's 0x42ad10) — confirmed (code read). Without a Densha de GO!
+  controller (DC 0x20998 ≠ 1, §13) it lists six modes, ツーハンドル A–D and ワンハンドル A / B
+  (slots 0x8c.., at (0x20, 0xa0 + 0x30·i)), shows one picture for all (DC 0x4aa, PC id 0x50c)
+  at (0x150, 0xd0) and the selected mode's diagram (slot 0x96) at (0x110, 0x98). With the
+  controller it lists 専用コントローラ alone (descriptor 28, at (0x20, 0x100)) with its two
+  pictures (DC 0x490 at (0x138, 0x90), DC 0x494 at (0x180, 0xf8): import ids 0x558 / 0x55a,
+  where the PC has 0x49d / 0x4a1). The PC lists all seven from y 0x88 and shows a picture per
+  mode at its own place.
+- **Diagrams** — confirmed. The table DC 0xc87c0 (the PC's 0x487684) was mapped without its
+  sprite ids translated, so the page showed unrelated sprites (the mascot); a hint translates
+  them: two-handle A–D 0x49f, 0x4a2, 0x559, 0x55b, one-handle A / B 0x49a, 0x49b. They show the
+  Dreamcast controller with L (マスコン切る / ブレーキ解除), R (PROモード ON/OFF), Y (非常ブレーキ),
+  B (警笛) and the lever directions; `[dreamcast.tbl]` letters them.
+- Port: the Dreamcast's pictures and positions; the labels stay the port's seven at the PC's
+  rows (open: how mode 6 is listed, §10).
