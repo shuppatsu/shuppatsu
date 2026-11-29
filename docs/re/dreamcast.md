@@ -391,7 +391,13 @@ palettes 128..255).
 - **Station caption** — likely, open. The Dreamcast's caption set-up (DC 0x3d7b0, the PC's
   0x410450) takes the position as parameters and centres the caption (x = 0x100 − width / 2,
   + 0x40) when x < 0, at y + 0x18; the PC places it at the per-mode (80, 112) of 0x466ec8 /
-  0x466ed8, which stay unmapped (the port reads 0 there). Its callers are not read yet.
+  0x466ed8, which stay unmapped (the port reads 0 there). Arguments (listing of DC 0x3d7b0
+  and its call at DC 0x384b4, `scripts/ghidra/ListingAt.java`): r4 the station-name id
+  (≤ 0x5c), r5 the caption kind with flag 0x10, r6 x, r7 y, then a duration on the stack
+  (0x58 there). That caller (DC 0x3841c) passes x = a running value − (distance + 0x96) and
+  y 0x10: on the Dreamcast that caption moves across the top of the screen, a different
+  presentation from the PC's fixed one; DC 0x31b7c passes −1 everywhere (centred). The
+  other callers (pools DC 0x388a4 and the task pointer at DC 0xd0d30) are not read yet.
 - **Still open**: the station plates (PC 0x46645c by name id, PC 0x40f780 with the arrow
   0x4b8: no Dreamcast counterpart, its plates work differently; with the PC-only sprites of
   §10); the station caption above.
