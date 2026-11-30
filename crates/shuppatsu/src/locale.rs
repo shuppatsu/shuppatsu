@@ -222,6 +222,19 @@ fn parse_sprites(
         let t = value.as_table().context("[tbl] must be a table")?;
         for (k, v) in t {
             let tbl = parse_id(k).with_context(|| format!("tbl key {k:?}"))?;
+            // `[dreamcast.tbl]` `0x49a = false`: the Dreamcast's art differs and stays, the
+            // shared entry does not apply to it (no parts).
+            if dreamcast && v.as_bool() == Some(false) {
+                entries.push(Entry {
+                    key: Key::Tbl {
+                        tbl,
+                        rect: SubRect::WHOLE.canonical(),
+                    },
+                    text: TextOverride { parts: Vec::new() },
+                    dreamcast,
+                });
+                continue;
+            }
             let (text, rect) = parse_entry(v).with_context(|| format!("tbl.{k}"))?;
             let rect = rect.unwrap_or(SubRect::WHOLE).canonical();
             entries.push(Entry {
@@ -323,6 +336,8 @@ impl Catalogue {
             out.push((e, e.key.resolve(sheets)?));
         }
         let own: std::collections::HashSet<(u16, SubRect)> = out.iter().map(|(_, k)| *k).collect();
+        // An entry without parts (`false`) only keeps the shared one off.
+        out.retain(|(e, _)| !e.text.parts.is_empty());
         for e in self.entries.iter().filter(|e| !e.dreamcast) {
             if !sheets.applies(&e.key) {
                 continue;
@@ -538,7 +553,9 @@ impl Catalogue {
     pub fn tbl_parts(&self, dreamcast: bool) -> HashMap<u16, Vec<TextPart>> {
         self.whole_tilemaps(dreamcast)
             .filter_map(|e| match &e.key {
-                Key::Tbl { tbl, .. } => Some((*tbl, e.text.parts.clone())),
+                Key::Tbl { tbl, .. } if !e.text.parts.is_empty() => {
+                    Some((*tbl, e.text.parts.clone()))
+                }
                 _ => None,
             })
             .collect()
@@ -1324,8 +1341,10 @@ mod tests {
         let text = |l: &Locale, (t, r): (u16, SubRect)| {
             l.lookup(t as i16, r).unwrap().parts[0].text.clone()
         };
-        assert_eq!(text(&l, rect(26)), "Gamepad");
-        assert_eq!(text(&dc, rect(26)), "One-handle A");
+        assert_eq!(text(&l, rect(14)), "On");
+        assert_eq!(text(&dc, rect(14)), "Stereo");
+        // The control modes keep the PC's names (docs/re/dreamcast.md §15).
+        assert_eq!(text(&dc, rect(26)), "Gamepad");
         // Spot checks: a HUD label, a sheet descriptor, a named sheet rect.
         assert!(l.lookup(0x206, SubRect::WHOLE).is_some());
         // The vertical plates are named for the horizontal layout, not overridden as art.
@@ -1447,17 +1466,21 @@ mod tests {
         // Japanese is the identity for the original's sprites: it names only the port's own
         // cells, the options sheets' rows from 38 (`front::options::add_port_rows`) and, on
         // data from the Dreamcast release, its title sheet's from 30
-        // (`front::title::add_port_title_cells`).
+        // (`front::title::add_port_title_cells`) and the control modes 22–27 of the options
+        // sheets, which name the Dreamcast pad's layouts (docs/re/dreamcast.md §15).
         assert_eq!(Locale::load("ja", None, &sheets).unwrap().len(), 2);
-        let ja = Locale::load("ja", None, &fake_dreamcast_sheets()).unwrap();
-        assert_eq!(ja.len(), 5);
+        let dc_sheets = fake_dreamcast_sheets();
+        let ja = Locale::load("ja", None, &dc_sheets).unwrap();
+        assert_eq!(ja.len(), 5 + 12);
         for (tbl, rect, _) in ja.overrides() {
-            let first = match tbl {
-                0x4fa | 0x4fb => 38,
-                0x560 => 30,
-                _ => panic!("{tbl:#x} {rect:?}"),
+            let ok = match tbl {
+                0x4fa | 0x4fb => {
+                    rect.row >= 38 || dc_sheets.descriptors[&tbl][22..28].contains(&rect)
+                }
+                0x560 => rect.row >= 30,
+                _ => false,
             };
-            assert!(rect.row >= first, "{tbl:#x} {rect:?}");
+            assert!(ok, "{tbl:#x} {rect:?}");
         }
         assert!(ja.lookup(0x206, SubRect::WHOLE).is_none());
         assert!(Locale::load("xx", None, &sheets).is_err());

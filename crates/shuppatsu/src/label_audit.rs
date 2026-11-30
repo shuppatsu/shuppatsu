@@ -218,13 +218,6 @@ pub const ALLOW: &[Allow] = &[
               the kanji",
     },
     Allow {
-        keys: &["dreamcast tbl 0x49b"],
-        part: 5,
-        class: "intrudes",
-        why: "the Dreamcast's one-handle B diagram: ブレーキ starts on the row of the arrow's tip \
-              above it (y 269); two pixels of the tip go rather than a row of the word staying",
-    },
-    Allow {
         keys: &["dreamcast sheet 0x561 #0", "dreamcast sheet 0x561 #1"],
         part: 1,
         class: "nearby",
@@ -396,7 +389,7 @@ pub fn allowed(key: &str, part: usize, f: &Finding) -> Option<&'static str> {
 }
 
 /// A catalogue entry as the report and [`ALLOW`] spell it: [`key_name`], after `dreamcast `
-/// for an entry of `[dreamcast]` (`dreamcast tbl 0x49b`).
+/// for an entry of `[dreamcast]` (`dreamcast tbl 0x3e9`).
 pub fn entry_name(e: &crate::locale::Entry) -> String {
     let key = key_name(&e.key);
     if e.dreamcast {

@@ -869,8 +869,15 @@ impl App {
             }
             Screen::Control(mut p) => match p.tick(&input, &env, t, &mut r.layer, &mut sfx) {
                 None => {
-                    if p.shows_pad_panel(&env) {
-                        options::draw_pad_panel(&mut r.layer, t, &self.defs.port, &self.ui);
+                    let (look, ui) = (&self.defs.port, &self.ui);
+                    match p.panel(&env, t) {
+                        Some(options::Panel::Pad) => {
+                            options::draw_pad_panel(&mut r.layer, t, look, ui);
+                        }
+                        Some(options::Panel::Mode(m)) => {
+                            options::draw_mode_panel(&mut r.layer, t, look, ui, m);
+                        }
+                        None => {}
                     }
                     Screen::Control(p)
                 }
@@ -1951,7 +1958,8 @@ mod tests {
         assert_eq!(app.ui.get("title"), "ポート設定");
         let ja = app.res().bank.text().map(|t| t.len());
         // And, with data from the Dreamcast release, its title menu's three port cells.
-        let port_cells = if app.defs.front.dreamcast { 5 } else { 2 };
+        // and its control-mode cells (docs/re/dreamcast.md §15).
+        let port_cells = if app.defs.front.dreamcast { 17 } else { 2 };
         assert_eq!(
             ja,
             Some(port_cells),

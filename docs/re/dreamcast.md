@@ -421,10 +421,14 @@ palettes 128..255).
 - **Diagrams** — confirmed. The table DC 0xc87c0 (the PC's 0x487684) was mapped without its
   sprite ids translated, so the page showed unrelated sprites (the mascot); a hint translates
   them: two-handle A–D 0x49f, 0x4a2, 0x559, 0x55b, one-handle A / B 0x49a, 0x49b. They show the
-  Dreamcast controller with L (マスコン切る / ブレーキ解除), R (PROモード ON/OFF), Y (非常ブレーキ),
-  B (警笛) and the lever directions; `[dreamcast.tbl]` letters them.
-- Port: the Dreamcast's pictures and positions; the labels stay the port's seven at the PC's
-  rows (decided: all seven listed whatever is plugged in, the port cannot tell).
+  Dreamcast pad with L (マスコン切る / ブレーキ解除), R (PROモード ON/OFF), Y (非常ブレーキ), B (警笛)
+  and the lever directions of each layout.
+- Port (decided): the modes keep the PC's meaning (keyboard A–D, pad, joystick, the Densha de
+  GO! controller) and wording, since the port does not implement the Dreamcast pad's layouts:
+  all seven are listed whatever is plugged in, their cells read the PC's names (port text in
+  `ja` too), and in place of the pictures the page shows a port-drawn panel of the selected
+  mode's bindings (`front::options::draw_mode_panel`). The diagrams are not drawn; the shared
+  English of 0x49a / 0x49b / 0x49f / 0x4a2 is kept off their Dreamcast art (`false`).
 
 ## 16. Screens with the Dreamcast's own sprites
 

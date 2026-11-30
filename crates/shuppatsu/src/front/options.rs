@@ -53,13 +53,6 @@ const CONTROL_SECOND: [(i16, i16, i16); 6] = [
 ];
 const CONTROL_PICTURE_POS: (i16, i16) = (0x118, 0x90);
 const MODE6_PICTURES: [(i16, i16, i16); 2] = [(0x49d, 0x138, 0x90), (0x4a1, 0x180, 0xf8)];
-/// The Dreamcast release's page (DC 0x19bdc, docs/re/dreamcast.md §15): modes 0–5 show one
-/// picture for all (DC 0x4aa, PC id 0x50c) at (0x150, 0xd0) and the mode's diagram at
-/// (0x110, 0x98); mode 6 its own two pictures (DC 0x490 / 0x494, import ids 0x558 / 0x55a)
-/// where the PC has 0x49d / 0x4a1.
-const DC_CONTROL_SECOND: (i16, i16, i16) = (0x50c, 0x150, 0xd0);
-const DC_CONTROL_PICTURE_POS: (i16, i16) = (0x110, 0x98);
-const DC_MODE6_PICTURES: [(i16, i16, i16); 2] = [(0x558, 0x138, 0x90), (0x55a, 0x180, 0xf8)];
 
 /// Port only: the seventh label, "Port settings" (`item::PORT`), as an index of
 /// [`FrontTables::option_selected`] / [`FrontTables::option_normal`] after the exe's 38
@@ -388,6 +381,19 @@ impl ControlPage {
         env.hint == Hint::Glyphs && (0..=4).contains(&self.cursor)
     }
 
+    /// The port-drawn panel the app draws where the mode's picture goes, if any: the pad's
+    /// mapping ([`ControlPage::shows_pad_panel`]), or on data from the Dreamcast release the
+    /// selected mode's bindings ([`draw_mode_panel`]). Its pictures show the Dreamcast pad's
+    /// own layouts, which the port's modes do not follow (decided: the PC's modes and wording,
+    /// docs/re/dreamcast.md §15).
+    pub fn panel(&self, env: &Env, t: &FrontTables) -> Option<Panel> {
+        if self.shows_pad_panel(env) {
+            return Some(Panel::Pad);
+        }
+        let mode = u8::try_from(self.cursor).ok()?;
+        t.dreamcast.then_some(Panel::Mode(mode))
+    }
+
     pub fn tick(
         &mut self,
         input: &MenuInput,
@@ -452,33 +458,157 @@ impl ControlPage {
         let put = |l: &mut SpriteLayer, slot, (tbl, x, y): (i16, i16, i16)| {
             super::put(l, slot, tbl, x0 + x, y0 + y, PAL_MENU, LAYER);
         };
-        if self.shows_pad_panel(env) {
-            // `hybrid_input` with a gamepad: the app draws the Xbox mapping instead.
+        if self.panel(env, t).is_some() {
+            // The app draws a port panel instead ([`ControlPage::panel`]).
             super::hide(l, SLOT_PICTURE);
             super::hide(l, SLOT_PICTURE_2);
             return;
         }
-        let ((x, y), mode6) = if t.dreamcast {
-            (DC_CONTROL_PICTURE_POS, DC_MODE6_PICTURES)
-        } else {
-            (CONTROL_PICTURE_POS, MODE6_PICTURES)
-        };
         match usize::try_from(self.cursor) {
             Ok(m @ 0..=5) => {
-                let second = if t.dreamcast {
-                    DC_CONTROL_SECOND
-                } else {
-                    CONTROL_SECOND[m]
-                };
-                put(l, SLOT_PICTURE_2, second);
+                put(l, SLOT_PICTURE_2, CONTROL_SECOND[m]);
+                let (x, y) = CONTROL_PICTURE_POS;
                 put(l, SLOT_PICTURE, (t.control_pictures[m], x, y));
             }
             Ok(6) => {
-                put(l, SLOT_PICTURE_2, mode6[1]);
-                put(l, SLOT_PICTURE, mode6[0]);
+                put(l, SLOT_PICTURE_2, MODE6_PICTURES[1]);
+                put(l, SLOT_PICTURE, MODE6_PICTURES[0]);
             }
             _ => {}
         }
+    }
+}
+
+/// A port-drawn panel of the controls page ([`ControlPage::panel`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Panel {
+    /// The pad's Xbox-layout mapping ([`draw_pad_panel`]).
+    Pad,
+    /// A control mode's bindings ([`draw_mode_panel`]).
+    Mode(u8),
+}
+
+/// The rows of [`draw_mode_panel`] for control mode `mode`: what to press (literal key names,
+/// or a `[ui]` string ID for the localised ones) and what it does (a `[ui]` string ID), as the
+/// port's input works (input.md §4, §6.1: the keyboard buttons are the same in modes 0–3; in
+/// modes 4–6 the keyboard's Esc, Enter, Space and R still work).
+fn mode_rows(mode: u8) -> Vec<(&'static str, &'static str)> {
+    let mut rows: Vec<(&str, &str)> = match mode {
+        0 => vec![
+            ("keys_down_up", "keys_power"),
+            ("keys_right_left", "keys_brake"),
+        ],
+        1 => vec![("Z A", "keys_power"), ("keys_right_left", "keys_brake")],
+        2 => vec![
+            ("1–5", "keys_power_hold"),
+            ("keys_numpad_1_8", "keys_brake_notch"),
+            ("keys_numpad_9", "keys_brake_eb"),
+            ("keys_numpad_0", "keys_brake_release"),
+        ],
+        3 => vec![("keys_down_up", "keys_one_lever")],
+        4 => vec![
+            ("joy_stick", "joy_two_levers"),
+            ("joy_button_1", "keys_enter"),
+            ("joy_button_2", "joy_horn_cancel"),
+            ("joy_button_3", "keys_esc"),
+        ],
+        5 => vec![
+            ("joy_stick", "joy_one_lever"),
+            ("joy_button_1", "keys_enter"),
+            ("joy_button_2", "joy_horn_cancel"),
+            ("joy_button_3", "keys_esc"),
+        ],
+        _ => vec![
+            ("joy_levers", "joy_controller_levers"),
+            ("joy_button_2", "keys_enter"),
+            ("joy_button_1", "joy_horn_cancel"),
+            ("joy_button_3", "keys_esc"),
+        ],
+    };
+    if mode <= 3 {
+        rows.extend([
+            ("Space", "keys_horn"),
+            ("Enter", "keys_enter"),
+            ("R", "keys_r"),
+            ("Esc", "keys_esc"),
+        ]);
+    }
+    rows
+}
+
+/// The `[ui]` string IDs [`draw_mode_panel`] uses: the mode titles and the row texts.
+pub const UI_IDS: &[&str] = &[
+    "controls_mode_0",
+    "controls_mode_1",
+    "controls_mode_2",
+    "controls_mode_3",
+    "controls_mode_4",
+    "controls_mode_5",
+    "controls_mode_6",
+    "keys_down_up",
+    "keys_right_left",
+    "keys_power",
+    "keys_brake",
+    "keys_power_hold",
+    "keys_numpad_1_8",
+    "keys_numpad_9",
+    "keys_numpad_0",
+    "keys_brake_notch",
+    "keys_brake_eb",
+    "keys_brake_release",
+    "keys_one_lever",
+    "keys_horn",
+    "keys_enter",
+    "keys_r",
+    "keys_esc",
+    "joy_stick",
+    "joy_levers",
+    "joy_button_1",
+    "joy_button_2",
+    "joy_button_3",
+    "joy_two_levers",
+    "joy_one_lever",
+    "joy_controller_levers",
+    "joy_horn_cancel",
+];
+
+/// Data from the Dreamcast release: control mode `mode`'s bindings as rows of what to press
+/// and what it does, on the pad panel's dark panel where the PC shows the mode's picture.
+pub fn draw_mode_panel(
+    l: &mut SpriteLayer,
+    t: &FrontTables,
+    look: &super::port_settings::Look,
+    ui: &super::port_settings::UiText,
+    mode: u8,
+) {
+    use shuppatsu_render::sprites::{TextStyle, WidgetKind};
+    use shuppatsu_render::text::Align;
+    let (x0, y0) = (f32::from(t.origin.0), f32::from(t.origin.1));
+    let (x, y, w, h) = (x0 + 276.0, y0 + 138.0, 348.0, 304.0);
+    l.add_widget(LAYER, [x, y, w, h], WidgetKind::Fill(look.panel));
+    let mut title = TextStyle::plain(look.gold, Some(13.0));
+    title.align = Align::Left;
+    let id = format!("controls_mode_{}", mode.min(6));
+    l.add_styled_text(
+        LAYER,
+        [x + 12.0, y + 6.0, w - 24.0, 24.0],
+        ui.get(&id),
+        title,
+    );
+    const ROW: f32 = 26.0;
+    for (n, (keys, what)) in mode_rows(mode).into_iter().enumerate() {
+        let ry = y + 36.0 + ROW * n as f32;
+        let keys = if UI_IDS.contains(&keys) {
+            ui.get(keys)
+        } else {
+            keys
+        };
+        let mut k = TextStyle::plain(look.gold, Some(12.0));
+        k.align = Align::Left;
+        l.add_styled_text(LAYER, [x + 12.0, ry, 96.0, ROW], keys, k);
+        let mut s = TextStyle::plain(look.bright, Some(12.0));
+        s.align = Align::Left;
+        l.add_styled_text(LAYER, [x + 112.0, ry, w - 124.0, ROW], ui.get(what), s);
     }
 }
 

@@ -23,6 +23,39 @@ calibrate_brake = "ブレーキを「{position}」にして、Aボタンを押�
 calibrate_off = "切"
 calibrate_release = "解除"
 calibrate_emergency = "非常"
+# ドリームキャスト版のデータで、コントロール画面にポートが描く操作一覧。
+controls_mode_0 = "キーボード A"
+controls_mode_1 = "キーボード B"
+controls_mode_2 = "キーボード C"
+controls_mode_3 = "キーボード D"
+controls_mode_4 = "ジョイパッド"
+controls_mode_5 = "ジョイスティック（ワンハンドル）"
+controls_mode_6 = "電車でGO!コントローラー"
+keys_down_up = "下・上"
+keys_right_left = "右・左"
+keys_power = "マスコン：進める・戻す"
+keys_brake = "ブレーキ：かける・ゆるめる"
+keys_power_hold = "マスコン：押している間その段、離すと切"
+keys_numpad_1_8 = "テンキー 1–8"
+keys_numpad_9 = "テンキー 9"
+keys_numpad_0 = "テンキー 0"
+keys_brake_notch = "ブレーキ：その段"
+keys_brake_eb = "非常ブレーキ"
+keys_brake_release = "ブレーキ解除"
+keys_one_lever = "ワンハンドル：マスコン側・ブレーキ側"
+keys_horn = "警笛"
+keys_enter = "決定、PROモード、ATS確認"
+keys_r = "自動運転（路線選択）"
+keys_esc = "ポーズ、キャンセル"
+joy_stick = "スティック"
+joy_levers = "レバー"
+joy_button_1 = "ボタン 1"
+joy_button_2 = "ボタン 2"
+joy_button_3 = "ボタン 3"
+joy_two_levers = "上下：マスコン、左右：ブレーキ"
+joy_one_lever = "ワンハンドル：手前でマスコン、奥でブレーキ"
+joy_controller_levers = "マスコンレバーとブレーキレバー"
+joy_horn_cancel = "警笛、キャンセル"
 setup_places = "場所"
 setup_empty = "このフォルダーは空か、読み込めません。"
 setup_keys = "上下キー 選択   Enter 開く・使う   Backspace 上のフォルダー   Esc 終了"
@@ -211,3 +244,22 @@ port_label = { rect = [0, 38, 12, 2], text = "ポート設定", align = "left", 
 quit = { rect = [0, 30, -1, 6], parts = [{ region = [92, 4, 406, 68], font = "display", text = "ゲーム終了" }, { region = [296, 75, 202, 18], align = "right", shared_group = "title.subtitles", text = "Quit Game" }] }
 calibrate = { rect = [0, 36, -1, 6], parts = [{ region = [92, 4, 406, 68], font = "display", text = "専用コントローラー設定" }, { region = [192, 75, 306, 18], align = "right", shared_group = "title.subtitles", text = "Controller Setup" }] }
 calibrate_6 = { rect = [0, 42, -1, 6], parts = [{ region = [3, 2, 53, 92], font = "display", text = "6" }, { region = [92, 4, 406, 68], font = "display", text = "専用コントローラー設定" }, { region = [192, 75, 306, 18], align = "right", shared_group = "title.subtitles", text = "Controller Setup" }] }
+
+# Data from the Dreamcast release: its cells for the control modes name its pad layouts
+# (ツーハンドル A–D, ワンハンドル A / B), which the port's modes do not follow; decided: the PC's
+# names (docs/re/dreamcast.md §15), as port text over its cells.
+[dreamcast.sheet.0x4fa]
+22 = { text = "キーボード A", align = "left", shared_group = "options.values", layout = "cell", group_outline = true }
+23 = { text = "キーボード B", align = "left", shared_group = "options.values", layout = "cell", group_outline = true }
+24 = { text = "キーボード C", align = "left", shared_group = "options.values", layout = "cell", group_outline = true }
+25 = { text = "キーボード D", align = "left", shared_group = "options.values", layout = "cell", group_outline = true }
+26 = { text = "ジョイパッド", align = "left", shared_group = "options.values", layout = "cell", group_outline = true }
+27 = { text = "ジョイスティック", align = "left", shared_group = "options.values", layout = "cell", group_outline = true }
+
+[dreamcast.sheet.0x4fb]
+22 = { text = "キーボード A", align = "left", shared_group = "options.values", layout = "cell", group_outline = true }
+23 = { text = "キーボード B", align = "left", shared_group = "options.values", layout = "cell", group_outline = true }
+24 = { text = "キーボード C", align = "left", shared_group = "options.values", layout = "cell", group_outline = true }
+25 = { text = "キーボード D", align = "left", shared_group = "options.values", layout = "cell", group_outline = true }
+26 = { text = "ジョイパッド", align = "left", shared_group = "options.values", layout = "cell", group_outline = true }
+27 = { text = "ジョイスティック", align = "left", shared_group = "options.values", layout = "cell", group_outline = true }

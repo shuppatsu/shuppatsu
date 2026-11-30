@@ -32,7 +32,9 @@ Keyed by the sprite's identity in the original:
   entry for the same sprite; with the PC's data `[dreamcast]` is ignored. It holds the
   Dreamcast's own sheets (`DREAMCAST_SHEETS` in `locale.rs`: the title items, the dialog
   texts, the name-entry legends, numbered as the import numbers them) and the shared sprites
-  whose Dreamcast art reads differently (options values, two screen headers).
+  whose Dreamcast art reads differently (options values, two screen headers). In
+  `[dreamcast.tbl]`, `0x49a = false` keeps a shared entry off the Dreamcast's different art
+  (it draws as it is).
 * `[station_plate]`: the English name of each vertical station plate, keyed by the plate's
   tilemap id (`0x4e1 = "Yokohama"`). These are not sprite overrides: they feed the horizontal
   plate layout below.
