@@ -7,6 +7,9 @@
 //! - `<tick> <notch> <brake>`: the oracle's notches, held from drive tick `tick` on.
 //! - `key <tick>[-<last>] <name>`: the key is down for the poll at the end of tick `tick`
 //!   (through `last`). Names: [`KEY_NAMES`].
+//! - `dkey <tick>[-<last>] <name>`: the same at drive tick `tick`, like the notch lines (in
+//!   `shuppatsu play`: the key is down while the drive's next tick is in the range, so it keeps
+//!   its place across screens that stop the drive, such as the station results).
 //! - `pad <tick> off` / `pad <tick> [<field>…]`: the gamepad as the poll at the end of `tick`
 //!   reads it, held until the next `pad` line; `off` = no pad. Fields left out are at rest:
 //!   `lx= ly= rx= ry= lt= rt=` (axis values, sticks +Y up, triggers 0..1), the buttons `a b x
@@ -35,6 +38,8 @@ pub struct Script {
     pub keys: Vec<(u64, u8)>,
     /// Per DIK code, the tick ranges (inclusive, sorted) it is held over.
     holds: BTreeMap<u8, Vec<(u64, u64)>>,
+    /// The same for `dkey` lines, in drive ticks.
+    drive_holds: BTreeMap<u8, Vec<(u64, u64)>>,
     /// `(tick, sample)`, sorted: the scripted gamepad from each tick on.
     pad: Vec<(u64, Option<PadSample>)>,
     /// `hint`: the hint device at the start.
@@ -83,6 +88,18 @@ fn key_name(code: u8) -> Option<&'static str> {
 }
 
 impl Script {
+    /// The keys of `dkey` lines down while drive tick `tick` is next, by DIK code.
+    pub fn drive_down_at(&self, tick: u64) -> [bool; 256] {
+        let mut down = [false; 256];
+        for (&code, ranges) in &self.drive_holds {
+            let i = ranges.partition_point(|&(from, _)| from <= tick);
+            if i > 0 && ranges[i - 1].1 >= tick {
+                down[usize::from(code)] = true;
+            }
+        }
+        down
+    }
+
     /// The keys down for the poll at the end of `tick`, by DIK code.
     pub fn down_at(&self, tick: u64) -> [bool; 256] {
         let mut down = [false; 256];
@@ -130,13 +147,19 @@ pub fn parse_script(text: &str) -> Result<Script> {
         let v: Vec<&str> = line.split_whitespace().collect();
         let at = || format!("line {}", n + 1);
         match v[..] {
-            ["key", t, k] => {
+            [which @ ("key" | "dkey"), t, k] => {
                 let code = key_code(k).with_context(|| format!("{}: unknown key {k}", at()))?;
                 // `key <from>-<to> name` holds the key over a range of ticks.
                 let (from, to) = t.split_once('-').unwrap_or((t, t));
-                let from = from.parse().with_context(at)?;
-                let to = to.parse().with_context(at)?;
-                s.hold(from, to, code);
+                let from: u64 = from.parse().with_context(at)?;
+                let to: u64 = to.parse().with_context(at)?;
+                if which == "key" {
+                    s.hold(from, to, code);
+                } else {
+                    let ranges = s.drive_holds.entry(code).or_default();
+                    let i = ranges.partition_point(|&(f, _)| f <= from);
+                    ranges.insert(i, (from, to));
+                }
             }
             ["pad", t, ref fields @ ..] => {
                 let sample = parse_pad(fields).with_context(at)?;
@@ -151,7 +174,7 @@ pub fn parse_script(text: &str) -> Result<Script> {
                 b.parse().with_context(at)?,
             )),
             _ => bail!(
-                "{}: expected `tick notch brake`, `key tick name`, `pad tick …` or `hint device`",
+                "{}: expected `tick notch brake`, `key tick name`, `dkey tick name`, `pad tick …` or `hint device`",
                 at()
             ),
         }
@@ -406,6 +429,15 @@ impl InputLog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `dkey` lines are held by drive tick, apart from the `key` lines.
+    #[test]
+    fn drive_keys() {
+        let s = parse_script("dkey 10-12 enter\nkey 10 space\n").unwrap();
+        assert!(s.drive_down_at(11)[0x1c] && !s.drive_down_at(13)[0x1c]);
+        assert!(!s.drive_down_at(10)[0x39]);
+        assert!(!s.down_at(11)[0x1c] && s.down_at(10)[0x39]);
+    }
 
     #[test]
     fn key_ranges_and_lookup() {

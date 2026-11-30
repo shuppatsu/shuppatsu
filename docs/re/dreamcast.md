@@ -267,7 +267,7 @@ palettes 128..255).
 - **PC-only sprites**: done or moot: the calibration screen's and the result monitor (§16),
   the plate arrow (no plates, §14), the replay mark (the port has no replays yet).
 - **Next**: the rest of the play-through (lever check, intro, ending, rankings and name entry,
-  coupling; §17), the station result's monitor view (§16).
+  coupling; §17).
 
 ## 11. The front end against the PC's
 
@@ -445,12 +445,14 @@ palettes 128..255).
   the titles and the step's instruction (`ui.calibrate_*`, `front::calibrate::PortText`).
 - **Controller-mode diagram** — 0x558 gets `[dreamcast.tbl]` English like the six pad
   diagrams (§15).
-- **Station result's 3D monitor view** — open. The port draws it at the PC's place (render
-  task 0x425680: centre (90, 240), half (76, 80)), so on Dreamcast data it sits left of and above
-  the Dreamcast's frame (0x40, 0x80). The Dreamcast's counterpart of the view set-up is not
-  found yet (no call with those values or the orbit view's (336, 240, 160, 156); the result
-  screen DC 0x4160c and the mask quads DC 0x56fb4 read the screen-position offsets, the view
-  code does not obviously).
+- **Station result's 3D monitor view** — confirmed (listing of DC 0x73554..0x7364a). The result
+  render step calls the view set-up three times, as the PC's 0x425680: the orbit view with the
+  PC's (336, 240, 160, 156) (shifted immediates), the full screen with (248, 200, 248, 200),
+  and the monitor with (0x5a, 0x54 << 1, 0x4c, 0x50): centre (90, 168) where the PC has (90,
+  240), the same 496 × 400 virtual units. Port: `ResultTables::monitor_viewport`. With it the
+  view's top meets the Dreamcast frame's (0x40, 0x80); horizontally the view (x 18..214 at
+  640 × 480) starts 46 px left of the frame, both as the Dreamcast's code gives them (no mask
+  over it found; the 80-px side masks of DC 0x56fb4 belong to another scene, DC 0x55cbc).
 
 ## 17. The rules on the Dreamcast's data
 

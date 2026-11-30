@@ -1397,8 +1397,9 @@ impl Play {
     fn poll(&mut self) -> ButtonState {
         let tick = self.ticks;
         let mut down = self.script.down_at(tick);
-        for (d, &held) in down.iter_mut().zip(&self.down) {
-            *d |= held;
+        let drive = self.script.drive_down_at(self.drive.tick_count());
+        for ((d, &held), &by_drive) in down.iter_mut().zip(&self.down).zip(&drive) {
+            *d |= held | by_drive;
         }
         if self.script.has_pad() {
             self.controls.feed_pad(self.script.pad_at(tick));

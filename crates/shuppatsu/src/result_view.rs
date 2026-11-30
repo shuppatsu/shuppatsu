@@ -6,8 +6,8 @@
 use glam::{Mat4, Vec3};
 use shuppatsu_engine::stop_replay::StopRecord;
 use shuppatsu_formats::result_camera::{
-    self, CouplingFlags, MONITOR_VIEWPORT, ORBIT_VIEWPORT, PlatformSet, ResultCamera, ResultTables,
-    ResultViewport, STOPPED_BELOW_M, TrainSet,
+    self, CouplingFlags, ORBIT_VIEWPORT, PlatformSet, ResultCamera, ResultTables, ResultViewport,
+    STOPPED_BELOW_M, TrainSet,
 };
 use shuppatsu_formats::traffic::{CarModel, TrainModels};
 use shuppatsu_render::{Camera, FrameGeometry, PartLibrary, Projection, Renderer, SubView};
@@ -179,7 +179,7 @@ impl ResultView {
     ) {
         let views = [
             (ORBIT_VIEWPORT, self.orbit_camera(alpha), true),
-            (MONITOR_VIEWPORT, self.monitor_camera(), false),
+            (self.tables.monitor_viewport, self.monitor_camera(), false),
         ];
         for (vp, cam, clear) in views {
             let sub = sub_view(&vp, canvas, square_pixels, clear);
@@ -236,6 +236,7 @@ mod tests {
 
     #[test]
     fn monitor_sits_inside_the_frame_sprite() {
+        use shuppatsu_formats::result_camera::MONITOR_VIEWPORT;
         // At 640×480 the monitor view is pixels (18.1, 192)–(214.2, 384); the frame sprite
         // (tbl 0x25e) is placed at (16, 192).
         let s = sub_view(&MONITOR_VIEWPORT, [0.0, 0.0, 640.0, 480.0], false, false);

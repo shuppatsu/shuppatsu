@@ -3,8 +3,8 @@
 //! run is checked for sanity (no panic, finite and monotonic state, bounded time).
 //!
 //! `AUTOPILOT_TRACE=<stage>/<difficulty>:<n>` prints a run's cab state every n ticks;
-//! `AUTOPILOT_SCRIPT=<stage>/<difficulty>:<file>` writes its inputs up to the first arrival as
-//! a `shuppatsu play --inputs` script (a headless run to a station result).
+//! `AUTOPILOT_SCRIPT=<stage>/<difficulty>:<file>` writes its inputs as a `shuppatsu play
+//! --inputs` script (a headless run through the station results to the stage's end).
 //!
 //! Needs `SHUPPATSU_DATA_DIR`; skips when unset. The full soak is `#[ignore]`d; run it in release:
 //!
@@ -109,8 +109,8 @@ fn run_stage(data: &Data, stage: usize, difficulty: usize) -> RunReport {
     let mut prev_odo = d.train().odometer;
     let mut rewound = false;
     // AUTOPILOT_SCRIPT=<stage>/<difficulty>:<file> writes that run's inputs as a `shuppatsu play
-    // --inputs` script up to its first arrival (notch lines on change, Space for the horn,
-    // Enter for confirm): a headless run that reaches the first station result.
+    // --inputs` script (notch lines on change, `dkey` Space for the horn and Enter for confirm,
+    // all by drive tick, so they keep their places across the station results).
     let script_to = std::env::var("AUTOPILOT_SCRIPT").ok().and_then(|v| {
         let (run, file) = v.split_once(':')?;
         let (s, k) = run.split_once('/')?;
@@ -150,21 +150,15 @@ fn run_stage(data: &Data, stage: usize, difficulty: usize) -> RunReport {
                 last_notch = Some((input.power, input.brake));
             }
             if input.horn_held {
-                let _ = writeln!(script, "key {tick} space");
+                let _ = writeln!(script, "dkey {tick} space");
             }
             if input.confirm_pressed {
-                let _ = writeln!(script, "key {tick} enter");
+                let _ = writeln!(script, "dkey {tick} enter");
             }
         }
         let t = d.tick(input);
         rep.ticks += 1;
-        if let Some(file) = script_to.as_deref()
-            && t.events.iter().any(|e| matches!(e, RuleEvent::Arrived(_)))
-            && !script.is_empty()
-        {
-            std::fs::write(file, std::mem::take(&mut script)).expect("write the script");
-            eprintln!("wrote {file} (arrived at tick {})", rep.ticks);
-        }
+
         ap.observe(&t);
         if t.segment_started {
             ap.reset_stop();
@@ -285,6 +279,10 @@ fn run_stage(data: &Data, stage: usize, difficulty: usize) -> RunReport {
     }
     rep.continues = d.rules().continues;
     rep.remaining_s = d.rules().remaining_s;
+    if let Some(file) = script_to {
+        std::fs::write(&file, script).expect("write the script");
+        eprintln!("wrote {file}: {:?} after {} ticks", rep.outcome, rep.ticks);
+    }
     rep
 }
 
@@ -448,4 +446,20 @@ fn autopilot_drives_stage_0() {
     print_table(std::slice::from_ref(&r));
     check(std::slice::from_ref(&r));
     assert!(!r.stop_errors.is_empty(), "{r:?}");
+}
+
+/// `AUTOPILOT_SCRIPT=<stage>/<difficulty>:<file>`: drives that run alone and writes its script.
+#[test]
+#[ignore]
+fn autopilot_writes_a_script() {
+    let Some(data) = data() else { return };
+    let Some((stage, difficulty)) = std::env::var("AUTOPILOT_SCRIPT").ok().and_then(|v| {
+        let (s, k) = v.split_once(':')?.0.split_once('/')?;
+        Some((s.parse().ok()?, k.parse().ok()?))
+    }) else {
+        eprintln!("skipped: AUTOPILOT_SCRIPT not set");
+        return;
+    };
+    let r = run_stage(&data, stage, difficulty);
+    print_table(std::slice::from_ref(&r));
 }

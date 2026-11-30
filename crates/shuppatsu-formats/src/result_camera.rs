@@ -77,6 +77,14 @@ pub const MONITOR_VIEWPORT: ResultViewport = ResultViewport {
     aspect: 1.0,
 };
 
+/// The Dreamcast release's monitor view: centre (90, 168), the PC's otherwise (DC 0x735cc: the
+/// view call takes 0x5a, 0x54 << 1, 0x4c, 0x50 where the orbit and full-screen calls beside it
+/// take the PC's values; docs/re/dreamcast.md §16).
+pub const DC_MONITOR_VIEWPORT: ResultViewport = ResultViewport {
+    centre: [90.0, 168.0],
+    ..MONITOR_VIEWPORT
+};
+
 /// One orbit key.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct OrbitKey {
@@ -235,6 +243,9 @@ pub struct ResultTables {
     pub keys: [[OrbitKey; 3]; 2],
     pub train_offsets: Vec<f32>,
     pub stage_rows: Vec<i32>,
+    /// The monitor view: [`MONITOR_VIEWPORT`], or for an import of the Dreamcast release
+    /// [`DC_MONITOR_VIEWPORT`].
+    pub monitor_viewport: ResultViewport,
 }
 
 impl ResultTables {
@@ -260,6 +271,11 @@ impl ResultTables {
             train_offsets: (0..TRAIN_OFFSET_COUNT)
                 .map(|i| offsets.f32(4 * i))
                 .collect::<Result<_>>()?,
+            monitor_viewport: if crate::dreamcast::exe::is_synthesized(exe) {
+                DC_MONITOR_VIEWPORT
+            } else {
+                MONITOR_VIEWPORT
+            },
             stage_rows: (0..STAGE_COUNT)
                 .map(|i| rows.i32(4 * i))
                 .collect::<Result<_>>()?,
@@ -401,6 +417,7 @@ mod tests {
         let set = [key(1.0, 1.0), key(2.0, 2.0), key(3.0, 3.0)];
         ResultTables {
             keys: [set, set],
+            monitor_viewport: MONITOR_VIEWPORT,
             train_offsets: vec![0.0, 0.98],
             stage_rows: (0..20).collect(),
         }
