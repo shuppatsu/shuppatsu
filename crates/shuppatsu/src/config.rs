@@ -636,6 +636,7 @@ mod tests {
         ("exit_no_to_menu", true),
         ("movie_in_menu", true),
         ("unique_routes", true),
+        ("pc_start_times", false),
     ];
 
     #[test]

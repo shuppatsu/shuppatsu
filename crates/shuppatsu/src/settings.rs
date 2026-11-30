@@ -190,6 +190,10 @@ settings! {
     /// table repeats stage 2 four times, shows one row; off = the original's four identical
     /// rows.
     unique_routes = true;
+    /// On Dreamcast data: the easiest difficulty starts (and continues) with the PC's time,
+    /// 50 s more than the Dreamcast's 30 / 40 s (dreamcast.md §17); off (default) = the
+    /// Dreamcast's own. No effect on PC data.
+    pc_start_times = false;
 
     @levels {
         /// Samples per pixel of the 3D view, with alpha to coverage for the colour-keyed

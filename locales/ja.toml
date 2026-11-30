@@ -225,6 +225,8 @@ movie_in_menu = "メニューにムービー"
 movie_in_menu_desc = "タイトルメニューの6番目に「LOVE特急こまち」（こまちムービー）を表示"
 unique_routes = "路線の重複なし"
 unique_routes_desc = "電車選択で同じ電車を1回だけ表示（2つ目の東北路線は同じ電車が4回並ぶ）"
+pc_start_times = "PC版の持ち時間"
+pc_start_times_desc = "ドリームキャスト版のデータで、いちばん易しい難易度の持ち時間を30〜40秒からPC版の80〜90秒に"
 
 # The options list's seventh row (front/options.rs `add_port_rows`: a copy of label 0's cell,
 # コントロール, under the sheets). Laid out like the art it replaces, so it has the size and

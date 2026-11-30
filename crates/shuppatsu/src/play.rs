@@ -112,6 +112,28 @@ struct Tables {
     result: ResultTables,
 }
 
+/// Setting `pc_start_times`: the PC's difficulty-0 start time (0x4599b0) is the Dreamcast's
+/// (DC 0xa3c00) plus 50 s at all 20 stages (80 / 90 s for 30 / 40 s); the other difficulties
+/// are equal (docs/re/dreamcast.md §17).
+const PC_EASY_START_EXTRA_S: i16 = 50;
+
+impl Tables {
+    fn read(exe: &Exe<'_>, settings: &crate::settings::Settings) -> Result<Self> {
+        let mut rules = RuleTables::read(exe)?;
+        if settings.pc_start_times && shuppatsu_formats::dreamcast::exe::is_synthesized(exe) {
+            for row in &mut rules.start_time_s.0 {
+                row[0] += PC_EASY_START_EXTRA_S;
+            }
+        }
+        Ok(Self {
+            train: TrainTables::read(exe)?,
+            rules,
+            stages: StageTables::read(exe)?,
+            result: ResultTables::read(exe)?,
+        })
+    }
+}
+
 fn start_drive(tables: &Tables, opts: &PlayOptions, station: usize) -> Result<Drive> {
     let drive = new_drive(tables, (opts.stage, opts.difficulty, station))?;
     log_start(opts, &drive, station);
@@ -201,17 +223,13 @@ pub fn load_scene_ahead(
     data.texture_pack = opts.locale.texture_pack.clone();
     let key = scene_key("", opts);
     let (stage, difficulty, station) = (opts.stage, opts.difficulty, opts.station);
+    let run_settings = opts.settings;
     let subtitles = (opts.settings.subtitles && opts.locale.active())
         .then(|| (opts.locale.lang.clone(), opts.locale.dir.clone()));
     let job = std::thread::spawn(move || {
         let exe_bytes = data.exe()?;
         let exe = Exe::parse(&exe_bytes)?;
-        let tables = Tables {
-            train: TrainTables::read(&exe)?,
-            rules: RuleTables::read(&exe)?,
-            stages: StageTables::read(&exe)?,
-            result: ResultTables::read(&exe)?,
-        };
+        let tables = Tables::read(&exe, &run_settings)?;
         let drive = new_drive(&tables, (stage, difficulty, station))?;
         let (_, vis, settings, geometry, stage, pack) = key;
         let key = (
@@ -440,12 +458,7 @@ impl Play {
         bank.set_upscale(opts.settings.hud_upscale);
         let exe_bytes = data.exe()?;
         let exe = Exe::parse(&exe_bytes)?;
-        let tables = Tables {
-            train: TrainTables::read(&exe)?,
-            rules: RuleTables::read(&exe)?,
-            stages: StageTables::read(&exe)?,
-            result: ResultTables::read(&exe)?,
-        };
+        let tables = Tables::read(&exe, &opts.settings)?;
         let tolerance_m = tables
             .rules
             .stop_tolerance_m
@@ -2074,6 +2087,42 @@ mod tests {
     impl<T> BankOf for (SpriteBank, T) {
         fn bank(self) -> SpriteBank {
             self.0
+        }
+    }
+
+    /// Setting `pc_start_times` adds 50 s to difficulty 0 on Dreamcast data and changes nothing
+    /// on PC data; the other difficulties never change. Needs `SHUPPATSU_DATA_DIR`.
+    #[test]
+    fn pc_start_times_only_on_dreamcast_data() {
+        if std::env::var_os("SHUPPATSU_DATA_DIR").is_none() {
+            eprintln!("skipped: SHUPPATSU_DATA_DIR not set");
+            return;
+        }
+        let data = GameData::from_env().unwrap();
+        let exe_bytes = data.exe().unwrap();
+        let exe = Exe::parse(&exe_bytes).unwrap();
+        let mut on = crate::settings::Settings::default();
+        assert!(!on.pc_start_times, "off by default");
+        on.pc_start_times = true;
+        let base = Tables::read(&exe, &crate::settings::Settings::default()).unwrap();
+        let with = Tables::read(&exe, &on).unwrap();
+        let dreamcast = shuppatsu_formats::dreamcast::exe::is_synthesized(&exe);
+        for (s, (a, b)) in base
+            .rules
+            .start_time_s
+            .0
+            .iter()
+            .zip(&with.rules.start_time_s.0)
+            .enumerate()
+        {
+            let extra = if dreamcast { PC_EASY_START_EXTRA_S } else { 0 };
+            assert_eq!(b[0], a[0] + extra, "stage {s}");
+            assert_eq!(a[1..], b[1..], "stage {s}");
+            assert!(
+                [80, 90].contains(&b[0]) || !dreamcast,
+                "stage {s}: {}",
+                b[0]
+            );
         }
     }
 

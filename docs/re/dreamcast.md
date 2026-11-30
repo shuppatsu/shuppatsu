@@ -464,7 +464,8 @@ palettes 128..255).
   4599b0..459a50, every other rules and physics table equals the PC's), whose difficulty-0
   column is 30 / 40 s on the Dreamcast for the PC's 80 / 90 s. Its run start (DC 0x393e4) and
   continue (DC 0x39e10) read that table at `[stage][difficulty]` as the PC's 0x40d040 /
-  0x40d930 do, so it is the Dreamcast's own tuning, kept.
+  0x40d930 do, so it is the Dreamcast's own tuning, kept; setting `pc_start_times` (off by
+  default) gives the PC's times instead (docs/settings.md).
 - **Play-through** — `AUTOPILOT_SCRIPT=<stage>/<difficulty>:<file>` writes the autopilot's
   inputs up to its first arrival as a `shuppatsu play --inputs` script; replayed on an import
   (stage 0, difficulty 0) it reaches the line's end ("Full line clear!") and the station
