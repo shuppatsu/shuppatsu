@@ -387,11 +387,11 @@ name = "English"
 # ---------------------------------------------------------------------------------------------
 # Continue, run end (menus.md §10, §11.3)
 
-0x24a = { region = [0, 0, 160, 32], text = "Keep going?" }      # 運転継続? (CONTINUE stays), 160×48
+0x24a = { region = [0, 0, 160, 32], shadow_ink = [0, 3, 160, 13], shadow = [2, 2, "extrude"], text = "Keep going?" }      # 運転継続? (CONTINUE stays), 160×48
 0x24d = "Resuming"                   # 運転再開 continue chosen, 160×32
 0x3f8 = { region = [3, 22, 170, 84], text = "Press START\nto continue!" }    # スタートボタンを押して下さい (コンティニュー スタート)
-0x250 = { region = [0, 0, 160, 32], text = "Run Halted" }       # 運転中止 (GAME OVER stays), 160×48
-0x251 = { region = [0, 0, 160, 32], text = "Run Complete" }     # 運転終了 (GAME OVER stays), 160×48
+0x250 = { region = [0, 0, 160, 32], shadow_ink = [0, 3, 160, 13], shadow = [2, 2, "extrude"], text = "Run Halted" }       # 運転中止 (GAME OVER stays), 160×48
+0x251 = { region = [0, 0, 160, 32], shadow_ink = [0, 3, 160, 13], shadow = [2, 2, "extrude"], text = "Run Complete" }     # 運転終了 (GAME OVER stays), 160×48
 0x3fd = { region = [3, 22, 188, 84], text = "A railfan's\ndream run!" }     # 鉄ちゃん感動です! grade 100
 0x3fb = { region = [3, 22, 188, 84], text = "Superb\ndriving!" }            # 素晴らしい運転でした! grade ≥ 90
 # Not traced (likely unused on PC):
@@ -707,6 +707,18 @@ name = "English"
 0x317 = "Expert"                     # 特級 (5)
 0x549 = { parts = [{ region = [8, 1, 32, 14], group = "tag", text = "Shizukuishi" }, { region = [8, 17, 32, 14], group = "tag", text = "Stops" }] }   # 雫石停車 tag, 48×32: panel x 3–44 inside its frame, side marks x 4–7 / 40–43 and the divider at rows 13–20 stay; 雫石 y 2–14, 停車 y 18–30 (measured)
 0x548 = { parts = [{ region = [8, 1, 32, 14], group = "tag", text = "Shizukuishi" }, { region = [8, 17, 32, 14], group = "tag", text = "Passes" }] }  # 雫石通過 tag, 48×32: as 0x549
+
+# The attract screen's line list (menus.md §2.5, 0x403da0 slot 7), 160×192: six 32-px rows of
+# italic white kanji with a drop shadow over blue diagonal stripes (y 16–31 of each row, which
+# would outnumber the strokes: the colours and shadow are read from each row's band above them).
+0x122 = { group = "lines", parts = [
+  { region = [0, 0, 160, 32], shadow_ink = [0, 3, 160, 13], shadow = [2, 2, "extrude"], text = "Tōkaidō Main Line" },     # 東海道本線
+  { region = [0, 32, 160, 32], shadow_ink = [0, 35, 160, 13], shadow = [2, 2, "extrude"], text = "Yamanote Line" },        # 山手線
+  { region = [0, 64, 160, 32], shadow_ink = [0, 67, 160, 13], shadow = [2, 2, "extrude"], text = "Ōu Main Line" },         # 奥羽本線
+  { region = [0, 96, 160, 32], shadow_ink = [0, 99, 160, 13], shadow = [2, 2, "extrude"], text = "Tazawako Line" },        # 田沢湖線
+  { region = [0, 128, 160, 32], shadow_ink = [0, 131, 160, 13], shadow = [2, 2, "extrude"], text = "Hokuhoku Line" },       # ほくほく線
+  { region = [0, 160, 160, 32], shadow_ink = [0, 163, 160, 13], shadow = [2, 2, "extrude"], text = "Keihin-Tōhoku Line" },  # 京浜東北線
+] }
 
 # ---------------------------------------------------------------------------------------------
 # Records / ranking (menus.md §5, §11.2)

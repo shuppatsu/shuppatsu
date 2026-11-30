@@ -587,7 +587,7 @@ module-level `#![allow(dead_code)]` until these calls exist; remove it then.
 
 ## Coverage of `en.toml`
 
-600 sprite entries (484 tilemaps and 116 string-sheet labels), 65 station-plate names and 30
+601 sprite entries (485 tilemaps and 116 string-sheet labels), 65 station-plate names and 30
 landmark names.
 
 * HUD: time labels, remaining time, line/vehicle plates (15), distance-panel headers (m and
@@ -596,7 +596,9 @@ landmark names.
   4-lamp, repeater, emergency: 37), every sign caption (27), station captions/banners and
   departure words, 85 station names (plain and highlighted), the 30 landmarks (`[landmark]`,
   under the kanji) and 通過, the progress strips, all-clear, emergency-brake, time-up and its
-  9 advice balloons, the coupling bonus game and the EF63 bonus game's shock meter (衝撃メーター,
+  9 advice balloons, the attract screen's line list (0x122; its blue stripes are not kept, the
+  text has a 2-px extruded shadow instead so it reads over the white of the picture), the
+  coupling bonus game and the EF63 bonus game's shock meter (衝撃メーター,
   合格範囲, 危険), the 13 stage-intro caption cards (0x39b–0x3a7,
   scene.md §9).
 * Screens: station result rows, continue, run end (both grades), report card, lever check,
@@ -626,6 +628,23 @@ Not catalogued, on purpose:
 
 Regions marked `(est.)` in `en.toml` were measured by eye and should be checked in the running
 game.
+
+### Finding untranslated sprites
+
+`SHUPPATSU_SPRITES_SEEN=<file>` (debug aid, headless `--shot` runs: the menus and `play`) writes
+every sprite the run showed, one line each: tilemap, sub-rectangle, the first tick and whether
+the catalogue translated it (`translated`) or the original art was drawn (`art`). Whole runs of
+every stage come from the engine autopilot (`AUTOPILOT_SCRIPT`, dreamcast.md §17); with the
+menu scripts and both releases' data, the sprites that were only ever `art` are the list to
+look through. Survey 2026-11-30 (all 20 stages at difficulty 0 on PC and Dreamcast data, and on
+PC data the attract, title, options, controls, calibration, lever check, route select, records and
+name entry): 444 tilemaps drawn as art, all pictures, digits, gauges, Latin art or the
+by-design cases above (station plates and landmark plates with the English under them, the
+route diagrams, the E3 coupling animation, the name-entry wheel, the 3000番台 badge 0x123 /
+0x443 of the title logo), except the attract screen's line list 0x122, now catalogued, and
+the shock meter 0x2da (the `grid` backdrop). Two left on purpose: 終 (0x289, the name-entry
+wheel's end key, whose legend おわり is already "End") and the 3000番台 badge (product
+branding, like the title logo).
 
 ## Staff roll
 
