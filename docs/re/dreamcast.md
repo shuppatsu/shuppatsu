@@ -264,7 +264,7 @@ palettes 128..255).
 - **Controls page**: §15. **done**
 - **Data tests**: Dreamcast expectations; all pass on an import but the presentation test of
   the uncommitted work in progress.
-- **Next**: the station caption (§14); the PC-only sprites (the plate arrow is moot, §14); a
+- **Next**: the PC-only sprites (the plate arrow is moot, §14); a
   play-through of every screen.
 
 ## 11. The front end against the PC's
@@ -391,22 +391,22 @@ palettes 128..255).
   0x711e0, 0x70df8, 0x70bfc). The search had aligned the widened part wrongly (the wiper
   geometry came out garbled); the tool now leaves it out and gives the PC's bytes as `const`
   records (`WIDENED`).
-- **Station caption** — likely, open. The Dreamcast's caption set-up (DC 0x3d7b0, the PC's
-  0x410450) takes the position as parameters and centres the caption (x = 0x100 − width / 2,
-  + 0x40) when x < 0, at y + 0x18; the PC places it at the per-mode (80, 112) of 0x466ec8 /
-  0x466ed8, which stay unmapped (the port reads 0 there). Arguments (listing of DC 0x3d7b0
-  and its call at DC 0x384b4, `scripts/ghidra/ListingAt.java`): r4 the station-name id
-  (≤ 0x5c), r5 the caption kind with flag 0x10, r6 x, r7 y, then a duration on the stack
-  (0x58 there). That caller (DC 0x3841c) passes x = a running value − (distance + 0x96) and
-  y 0x10: on the Dreamcast that caption moves across the top of the screen, a different
-  presentation from the PC's fixed one; DC 0x31b7c passes −1 everywhere (centred). The
-  other callers (pools DC 0x388a4 and the task pointer at DC 0xd0d30) are not read yet.
+- **Station caption** — likely. The Dreamcast's caption (DC 0x3d7b0, slots 0x36..0x38, the
+  PC's 0x410450) is rebuilt like the banner (DC 0x3dabc, the PC's 0x410720: the same word-width
+  table and checks): it takes the position as arguments and for x < 0 centres the line (x =
+  0x100 − width / 2, + 0x40), at y + 0x18. Arguments (listing of DC 0x3d7b0 and its call at DC
+  0x384b4, `scripts/ghidra/ListingAt.java`): r4 the station-name id (≤ 0x5c), r5 the kind with
+  flag 0x10, r6 x, r7 y, then the duration on the stack (0x58). At a station (DC 0x3841c) x is
+  the train's position − (the stop + 150 m), negative until 150 m past the stop, and y 0x10:
+  centred at y 40. The PC places it at the per-mode (80, 112) of 0x466ec8 / 0x466ed8. Port: an
+  import's caption position is (−1, 0x10) (`cab_hud`), and a negative x centres the caption as
+  the Dreamcast does (`captions`). The other callers (DC 0x31b7c with −1 everywhere, the pool at
+  DC 0x388a4) are not read.
 - **Station plates** — confirmed. The Dreamcast has none: its HUD table has no rows for the
   PC's slots 0x83..0x86 ("from" plate, arrow 0x4b8, "next stop" plate; the map places them
   off the canvas, §3.5), the vertical plate sprites (PC 0x4b9..) have no Dreamcast
   counterpart, and nothing like the PC's plate update 0x40f780 occurs in its code. An import
   reads every plate as none (`cab_hud`), so the English horizontal plates are not used.
-- **Still open**: the station caption above.
 
 ## 15. The controls page
 

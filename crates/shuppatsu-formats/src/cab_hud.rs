@@ -245,7 +245,14 @@ impl CabTables {
                 STAR_CODE_LEN,
                 STAR_SLOTS * STAR_ROWS,
             )?),
-            caption_pos: pos(exe, CAPTION_POS)?,
+            // The Dreamcast's caption takes its position as arguments (DC 0x3d7b0); at a
+            // station they are x < 0 (centred) and y 0x10 (DC 0x3841c, docs/re/dreamcast.md
+            // §14), where the PC reads the per-mode (80, 112) of 0x466ec8 / 0x466ed8.
+            caption_pos: if crate::dreamcast::exe::is_synthesized(exe) {
+                (-1, 0x10)
+            } else {
+                pos(exe, CAPTION_POS)?
+            },
             time_up_advice_pos: pos(exe, TIME_UP_ADVICE_POS)?,
             dial_pos: pos(exe, DIAL_POS)?,
             digital_pos: pos(exe, DIGITAL_POS)?,

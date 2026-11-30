@@ -44,6 +44,8 @@ const CENTRE_HALF: i16 = 0x100;
 const TOP_Y: i16 = 0x28;
 /// Width of 駅 before the word (0x410450 / 0x410720).
 const STATION_WORD_W: i16 = 0x20;
+/// The Dreamcast's caption sits this far below its y argument (DC 0x3d7b0, `y + 0x18`).
+const DC_CAPTION_DROP: i16 = 0x18;
 
 /// The approach HUD (0x40c4e0, state 0x856d68): caption at 50 m into the leg (f32 50.0 at
 /// 0x4594c8 against 0x84c40c), banner at `f5 + 150` m, caption again at `f5 + 50`, done at
@@ -605,25 +607,50 @@ impl Captions {
         for s in SLOT_CAPTION..SLOT_CAPTION + 3 {
             slots::clear(layer, s);
         }
-        let (x, y) = self.defs.caption_pos;
         let w = name.width as i16;
+        // Data from the Dreamcast release (docs/re/dreamcast.md §14): its caption (DC 0x3d7b0)
+        // takes a position and, for x < 0, centres the line as the banner does, y + 0x18 down;
+        // at a station its x stays negative, so the import's position is (−1, 0x10).
+        let centred = self.defs.caption_pos.0 < 0;
+        let (x, y) = if centred {
+            let word_w = BANNER_WORD_W.get(k).copied().unwrap_or(0x40);
+            let total = w + word_w + if k != 3 { STATION_WORD_W } else { 0 };
+            let origin = self.defs.origin;
+            (
+                origin.0 + CENTRE_X + CENTRE_HALF - total / 2,
+                origin.1 + self.defs.caption_pos.1 + DC_CAPTION_DROP,
+            )
+        } else {
+            self.defs.caption_pos
+        };
         slots::place(layer, SLOT_CAPTION, x, y, 3, 4);
         if k != KIND_NONE {
             slots::place(layer, SLOT_CAPTION + 1, x + w, y, 3, 4);
         }
-        slots::place(layer, SLOT_CAPTION + 2, x + w + STATION_WORD_W, y, 3, 4);
+        // The Dreamcast's word follows the name directly when there is no 駅.
+        let word_x = if centred && k == KIND_NONE {
+            x + w
+        } else {
+            x + w + STATION_WORD_W
+        };
+        slots::place(layer, SLOT_CAPTION + 2, word_x, y, 3, 4);
         let images = [
             name.plain as i16,
             self.defs.caption_station,
             self.defs.caption_words.get(k).copied().unwrap_or(-1),
         ];
-        // Left-aligned from the caption's x, with the same margin on the right.
+        // Left-aligned from the caption's x, with the same margin on the right; centred where
+        // the caption is.
         let (fx, fy) = (f32::from(x), f32::from(y));
-        let rect = [fx, fy, 640.0 - 2.0 * fx, 0.0];
+        let (rect, align) = if centred {
+            ([0.0, fy, 640.0, 0.0], Align::Center)
+        } else {
+            ([fx, fy, 640.0 - 2.0 * fx, 0.0], Align::Left)
+        };
         let line = self
             .one_line
             .as_ref()
-            .and_then(|o| o.line(id, k, false, rect, Align::Left));
+            .and_then(|o| o.line(id, k, false, rect, align));
         self.caption = Some(Task::new(images, kind, duration, odometer).with_line(line));
         self.allowed = true;
     }
@@ -785,6 +812,23 @@ mod tests {
             home_signal_m: 300,
             odometer: 0.0,
         }
+    }
+
+    /// Data from the Dreamcast release: the caption centred as the banner, 0x18 below its y.
+    #[test]
+    fn a_negative_caption_x_centres_it() {
+        let mut c = Captions::new(CaptionDefs {
+            caption_pos: (-1, 0x10),
+            ..defs()
+        });
+        let mut layer = SpriteLayer::default();
+        c.caption(&mut layer, 1, KIND_STOP, 20, 0.0);
+        // 96 (name) + 0x40 (停車, kind 5) + 0x20 (駅) wide, centred on 0x140.
+        let x = 0x140 - (96 + 0x40 + 0x20) / 2;
+        let at = |s: usize| (layer.slots[s].x, layer.slots[s].y);
+        assert_eq!(at(SLOT_CAPTION), (x, 0x28));
+        assert_eq!(at(SLOT_CAPTION + 1), (x + 96, 0x28));
+        assert_eq!(at(SLOT_CAPTION + 2), (x + 96 + 0x20, 0x28));
     }
 
     #[test]
