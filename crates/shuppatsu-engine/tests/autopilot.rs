@@ -2,6 +2,10 @@
 //! finishing stations and continuing after game overs the way the game's menus do, while the
 //! run is checked for sanity (no panic, finite and monotonic state, bounded time).
 //!
+//! `AUTOPILOT_TRACE=<stage>/<difficulty>:<n>` prints a run's cab state every n ticks;
+//! `AUTOPILOT_SCRIPT=<stage>/<difficulty>:<file>` writes its inputs up to the first arrival as
+//! a `shuppatsu play --inputs` script (a headless run to a station result).
+//!
 //! Needs `SHUPPATSU_DATA_DIR`; skips when unset. The full soak is `#[ignore]`d; run it in release:
 //!
 //! ```text
@@ -104,6 +108,17 @@ fn run_stage(data: &Data, stage: usize, difficulty: usize) -> RunReport {
     }
     let mut prev_odo = d.train().odometer;
     let mut rewound = false;
+    // AUTOPILOT_SCRIPT=<stage>/<difficulty>:<file> writes that run's inputs as a `shuppatsu play
+    // --inputs` script up to its first arrival (notch lines on change, Space for the horn,
+    // Enter for confirm): a headless run that reaches the first station result.
+    let script_to = std::env::var("AUTOPILOT_SCRIPT").ok().and_then(|v| {
+        let (run, file) = v.split_once(':')?;
+        let (s, k) = run.split_once('/')?;
+        let this = s.parse::<usize>().ok()? == stage && k.parse::<usize>().ok()? == difficulty;
+        this.then(|| file.to_owned())
+    });
+    let mut script = String::new();
+    let mut last_notch = None;
 
     while rep.ticks < TICK_CAP {
         let input = ap.control(&d);
@@ -127,8 +142,29 @@ fn run_stage(data: &Data, stage: usize, difficulty: usize) -> RunReport {
                 if input.confirm_pressed { " A" } else { "" }
             );
         }
+        if script_to.is_some() {
+            use std::fmt::Write as _;
+            let tick = rep.ticks;
+            if last_notch != Some((input.power, input.brake)) {
+                let _ = writeln!(script, "{tick} {} {}", input.power, input.brake);
+                last_notch = Some((input.power, input.brake));
+            }
+            if input.horn_held {
+                let _ = writeln!(script, "key {tick} space");
+            }
+            if input.confirm_pressed {
+                let _ = writeln!(script, "key {tick} enter");
+            }
+        }
         let t = d.tick(input);
         rep.ticks += 1;
+        if let Some(file) = script_to.as_deref()
+            && t.events.iter().any(|e| matches!(e, RuleEvent::Arrived(_)))
+            && !script.is_empty()
+        {
+            std::fs::write(file, std::mem::take(&mut script)).expect("write the script");
+            eprintln!("wrote {file} (arrived at tick {})", rep.ticks);
+        }
         ap.observe(&t);
         if t.segment_started {
             ap.reset_stop();

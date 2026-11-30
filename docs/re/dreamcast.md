@@ -266,7 +266,8 @@ palettes 128..255).
   the uncommitted work in progress.
 - **PC-only sprites**: done or moot: the calibration screen's and the result monitor (§16),
   the plate arrow (no plates, §14), the replay mark (the port has no replays yet).
-- **Next**: a play-through of every screen.
+- **Next**: the rest of the play-through (lever check, intro, ending, rankings and name entry,
+  coupling; §17), the station result's monitor view (§16).
 
 ## 11. The front end against the PC's
 
@@ -444,3 +445,26 @@ palettes 128..255).
   the titles and the step's instruction (`ui.calibrate_*`, `front::calibrate::PortText`).
 - **Controller-mode diagram** — 0x558 gets `[dreamcast.tbl]` English like the six pad
   diagrams (§15).
+- **Station result's 3D monitor view** — open. The port draws it at the PC's place (render
+  task 0x425680: centre (90, 240), half (76, 80)), so on Dreamcast data it sits left of and above
+  the Dreamcast's frame (0x40, 0x80). The Dreamcast's counterpart of the view set-up is not
+  found yet (no call with those values or the orbit view's (336, 240, 160, 156); the result
+  screen DC 0x4160c and the mask quads DC 0x56fb4 read the screen-position offsets, the view
+  code does not obviously).
+
+## 17. The rules on the Dreamcast's data
+
+- **Engine soak** — confirmed (the autopilot of `shuppatsu-engine/tests/autopilot.rs` on an
+  import, against the PC's data). Every stage at difficulties 0 and 3 runs without a violation;
+  difficulty 3 gives the PC's outcomes exactly. At difficulty 0 stages 1, 2 and 7 end in game
+  over and every remaining time is lower, from one table only: the start time 0x4599b0 (rows
+  4599b0..459a50, every other rules and physics table equals the PC's), whose difficulty-0
+  column is 30 / 40 s on the Dreamcast for the PC's 80 / 90 s. Its run start (DC 0x393e4) and
+  continue (DC 0x39e10) read that table at `[stage][difficulty]` as the PC's 0x40d040 /
+  0x40d930 do, so it is the Dreamcast's own tuning, kept.
+- **Play-through** — `AUTOPILOT_SCRIPT=<stage>/<difficulty>:<file>` writes the autopilot's
+  inputs up to its first arrival as a `shuppatsu play --inputs` script; replayed on an import
+  (stage 0, difficulty 0) it reaches the line's end ("Full line clear!") and the station
+  result. Seen on Dreamcast data so far: attract, title, options, controls, calibration, route
+  and train select, the departure board (identical to the PC's), the stage start with the
+  tutorial balloon, the HUD, pause, the arrival and the station result.
