@@ -264,8 +264,9 @@ palettes 128..255).
 - **Controls page**: §15. **done**
 - **Data tests**: Dreamcast expectations; all pass on an import but the presentation test of
   the uncommitted work in progress.
-- **Next**: the PC-only sprites (the plate arrow is moot, §14); a
-  play-through of every screen.
+- **PC-only sprites**: done or moot: the calibration screen's and the result monitor (§16),
+  the plate arrow (no plates, §14), the replay mark (the port has no replays yet).
+- **Next**: a play-through of every screen.
 
 ## 11. The front end against the PC's
 
