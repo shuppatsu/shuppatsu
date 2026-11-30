@@ -136,15 +136,50 @@ const MODE_ARRAYS: &[(u32, &str)] = &[
         "digital speed y: 0x1e0 − the height of tbl 0x53 (48, the size table DC 0x4d3dc0) at DC 0x22490 with the VGA flag",
     ),
     (0x47ca48, "brake-lamp x: 0x50 at DC 0x22364"),
+    (0x47c9e8, "speed dial x: 0x10 at DC 0x22490"),
+    (
+        0x47c9f8,
+        "speed dial y: 345 in DC 0x22490's pool (0x2281a) with the VGA flag",
+    ),
+    (
+        0x4676b4,
+        "ending caption y: 0x10, the stack argument of DC 0x292b4's call of DC 0x44db8",
+    ),
+    (0x4696ac, "bonus needle x base: 0x40 at DC 0x4ce18"),
+    (0x46968c, "bonus meter x: 0x50 at DC 0x4ce18"),
+    (0x46966c, "bonus prize x: 0x50 at DC 0x4ce18"),
+    (0x46967c, "bonus prize y: 0x78 at DC 0x4ce18"),
 ];
 
 /// Per-mode arrays whose Dreamcast value differs from the PC's 640×480 one: `(va, value,
 /// evidence)`.
-const MODE_VALUES: &[(u32, i32, &str)] = &[(
-    0x47ca58,
-    0x91,
-    "brake-lamp y: 0x91 at DC 0x22364, a pixel below the PC's 144",
-)];
+const MODE_VALUES: &[(u32, i32, &str)] = &[
+    (
+        0x47ca58,
+        0x91,
+        "brake-lamp y: 0x91 at DC 0x22364, a pixel below the PC's 144",
+    ),
+    (
+        0x4696bc,
+        0x184,
+        "bonus needle y: 0x184 at DC 0x4ce18 (the PC's mode 0, 32 px above its mode 1)",
+    ),
+    (
+        0x46969c,
+        0x144,
+        "bonus meter y: 0x144 at DC 0x4ce18 (the PC's mode 0)",
+    ),
+    (
+        0x466f28,
+        0x6f,
+        "bonus distance header x: 0x10 + 0x5f (DC 0x4d844 calls DC 0x43e18 with x 0x10)",
+    ),
+    (
+        0x466f38,
+        0x19,
+        "bonus distance header y: 0x14 + 5 with the VGA flag (DC 0x43e18)",
+    ),
+];
 
 /// The PC's per-mode `{x, y}` tables (4 × 8 bytes per entry, 0x20 apart) whose Dreamcast
 /// counterpart is a call's immediates: `(first entry, entries, evidence)`. The image gets the

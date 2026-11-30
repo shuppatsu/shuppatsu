@@ -46,8 +46,10 @@ const BANNER_TIME_UP: (i16, i16) = (240, 200);
 const INSTRUCTION_LONG: (i16, i16) = (136, 172);
 const INSTRUCTION_SHORT: (i16, i16) = (272, 172);
 const TIME_UP: (i16, i16) = (232, 240);
-const DIST_DIGIT_X: i16 = 112;
-const DIST_DIGIT_Y: i16 = 70;
+/// The distance digits from the header (0x416ab0: x + 0x18, y + 0x20; at the PC's header (88,
+/// 38) they are at (112, 70)).
+const DIST_DIGIT_DX: i16 = 0x18;
+const DIST_DIGIT_DY: i16 = 0x20;
 /// Per-resolution tables (i32[4]): needle x base / y, meter x / y, prize x / y, distance
 /// header x / y; distance digits 0x465540.
 const POS_TABLES: [u32; 8] = [
@@ -136,8 +138,9 @@ impl Play {
                 slots::set(l, SLOT_DIST_HEAD, TBL_DIST_HEAD, v.pos[3], 4, 3);
                 let text = m.max(0).to_string();
                 let pad = DIST_DIGITS.saturating_sub(text.len());
+                let (hx, hy) = v.pos[3];
                 for k in 0..DIST_DIGITS {
-                    let x = DIST_DIGIT_X + 16 * k as i16;
+                    let x = hx + DIST_DIGIT_DX + 16 * k as i16;
                     match text
                         .as_bytes()
                         .get(k.wrapping_sub(pad))
@@ -145,7 +148,8 @@ impl Play {
                     {
                         Some(&c) => {
                             let d = usize::from(c - b'0');
-                            slots::set(l, SLOT_DIST + k, v.digits[d], (x, DIST_DIGIT_Y), 4, 3);
+                            let y = hy + DIST_DIGIT_DY;
+                            slots::set(l, SLOT_DIST + k, v.digits[d], (x, y), 4, 3);
                         }
                         None => slots::clear(l, SLOT_DIST + k),
                     }

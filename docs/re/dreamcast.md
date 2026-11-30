@@ -470,3 +470,12 @@ palettes 128..255).
   result. Seen on Dreamcast data so far: attract, title, options, controls, calibration, route
   and train select, the departure board (identical to the PC's), the stage start with the
   tutorial balloon, the HUD, pause, the arrival and the station result.
+- **Speed dial, ending caption, bonus game** — confirmed (code read). Found by sweeping every
+  data address the port reads against the map: the dial position (0x47c9e8 / 0x47c9f8) was
+  unmapped (the dial drew at the top left); the Dreamcast places it at (0x10, 345) (DC
+  0x22490), the PC's. The full ending's caption y (0x4676b4) is the PC's 16 (DC 0x292b4
+  passes it to DC 0x44db8). The coupling bonus game: prize (80, 120) and the needle's x base
+  64 are the PC's, the needle (y 0x184) and meter (y 0x144) sit at the PC's mode-0 heights, 32
+  px above its mode 1 (DC 0x4ce18), and the distance header is at (0x10 + 0x5f, 0x14 + 5) (DC
+  0x4d844 → 0x43e18) where the PC reads (88, 38); the port puts the digits relative to the
+  header (+0x18, +0x20) as 0x416ab0 does.
