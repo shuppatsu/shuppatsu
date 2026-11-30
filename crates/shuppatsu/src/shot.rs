@@ -287,6 +287,73 @@ pub fn write_layer_dump(
     std::fs::write(path, layer_dump(layer)).with_context(|| format!("writing {}", path.display()))
 }
 
+/// Every sprite a headless run showed (debug aid, env `SHUPPATSU_SPRITES_SEEN=<file>`; for
+/// finding original lettering a translation misses, docs/localisation.md "Finding untranslated
+/// sprites"): tilemap and sub-rectangle → (first app tick, translated by the overlay).
+type Seen = std::collections::BTreeMap<(i16, [i8; 4]), (u64, bool)>;
+
+static SEEN: std::sync::Mutex<Option<Seen>> = std::sync::Mutex::new(None);
+
+/// The file `SHUPPATSU_SPRITES_SEEN` names, if set.
+fn seen_path() -> Option<std::path::PathBuf> {
+    std::env::var_os("SHUPPATSU_SPRITES_SEEN")
+        .filter(|v| !v.is_empty())
+        .map(Into::into)
+}
+
+/// Records the visible slots of `layer` at app tick `tick` (when `SHUPPATSU_SPRITES_SEEN` is set).
+pub fn record_seen(
+    layer: &shuppatsu_render::sprites::SpriteLayer,
+    bank: &shuppatsu_render::sprites::SpriteBank,
+    tick: u64,
+) {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ON.get_or_init(|| seen_path().is_some()) {
+        return;
+    }
+    let Ok(mut seen) = SEEN.lock() else {
+        return;
+    };
+    let seen = seen.get_or_insert_with(Seen::new);
+    for slot in &layer.slots {
+        if slot.tilemap < 0 {
+            continue;
+        }
+        let rect = shuppatsu_render::text::SubRect {
+            col: slot.col,
+            row: slot.row,
+            w: slot.w,
+            h: slot.h,
+        };
+        let translated = (|| {
+            let tbl = u16::try_from(slot.tilemap).ok()?;
+            let map = bank.tilemaps().get(usize::from(tbl))?;
+            let key = (tbl, rect.resolve(map.width, map.height)?);
+            bank.text()?.get(&key).map(|_| ())
+        })()
+        .is_some();
+        let e = seen
+            .entry((slot.tilemap, [slot.col, slot.row, slot.w, slot.h]))
+            .or_insert((tick, translated));
+        e.1 |= translated;
+    }
+}
+
+/// Writes what [`record_seen`] collected, one line per sprite: `tbl col row w h first_tick
+/// translated|art`.
+pub fn write_seen() -> Result<()> {
+    let Some(path) = seen_path() else {
+        return Ok(());
+    };
+    let seen = SEEN.lock().map(|s| s.clone()).unwrap_or_default();
+    let mut s = String::new();
+    for ((tbl, [c, r, w, h]), (tick, tr)) in seen.unwrap_or_default() {
+        let what = if tr { "translated" } else { "art" };
+        s.push_str(&format!("0x{tbl:03x} {c} {r} {w} {h} {tick} {what}\n"));
+    }
+    std::fs::write(&path, s).with_context(|| format!("writing {}", path.display()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

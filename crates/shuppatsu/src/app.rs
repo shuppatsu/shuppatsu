@@ -1448,7 +1448,17 @@ impl App {
             } else {
                 self.tick()?;
             }
+            // Debug aid `SHUPPATSU_SPRITES_SEEN`.
+            match (&self.screen, &self.res) {
+                (Screen::Play(p), _) => {
+                    let (layer, bank) = p.sprites();
+                    crate::shot::record_seen(layer, bank, self.ticks);
+                }
+                (_, Some(r)) => crate::shot::record_seen(&r.layer, &r.bank, self.ticks),
+                _ => {}
+            }
         }
+        crate::shot::write_seen()?;
         match &self.screen {
             Screen::Play(p) => p.shot(out)?,
             Screen::Movie(m) => {

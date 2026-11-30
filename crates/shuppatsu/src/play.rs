@@ -415,7 +415,10 @@ pub fn run(mut opts: PlayOptions) -> Result<()> {
     if let Some((ticks, out)) = app.opts.shot.clone() {
         while app.ticks < ticks && !app.leave {
             app.tick()?;
+            // Debug aid `SHUPPATSU_SPRITES_SEEN`.
+            crate::shot::record_seen(&app.layer, &app.bank, app.ticks);
         }
+        crate::shot::write_seen()?;
         app.shot(&out)?;
         eprintln!("wrote {} at play tick {}", out.display(), app.ticks);
         return Ok(());
@@ -853,6 +856,11 @@ impl Play {
             crate::shot::write_layer_dump(&self.layer, &out.with_extension("layer.txt"))?;
         }
         render(Some(&self.canvas), out)
+    }
+
+    /// The sprite layer and bank (debug aid `SHUPPATSU_SPRITES_SEEN`).
+    pub fn sprites(&self) -> (&SpriteLayer, &SpriteBank) {
+        (&self.layer, &self.bank)
     }
 
     /// Window events other than redraws: keys, focus, resize.
