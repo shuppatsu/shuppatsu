@@ -218,6 +218,12 @@ pub const ALLOW: &[Allow] = &[
               the kanji",
     },
     Allow {
+        keys: &["tbl 0x2da"],
+        part: 1,
+        class: "nearby",
+        why: "the shock meter's frame line at x 200, grey like the panel's dots, beside the erased ー",
+    },
+    Allow {
         keys: &["dreamcast sheet 0x561 #0", "dreamcast sheet 0x561 #1"],
         part: 1,
         class: "nearby",

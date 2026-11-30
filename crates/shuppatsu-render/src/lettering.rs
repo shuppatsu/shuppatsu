@@ -321,7 +321,22 @@ pub fn of_region(
         .map(|i| {
             let (ax, ay) = (x + i % w, y + i / w);
             let v = art[ay * art_w + ax];
-            if scan.lettering_at(ax, ay, v) { v } else { 0 }
+            if scan.lettering_at(ax, ay, v) {
+                return v;
+            }
+            // An LED panel's dot inside a stroke is the stroke, for the outline and colours
+            // (the dots are drawn over the lettering; they would read as holes in it).
+            let region = ax
+                .checked_sub(scan.rect[0])
+                .zip(ay.checked_sub(scan.rect[1]));
+            if ax > 0 && ax + 1 < art_w && region.is_some_and(|(rx, ry)| scan.grid_dot(rx, ry)) {
+                let left = art[ay * art_w + ax - 1];
+                let right = art[ay * art_w + ax + 1];
+                if scan.lettering_at(ax - 1, ay, left) && scan.lettering_at(ax + 1, ay, right) {
+                    return left;
+                }
+            }
+            0
         })
         .collect();
     analysed(px, w, h)

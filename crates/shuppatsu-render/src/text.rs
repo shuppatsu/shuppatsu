@@ -113,6 +113,10 @@ pub enum Backdrop {
     /// Solid in the backdrop's opaque colour: a dither's transparent half is filled too (in
     /// every 2×2 cell with an opaque pixel), so the text never sits on the dither.
     Solid,
+    /// An LED panel: dots on a 4-pixel grid that run through the lettering too (the EF63
+    /// shock meter 0x2da). The backdrop is read per 4×4 class from the whole region, not the
+    /// edge, and the dots are drawn over the text as over the original's.
+    Grid,
 }
 
 /// Which of the language's fonts a text is drawn in.
@@ -879,6 +883,9 @@ pub struct RegionScan {
     /// The backdrop per 2×2 parity class of region pixels (`(x & 1) | (y & 1) << 1`): the
     /// commonest value along the region's edge in that class.
     pub pattern: [u8; 4],
+    /// With [`Backdrop::Grid`]: the backdrop per 4×4 class of sprite pixels (`(x & 3) | (y & 3)
+    /// << 2`), the commonest value of the whole region in that class; `pattern` is then its face.
+    pub grid: Option<[u8; 16]>,
     /// The original lettering's ink box `[x0, x1, y0, y1]` (exclusive ends) in region pixels;
     /// `None` when the region has no lettering.
     pub ink: Option<[usize; 4]>,
@@ -960,10 +967,34 @@ impl RegionScan {
         {
             pattern = [commonest(&all); 4];
         }
+        // An LED panel: the face is the commonest value along the region's edge, and its dots
+        // are drawn over the lettering too, so a class of the 4×4 grid whose one value fills
+        // at least 3/4 of it over the whole region is a dot (the dots stop short of the
+        // panel's edges, so not all of it); every other class is the face.
+        let grid = (part.backdrop == Backdrop::Grid).then(|| {
+            let face = commonest(&all);
+            pattern = [face; 4];
+            let mut class = [[0u32; 256]; 16];
+            for py in 0..h {
+                for px in 0..w {
+                    class[grid_class(x + px, y + py)][usize::from(region_art(px, py))] += 1;
+                }
+            }
+            class.map(|c| {
+                let v = commonest(&c);
+                let n: u32 = c.iter().sum();
+                if 4 * c[usize::from(v)] >= 3 * n && n > 0 {
+                    v
+                } else {
+                    face
+                }
+            })
+        });
         let mut scan = Self {
             rect: [x, y, w, h],
-            boxed,
+            boxed: boxed || grid.is_some(),
             pattern,
+            grid,
             ink: None,
             ranked,
         };
@@ -992,18 +1023,43 @@ impl RegionScan {
 
     /// Whether value `v` at region pixel `(px, py)` matches the backdrop pattern.
     pub fn backdrop(&self, px: usize, py: usize, v: u8) -> bool {
-        v == self.pattern[parity(px, py)]
+        self.backdrop_at(px + self.rect[0], py + self.rect[1], v)
+    }
+
+    /// The backdrop's value at region pixel `(px, py)`.
+    pub fn backdrop_value(&self, px: usize, py: usize) -> u8 {
+        self.backdrop_value_at(px + self.rect[0], py + self.rect[1])
+    }
+
+    /// The backdrop's value at sprite pixel `(ax, ay)`, inside the region or not.
+    fn backdrop_value_at(&self, ax: usize, ay: usize) -> u8 {
+        match self.grid {
+            Some(g) => g[grid_class(ax, ay)],
+            // (a − x) and (a + x) have the same parity, so no signed arithmetic is needed.
+            None => self.pattern[parity(ax + self.rect[0], ay + self.rect[1])],
+        }
+    }
+
+    /// Whether `v` is one of the backdrop's values anywhere.
+    pub fn backdrop_colour(&self, v: u8) -> bool {
+        self.pattern.contains(&v) || self.grid.is_some_and(|g| g.contains(&v))
+    }
+
+    /// With [`Backdrop::Grid`], whether region pixel `(px, py)` is one of the panel's dots (a
+    /// class whose value is not the face).
+    pub fn grid_dot(&self, px: usize, py: usize) -> bool {
+        self.grid.is_some() && self.backdrop_value(px, py) != self.pattern[0]
     }
 
     /// [`RegionScan::lettering`] at sprite pixel `(ax, ay)`, inside the region or not.
     pub fn lettering_at(&self, ax: usize, ay: usize, v: u8) -> bool {
-        // (a − x) and (a + x) have the same parity, so no signed arithmetic is needed.
-        self.lettering(ax + self.rect[0], ay + self.rect[1], v)
+        v != 0 && (!self.boxed || !self.backdrop_at(ax, ay, v))
     }
 
     /// [`RegionScan::backdrop`] at sprite pixel `(ax, ay)`.
     pub fn backdrop_at(&self, ax: usize, ay: usize, v: u8) -> bool {
-        self.backdrop(ax + self.rect[0], ay + self.rect[1], v)
+        // A grid's dots stop short of its panel's edges: the face is backdrop in every class.
+        v == self.backdrop_value_at(ax, ay) || (self.grid.is_some() && v == self.pattern[0])
     }
 }
 
@@ -1043,6 +1099,11 @@ pub fn enclosed_clear(art: &[u8], w: usize, h: usize) -> Vec<bool> {
 /// The 2×2 parity class of a pixel.
 fn parity(px: usize, py: usize) -> usize {
     (px & 1) | (py & 1) << 1
+}
+
+/// The 4×4 grid class of a pixel ([`Backdrop::Grid`]).
+fn grid_class(px: usize, py: usize) -> usize {
+    (px & 3) | (py & 3) << 2
 }
 
 /// One part, its text at most `max_px` font pixels; also returns the font size used.
@@ -1170,7 +1231,13 @@ fn render_part_at(
                 if solid && cell_opaque(ax, ay) {
                     base[py * sw + px] = opaque;
                 } else if region_art(ax, ay) != 0 || hole(ax, ay) {
-                    base[py * sw + px] = pattern[parity(ax, ay)];
+                    // A grid keeps its own backdrop pixels (no dots where the panel has none).
+                    let v = region_art(ax, ay);
+                    base[py * sw + px] = if scan.grid.is_some() && scan.backdrop(ax, ay, v) {
+                        v
+                    } else {
+                        scan.backdrop_value(ax, ay)
+                    };
                 }
             }
         }
@@ -1182,7 +1249,7 @@ fn render_part_at(
             .unwrap_or(ranked)
             .iter()
             .copied()
-            .find(|i| !pattern.contains(i))
+            .find(|&i| !scan.backdrop_colour(i))
             .unwrap_or(second)
     } else {
         let (fill, outline) = plain_colours(&region_art, w, h).unwrap_or((dominant, second));
@@ -1199,6 +1266,20 @@ fn render_part_at(
         }
         _ => fg,
     };
+    // An LED panel's dots stay on top of the English, as over the original lettering (where the
+    // art has a dot: the panel's edge rows and columns have none).
+    if scan.grid.is_some() {
+        for py in 0..sh {
+            for px in 0..sw {
+                let (ax, ay) = (px / s, py / s);
+                let dot = scan.backdrop_value(ax, ay);
+                if scan.grid_dot(ax, ay) && region_art(ax, ay) == dot {
+                    coverage[py * sw + px] = 0;
+                    base[py * sw + px] = dot;
+                }
+            }
+        }
+    }
     // A gradient in the original strokes runs down the English letters too.
     let fg_map = crate::lettering::gradient_for(part, &scan, art, art_w, art_h, effects)
         .map_or_else(Vec::new, |g| {
@@ -1659,6 +1740,55 @@ pub(crate) mod tests {
             dither.base.iter().filter(|&&b| b == 0).count(),
             4 * w * h / 2
         );
+    }
+
+    #[test]
+    fn a_grid_backdrop_keeps_its_dots_through_the_text() {
+        // A 22×14 LED panel of 1 with dots 7 at x ≡ 0, y ≡ 0 (mod 4) except on its edge rows
+        // and columns, and lettering 9 in the middle with the dots drawn over it.
+        let (w, h) = (22, 14);
+        let dot = |x: usize, y: usize| {
+            x.is_multiple_of(4) && y.is_multiple_of(4) && (1..w - 1).contains(&x)
+        };
+        let art: Vec<u8> = (0..w * h)
+            .map(|i| {
+                let (x, y) = (i % w, i / w);
+                if dot(x, y) && y > 0 {
+                    7
+                } else if (6..16).contains(&x) && (3..11).contains(&y) {
+                    9
+                } else {
+                    1
+                }
+            })
+            .collect();
+        let part = TextPart {
+            text: "Go".into(),
+            region: Some([1, 1, 20, 12]),
+            backdrop: Backdrop::Grid,
+            ..TextPart::default()
+        };
+        let scan = RegionScan::of(&part, &art, w, h).unwrap();
+        assert!(scan.boxed);
+        assert_eq!(scan.pattern, [1; 4]);
+        // The dots and the face (where the dots stop) are backdrop, the strokes are not.
+        assert!(scan.backdrop_at(4, 4, 7) && scan.backdrop_at(4, 4, 1));
+        assert!(!scan.lettering_at(1, 1, 1));
+        assert_eq!(scan.ink, Some([5, 15, 2, 10]));
+        let r = render_part(&part, &art, w, h, &BoxGlyphs, 1).unwrap();
+        assert_eq!(r.fg, 9);
+        // Every dot of the art is in the base with no text over it; the strokes are gone.
+        for py in 0..12 {
+            for px in 0..20 {
+                let (ax, ay) = (px + 1, py + 1);
+                let i = py * 20 + px;
+                if art[ay * w + ax] == 7 {
+                    assert_eq!((r.base[i], r.coverage[i]), (7, 0), "dot at ({ax}, {ay})");
+                } else {
+                    assert_eq!(r.base[i], 1, "face at ({ax}, {ay})");
+                }
+            }
+        }
     }
 
     #[test]

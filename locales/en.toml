@@ -320,6 +320,16 @@ name = "English"
 0x17f = { region = [6, 3, 148, 26], shared_group = "coupling.lamp", text = "Coupled" }           # 併合完了, on a coupling
 0x180 = { region = [6, 3, 148, 26], shared_group = "coupling.lamp", style = "boxed", backdrop = "solid", text = "Watch Distance" }  # 距離注意 (distance caution), blinking below 10 m and on a failure; yellow on transparency, laid out in the whole region like the two boxes
 0x2dd = "Coupling failed"            # 連結失敗
+# The EF63 bonus game's shock meter (play/bonus.rs), 480×112: an LED panel whose 4-px dot grid
+# runs through the lettering (`backdrop = "grid"`). 衝撃メーター in the left box, its last ー past
+# the divider (x 198) in the right panel, erased there; 合格範囲 (the pass zone, underlined) and
+# 危険 over the gauge. EF63 is Latin and stays.
+0x2da = { parts = [
+  { region = [8, 18, 190, 51], backdrop = "grid", text = "Shock Meter" },  # 衝撃メータ in the box x 8–197, y 18–68 (frame at y 17, 69)
+  { region = [201, 33, 30, 16], backdrop = "grid", text = "" },            # the trailing ー, x 202–225, y 38–44 (frame line at x 200)
+  { region = [232, 13, 110, 30], backdrop = "grid", text = "Pass Zone" },  # 合格範囲, x 235–336, y 17–38 (its underline at y 44)
+  { region = [372, 13, 97, 30], backdrop = "grid", align = "right", text = "Danger" },  # 危険, x 405–458, y 17–38 (the panel ends at x 469); right-aligned where it ends
+] }
 0x2de = "Ready"                      # 準備
 0x2df = "Go!"                        # 開始
 

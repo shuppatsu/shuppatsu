@@ -55,7 +55,7 @@ Values are a string, or a table with `text` and options:
 | Option | Meaning |
 |---|---|
 | `region = [x, y, w, h]` | Replace only these pixels (relative to the sprite); the rest of the art stays. Used where text shares a sprite with gauges, digits, icons or Latin art. |
-| `parts = [{ region, text }, ...]` | Several regions in one sprite (e.g. a label and a unit). |
+| `parts = [{ region, text }, ...]` | Several regions in one sprite (e.g. a label and a unit). A part's `text` may be `""` when another part has text: its lettering is erased and nothing is written there (a word that runs past a divider, the shock meter's last ー). |
 | `align` | `center` (default), `left`, `right`. |
 | `style` | `auto` (default), `plain` (lettering on transparency: the old art is removed), `boxed` (a plate or box: the backdrop is kept, the old lettering painted over). `auto` picks `boxed` when more than 35 % of the region's edge is opaque. |
 | `vertical` | Rotate 90° clockwise (reads top to bottom). |
@@ -65,7 +65,7 @@ Values are a string, or a table with `text` and options:
 | `shadow_ink = [x, y, w, h]` | Look for the lettering's shadow and outline in this rectangle of the sprite instead of the part's region. |
 | `gradient` | `false`: one text colour even where the original strokes are a vertical gradient (default `true`). |
 | `group_outline` | Plain style, with a `shared_group`: the outline takes the commonest outline colour of the group's parts on the same tilemap instead of the art's own (the options values: オン and オフ cast a darker shadow, index 125, than the other values, index 1). |
-| `backdrop` | Boxed style: `art` (default, the backdrop as drawn) or `solid` (the backdrop's opaque colour fills the transparent half of a dither too, so the text never sits on the dither; the signal captions). |
+| `backdrop` | Boxed style: `art` (default, the backdrop as drawn) or `solid` (the backdrop's opaque colour fills the transparent half of a dither too, so the text never sits on the dither; the signal captions) or `grid` (an LED panel whose dots, on a 4-pixel grid, are drawn over the lettering too: the face is the region edge's commonest value, a 4×4 class filled at least 3/4 by one value over the region is a dot, the face counts as backdrop in every class because the dots stop short of the panel's edges, and the dots are drawn over the English too; the EF63 shock meter 0x2da). |
 | `group` | Parts of one entry with the same group name are drawn at one size, the smallest any of them fits at (the words of one callout cell). |
 | `shared_group` | The same across entries: every part with this name, in any entry of any sheet or tilemap, is drawn at the smallest size any of them fits at (the items of one menu list: the title items `title.items`, the options labels and values, the route select's line names). Names are global, so they carry a screen prefix. |
 | `font` | `body` (default) or `display`: which font list draws the text ("Fonts" below). On an entry it is the default of its parts; a part can set its own. |
@@ -587,7 +587,7 @@ module-level `#![allow(dead_code)]` until these calls exist; remove it then.
 
 ## Coverage of `en.toml`
 
-599 sprite entries (483 tilemaps and 116 string-sheet labels), 65 station-plate names and 30
+600 sprite entries (484 tilemaps and 116 string-sheet labels), 65 station-plate names and 30
 landmark names.
 
 * HUD: time labels, remaining time, line/vehicle plates (15), distance-panel headers (m and
@@ -596,7 +596,8 @@ landmark names.
   4-lamp, repeater, emergency: 37), every sign caption (27), station captions/banners and
   departure words, 85 station names (plain and highlighted), the 30 landmarks (`[landmark]`,
   under the kanji) and 通過, the progress strips, all-clear, emergency-brake, time-up and its
-  9 advice balloons, the coupling bonus game, the 13 stage-intro caption cards (0x39b–0x3a7,
+  9 advice balloons, the coupling bonus game and the EF63 bonus game's shock meter (衝撃メーター,
+  合格範囲, 危険), the 13 stage-intro caption cards (0x39b–0x3a7,
   scene.md §9).
 * Screens: station result rows, continue, run end (both grades), report card, lever check,
   departure board (header and all 37 flaps), route select (groups, difficulty, rank badges,
@@ -617,7 +618,8 @@ Not catalogued, on purpose:
   key/pad glyphs (0x4a6, 0x503), the name-entry symbol wheel (its katakana are input symbols),
   `〜` 0x30d.
 * Text baked into pictures where replacing it would damage the art: the E3 coupling animation
-  0x163–0x166 and the EF63 shock meter 0x2da.
+  0x163–0x166. (The EF63 shock meter 0x2da was here until the `grid` backdrop, which keeps its
+  LED dots over the English.)
   The vertical route diagrams of the pre-departure screen (0x31e–0x325, 0x329, 0x32a…) keep
   their kanji and get romaji under them ("Route board" above).
 * Arcade-only, unreachable on PC: insert-coin texts 0x253, 0x254.

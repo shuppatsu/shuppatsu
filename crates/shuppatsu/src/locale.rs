@@ -700,8 +700,17 @@ fn parse_entry(v: &toml::Value) -> Result<(TextOverride, Option<SubRect>)> {
         (Some(_), Some(_)) => bail!("give either text or parts, not both"),
         (None, None) => bail!("entry without text"),
     };
+    // A part (it has a region) may be empty: its lettering is erased and nothing is written
+    // there (a word that runs past a divider; the rest of it is another part's English).
+    ensure!(
+        parts.iter().any(|p| !p.text.trim().is_empty()),
+        "empty text"
+    );
     for p in &parts {
-        ensure!(!p.text.trim().is_empty(), "empty text");
+        ensure!(
+            p.region.is_some() || !p.text.trim().is_empty(),
+            "empty text"
+        );
         if let Some(k) = &p.kanji {
             ensure!(
                 k.split(" · ").count() == p.text.split(" · ").count(),
@@ -832,7 +841,8 @@ fn apply_option(p: &mut TextPart, k: &str, v: &toml::Value) -> Result<()> {
             p.backdrop = match v.as_str() {
                 Some("art") => Backdrop::Art,
                 Some("solid") => Backdrop::Solid,
-                _ => bail!("backdrop must be art or solid"),
+                Some("grid") => Backdrop::Grid,
+                _ => bail!("backdrop must be art, solid or grid"),
             }
         }
         _ => bail!("unknown field {k}"),
@@ -1428,11 +1438,18 @@ mod tests {
             "[sheet.0x544]\n99 = \"a\"",
             "[sheet.0x54d]\nheader = \"a\"",
             "[tbl]\n0x10 = \"\"",
+            "[tbl]\n0x10 = { text = \"\" }",
+            "[tbl]\n0x10 = { parts = [{ region = [0, 0, 4, 4], text = \"\" }] }",
+            "[tbl]\n0x10 = { text = \"a\", backdrop = \"dots\" }",
             "[other]\n",
             "[caption]\nleave = \"{name}\"",
         ] {
             assert!(Catalogue::parse(&format!("{head}{bad}")).is_err(), "{bad}");
         }
+        // An empty part (with its region) erases, beside a part with text.
+        let erase = "[tbl]\n0x10 = { parts = [{ region = [0, 0, 4, 4], text = \"a\" }, \
+                     { region = [4, 0, 4, 4], backdrop = \"grid\", text = \"\" }] }";
+        assert!(Catalogue::parse(&format!("{head}{erase}")).is_ok());
         let dup = format!(
             "{head}[tbl]\n0x10 = \"a\"\n[sheet.0x10]\nx = {{ rect = [0, 0, 0, 0], text = \"b\" }}"
         );
