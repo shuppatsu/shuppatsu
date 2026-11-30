@@ -266,8 +266,9 @@ palettes 128..255).
   the uncommitted work in progress.
 - **PC-only sprites**: done or moot: the calibration screen's and the result monitor (§16),
   the plate arrow (no plates, §14), the replay mark (the port has no replays yet).
-- **Next**: the rest of the play-through (lever check, intro, ending, rankings and name entry,
-  coupling; §17).
+- **Play-through**: every screen seen on an import (§17), the station result's monitor view
+  and the lever check fixed on the way (§16).
+- **Next**: nothing open in the Dreamcast support but the notes above.
 
 ## 11. The front end against the PC's
 
@@ -469,7 +470,11 @@ palettes 128..255).
   (stage 0, difficulty 0) it reaches the line's end ("Full line clear!") and the station
   result. Seen on Dreamcast data so far: attract, title, options, controls, calibration, route
   and train select, the departure board (identical to the PC's), the stage start with the
-  tutorial balloon, the HUD, pause, the arrival and the station result.
+  tutorial balloon, the HUD, pause, the arrival and the station result; with a whole-run script
+  (`dkey` lines) stage 14 at difficulty 0: every station and its result, the second route
+  segment, the coupling bonus game, the full ending with the English staff roll and the
+  Dreamcast's closing logos, the name entry and the game-over screen; from the menus the stage
+  intro, the departure board and (in mode 6) the lever check.
 - **Speed dial, ending caption, bonus game** — confirmed (code read). Found by sweeping every
   data address the port reads against the map: the dial position (0x47c9e8 / 0x47c9f8) was
   unmapped (the dial drew at the top left); the Dreamcast places it at (0x10, 345) (DC
@@ -479,3 +484,7 @@ palettes 128..255).
   px above its mode 1 (DC 0x4ce18), and the distance header is at (0x10 + 0x5f, 0x14 + 5) (DC
   0x4d844 → 0x43e18) where the PC reads (88, 38); the port puts the digits relative to the
   header (+0x18, +0x20) as 0x416ab0 does.
+- **Lever check** — confirmed (code read). DC 0x40554 (the PC's 0x4137e0) shows the shared
+  title and prompt and its own controller picture (DC 0x4a8, import id 0x55e, the white
+  Dreamcast Densha de GO! controller) at the PC's (0x9c, 0xa0), in palette 4 where the PC
+  draws its 0x50a in 0x18 (`front::prerun`).

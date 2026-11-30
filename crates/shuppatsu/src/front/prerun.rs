@@ -12,6 +12,9 @@ use shuppatsu_render::sprites::SpriteLayer;
 const LEVER_TITLE: (usize, i16) = (10, 0x249);
 const LEVER_PROMPT: (usize, i16) = (11, 0x248);
 const LEVER_PICTURE: (usize, i16, i16, i16) = (0x11, 0x50a, 0x9c, 0xa0);
+/// The Dreamcast release's own picture there (DC 0x4a8, import id 0x55e; DC 0x40554 places
+/// it at the same (0x9c, 0xa0) in palette 4, the PC's in 0x18; docs/re/dreamcast.md §16).
+const DC_LEVER_PICTURE: (i16, u8) = (0x55e, 4);
 /// The check ends after 50 ticks with the brake past B8 and power 0, or after 400 ticks.
 const LEVER_OK_TICKS: i32 = 50;
 const LEVER_MAX_TICKS: i32 = 400;
@@ -50,8 +53,13 @@ impl LeverCheck {
         super::image(l, LEVER_TITLE.0, LEVER_TITLE.1);
         super::image(l, LEVER_PROMPT.0, LEVER_PROMPT.1);
         let (slot, tbl, x, y) = LEVER_PICTURE;
+        let (tbl, pal) = if t.dreamcast {
+            DC_LEVER_PICTURE
+        } else {
+            (tbl, PAL_MENU)
+        };
         let (x0, y0) = t.origin;
-        super::put(l, slot, tbl, x0 + x, y0 + y, PAL_MENU, 3);
+        super::put(l, slot, tbl, x0 + x, y0 + y, pal, 3);
         Self::default()
     }
 
