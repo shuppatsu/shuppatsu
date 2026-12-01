@@ -19,6 +19,7 @@ pub mod mpeg;
 pub mod part;
 pub mod pvr;
 pub mod reader;
+pub mod replay;
 pub mod result_camera;
 pub mod rom2;
 pub mod route;
