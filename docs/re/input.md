@@ -272,28 +272,68 @@ Bit sources (`[n]` = binding-table byte):
 Numpad DIKs: 0=0x52, 1=0x4f, 2=0x50, 3=0x51, 4=0x4b, 5=0x4c, 6=0x4d, 7=0x47, 8=0x48, 9=0x49.
 There's no dedicated EB key in modes 0/1/3. EB is reached with one more press after B8. **confirmed**
 
-## 7. Replays (CReplayEvent)
+## 7. Replays (CReplayEvent, 自動運転)
 
-- `replay_tick` 0x407ac0 runs every frame from `frame_yield` (not while paused). It's gated on the replay
-  manager being active (0x816980). With 0x81696c=0 it either records (0x816968=0) or plays back. **confirmed**
-  (which flag means "demo/attract" vs "replay" is a **likely** reading).
-- Event layout (0x42bd80). **confirmed** offsets, field names from the debug strings at 0x48bc80..:
-  `+0x08 m_bReady (u8)`, `+0x0c m_nCounter (i32, input frame count)`,
-  `+0x10 f32 = 0x85708c` (likely `m_fDist`), `+0x14 m_nTime = frame counter 0x84c494`,
-  `+0x18 f32 = 0x857234` (likely `m_fSpeed`), `+0x1c m_nNoch (i8)`, `+0x1d m_nBrake (i8)`,
-  `+0x20 m_nInpush`, `+0x24 m_nInpull`, `+0x28 m_nInbuf` (u32 active-low words).
-- **Recording** (0x42e740) is delta-encoded: counter++ each frame. A new event is emitted only when
-  notch, brake or any of the three masks differ from the last event. Masks are reduced to bits
-  **0x100100** (A button + horn) before storing. Every other bit is stored as released. **confirmed**
-- **Playback** (0x42e7d0) overwrites `g_power`, `g_brake` and all three words every frame from the
-  current event, and advances when `event.counter ≤ counter`. A real Esc press during playback is
-  passed through (bit 0x800000 cleared) so the player can quit. **confirmed**
-- Segment start (0x407a00): if a replay exists for the station, the input and time are restored from it,
-  otherwise an initial event is written. **likely**
+The manager is the global `CReplayMgr` at 0x8168a0; its flags are fields: `+0xc4` 0x816964
+playback, `+0xc8` 0x816968 the current station plays back, `+0xcc` 0x81696c stopped, `+0xd0`
+0x816970 the segment's tick counter, `+0xd4` 0x816974 自動運転 (the R toggle of the train list,
+menus.md §6.2), `+0xd8` the recorded difficulty, `+0xdc` the difficulty to restore, `+0xe0`
+0x816980 a segment is active. The file is `REPLAY.DAT` (loaders.md §10). **confirmed** (code
+read, 2026-12-01)
+
+- **Hierarchy**: rank = difficulty 0..3, round = select stage (0x407900: the route, 0x14 for
+  route 10 with `0x48ddf0`), station = segment (index `0x856d78`, 0xff for the coupling bonus
+  game), event = one input change. **confirmed**
+- **Stage start** (0x407900 in `Stage_Run`, also after 始発駅に戻る): with 自動運転 on and the
+  stage's round stored at the current difficulty (0x42e4e0), playback (0x42e520(d, s, 1) copies
+  the round); otherwise a new, empty round is recorded (0x42e520(d, s, 0)). **confirmed**
+- **A station's set-up** (0x407b80, called by 0x40d340 after a stop and 0x40d620 when passing):
+  recording stores the global tick `0x84c494` in the station (`m_nCounter`, 0x42e9c0); playback
+  restores it when one was stored (0x42e9e0). **confirmed**
+- **A segment starts** (0x407a00): after the setup tick before the departure wait (`(0)`), at a
+  passed station inside 0x40dad0 after 0x40d620, and for the bonus game after its creation
+  (`(1)`, station 0xff). Unless stopped: a stored segment is played (0x42e950(st, 1); the first
+  event applied with **its global tick** through 0x42ea50); else its event list is restarted
+  with the current input as event 0 (0x42ea10). **confirmed**
+- **Every unpaused frame** (`replay_tick` 0x407ac0 from `frame_yield`, while `+0xe0` and not
+  stopped): recording (0x42e740) counts the tick and appends an event when the notches or any of
+  the three words changed, the words reduced to bits **0x100100** (horn, A) and stored active low
+  (`~(~word & 0x100100)`). Playback (0x42e7d0) counts the tick and, once the next event's counter
+  is reached, applies it **with its global tick**; otherwise it applies the current one again
+  without the tick. It overwrites `g_power`, `g_brake` and the three words; a real Esc press
+  passes through (bit 0x800000 cleared) so the player can pause. **confirmed** (0x42a130 skips
+  the real poll 0x4333d0 while 0x816984 is set and not stopped; what sets 0x816984 when is not
+  read: **guess** that it is playback)
+- **A segment ends** (0x407ab0 → 0x42e970) after the station result, when passing a station and
+  after the bonus game. **confirmed**
+- **The run ends** (after `Stage_Run`'s station loop): recording a cleared run without a continue
+  calls 0x4079c0: when the stage already has a replay at any difficulty (0x42e450) it stops the
+  manager and asks 運転を記録しますか? (`Dialog_Run(0x47c858, 0)`, cursor on はい, via 0x42bc40),
+  else keeps it unasked; keeping (0x42e590 with 1) removes the stage's replay at another
+  difficulty (0x42d740) and stores this one. Any other end drops the recording (0x42e590(0)).
+  The time-over branch stops recording (0x42e980(1)), so a run with a continue is never kept.
+  **confirmed**
+- **Playback ends** after the station whose next segment was not recorded (0x42e920) and goes
+  to the title without the report card, name entry or banner; a time-over goes to the title
+  too, with no continue. Afterwards the difficulty is restored (0x42e4b0) and 自動運転 switched
+  off (0x42e870(0)). **confirmed**
 
 Implication for the reimplementation: power and brake are **integer notch indices captured after
 decoding**. Analog calibration and repeat are never replayed. Replays are deterministic only if
-physics consumes the input at the same frame cadence.
+physics consumes the input at the same frame cadence; the restored global ticks keep the
+tick-dependent parts (the station weather, the AI trains' random speeds) in step.
+
+**Port** (`crates/shuppatsu/src/replay.rs`, hooks in `play.rs`): the same rules on the decoded
+input of `Play::poll`: a station's set-up at `finish_station` and at `RuleEvent::StationPassed`,
+a segment's start after the setup tick's poll, at a pass before the poll and when the bonus game
+appears; paused ticks neither record nor play. The file is the original's format,
+`REPLAY.DAT` next to the save, written when a replay is kept (with `save_on_change`, else at
+exit). Verified 2026-12-01: stages 0 and 14 (stops, passes, the EF63 bonus game) recorded with
+the autopilot and played back give the same 197 tick events, arrival ticks and stopping
+distances, on PC and on Dreamcast data, from `shuppatsu play --replay` and through the menus.
+A `REPLAY.DAT` written by the original has not been tried (none was available): the format is
+from the serializers, the tick alignment of the segment starts from `Stage_Run`'s order.
+Check aids: `--replays <file>` (both binaries) and `shuppatsu play --replay`.
 
 ## 8. Notes for shuppatsu-engine / shuppatsu
 

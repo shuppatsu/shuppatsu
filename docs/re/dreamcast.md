@@ -210,7 +210,7 @@ immediates of 0x4341c0, §4.3–4.5), the default calibration (0x48c434, §5) an
 
 Six sprite ids the port names have no Dreamcast art (converted as empty tilemaps): `TBL_MASCON`,
 `TBL_BRAKE`, `TBL_FIRST_TEXT` (controller calibration), `TBL_REPLAY` (route select),
-`TBL_PLATE_ARROW` (HUD), `TBL_MONITOR` (result). **open**: they need fallbacks.
+`TBL_PLATE_ARROW` (HUD), `TBL_MONITOR` (result). All have fallbacks now (§10).
 
 ## 9. The import — confirmed
 
@@ -265,7 +265,8 @@ palettes 128..255).
 - **Data tests**: Dreamcast expectations; all pass on an import but the presentation test of
   the uncommitted work in progress.
 - **PC-only sprites**: done or moot: the calibration screen's and the result monitor (§16),
-  the plate arrow (no plates, §14), the replay mark (the port has no replays yet).
+  the plate arrow (no plates, §14; the port's plates, `dreamcast_plates`), the replay mark
+  (port-drawn, §16).
 - **Play-through**: every screen seen on an import (§17), the station result's monitor view
   and the lever check fixed on the way (§16).
 - **Next**: nothing open in the Dreamcast support but the notes above.
@@ -456,6 +457,16 @@ palettes 128..255).
   view's top meets the Dreamcast frame's (0x40, 0x80); horizontally the view (x 18..214 at
   640 × 480) starts 46 px left of the frame, both as the Dreamcast's code gives them (no mask
   over it found; the 80-px side masks of DC 0x56fb4 belong to another scene, DC 0x55cbc).
+- **Replays** (自動運転, input.md §7) — decided by the user (2026-12-01): they work on an
+  import too. The Dreamcast has none: no `REPLAY.DAT` code, no replay mark (0x50b is empty and
+  the train rows' 16th record and the HUD's slot 0x86 row are missing), no 運転を記録しますか?
+  dialog (0x47c858 is not mapped). The port draws the mark (`replay::draw_port_mark`: the PC
+  art's 80 × 29 frame, palette 4 indices 0x39 and 1, the same colours on both releases, and
+  `ui.replay_mark`) at the PC's place in the rows (40, 40) and 8 px left of the HUD's train
+  picture (the PC's slot 0x86 sits so over its picture), and asks with the quit dialog's frame
+  and items and the title as port text (`ui.record_title`), like the exit dialog (§10).
+  Recording and playback are the PC's; verified with stage 14 (stops, passes, the bonus game):
+  the playback's 197 tick events equal the recording's.
 
 ## 17. The rules on the Dreamcast's data
 

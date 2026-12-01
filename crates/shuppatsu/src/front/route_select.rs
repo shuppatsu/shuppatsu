@@ -4,8 +4,9 @@
 //! Two levels in one task: the five line groups, then the trains (select stages) of the chosen
 //! group. Every group and stage is selectable (there is no lock); the clear mark of each stage's
 //! route is shown as a star. The R key toggles the replay-playback flag `0x816974` at the train
-//! level; replays are not implemented, so no row ever has one, and leaving switches the flag
-//! off again (0x436640 does that when the chosen stage has no replay).
+//! level, which marks every row with a stored replay ([`crate::replay`]) 自動運転; choosing a
+//! stage with one plays it back at its difficulty (0x42e490), choosing one without switches the
+//! flag off again (0x436640).
 //!
 //! Port (setting `unique_routes`): a group's train list skips a stage the same group already
 //! listed, so group 4 (`2, 2, 2, 2` in 0x47cb74) shows its one stage once; off, the original's
@@ -76,6 +77,8 @@ pub struct Chosen {
     /// Route index `0x8570a4`; select stage 20 runs route 10 with `0x48ddf0 = 1`.
     pub route: usize,
     pub variant: bool,
+    /// 自動運転: the difficulty of the stored replay to play back (0x42e490), `None` to drive.
+    pub replay: Option<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,6 +106,9 @@ pub struct RouteSelect {
     cursor_x: i16,
     /// The line level's rows ([`FrontTables::group_count`]).
     groups: i32,
+    /// The replay mark's text where the data has no record for it (the Dreamcast release's;
+    /// [`RouteSelect::with_port_mark`]).
+    port_mark: Option<String>,
 }
 
 impl RouteSelect {
@@ -122,7 +128,16 @@ impl RouteSelect {
             unique,
             blink: 0,
             cursor_x,
+            port_mark: None,
         }
+    }
+
+    /// Data without the replay mark's row record (the Dreamcast release has no replays) gets
+    /// the mark drawn by the port with `text` ([`crate::replay::draw_port_mark`]), at the PC's
+    /// place (40, 40) in the row.
+    pub fn with_port_mark(mut self, text: String) -> Self {
+        self.port_mark = Some(text);
+        self
     }
 
     #[cfg(test)]
@@ -136,7 +151,8 @@ impl RouteSelect {
     }
 
     /// One tick of 0x435510. `replay` is the global 自動運転 flag `0x816974`;
-    /// `clear_mark(route)` reads the save's clear marks.
+    /// `clear_mark(route)` reads the save's clear marks, `stored(stage)` the difficulty of the
+    /// stage's stored replay (0x42e450, `None`: none).
     #[allow(clippy::too_many_arguments)]
     pub fn tick(
         &mut self,
@@ -145,6 +161,7 @@ impl RouteSelect {
         t: &FrontTables,
         replay: &mut bool,
         clear_mark: impl Fn(usize) -> u8,
+        stored: impl Fn(usize) -> Option<usize>,
         l: &mut SpriteLayer,
         sfx: &mut Vec<Sfx>,
     ) -> Option<RouteResult> {
@@ -154,7 +171,7 @@ impl RouteSelect {
                 super::clear_all(l);
                 sfx.push(Sfx::Stop(snd::DECIDE));
                 if self.level != 0 {
-                    return Some(RouteResult::Chosen(self.destroy(t, replay)));
+                    return Some(RouteResult::Chosen(self.destroy(t, replay, &stored)));
                 }
                 self.group = self.list.cursor as usize;
                 self.level = 1;
@@ -187,12 +204,17 @@ impl RouteSelect {
         } else if self.list.step(input, self.count - 1) {
             sfx.push(Sfx::Play(snd::MOVE));
         }
-        self.draw(env, t, *replay, &clear_mark, l);
+        self.draw(env, t, *replay, &clear_mark, &stored, l);
         None
     }
 
     /// `RouteSelect_Destroy` 0x436640 for a chosen stage.
-    fn destroy(&self, t: &FrontTables, replay: &mut bool) -> Chosen {
+    fn destroy(
+        &self,
+        t: &FrontTables,
+        replay: &mut bool,
+        stored: &impl Fn(usize) -> Option<usize>,
+    ) -> Chosen {
         let stage = self.rows[self.list.cursor as usize];
         let variant = stage == 20;
         let route = if variant {
@@ -200,13 +222,16 @@ impl RouteSelect {
         } else {
             t.stages[stage].route as usize
         };
-        // No stored replay (0x42e450 < 0): playback mode is switched off.
-        *replay = false;
+        // With playback on, 0x42e490 switches the difficulty to the stored replay's; with none
+        // stored (0x42e450 < 0) playback is switched off.
+        let replay_difficulty = if *replay { stored(stage) } else { None };
+        *replay = replay_difficulty.is_some();
         Chosen {
             group: self.group,
             stage,
             route,
             variant,
+            replay: replay_difficulty,
         }
     }
 
@@ -216,6 +241,7 @@ impl RouteSelect {
         t: &FrontTables,
         replay: bool,
         clear_mark: &impl Fn(usize) -> u8,
+        stored: &impl Fn(usize) -> Option<usize>,
         l: &mut SpriteLayer,
     ) {
         super::draw_route_header(l, t, env, self.level);
@@ -339,11 +365,20 @@ impl RouteSelect {
             // none, its 16th is the table's end (x = −1, slot 0), whose slot would land on
             // another row's (docs/re/dreamcast.md §14).
             let Some(r) = row.get(rec::REPLAY).filter(|r| r.x != -1) else {
+                if let Some(text) = self
+                    .port_mark
+                    .as_deref()
+                    .filter(|_| replay && stored(s).is_some())
+                {
+                    let layer = row[rec::THUMB].layer as u8;
+                    let at = (f32::from(x0 + 40), f32::from(top + 40));
+                    crate::replay::draw_port_mark(l, layer, at, text);
+                }
                 continue;
             };
             if !replay {
                 super::hide(l, r.slot as usize + off);
-            } else if replay_exists(s) {
+            } else if stored(s).is_some() {
                 let d = TextDesc {
                     tbl: TBL_REPLAY,
                     col: 6,
@@ -379,12 +414,6 @@ pub fn group_rows(t: &FrontTables, g: usize, unique: bool) -> Vec<usize> {
     rows
 }
 
-/// `0x42e450(stage)`: the stored replay of a stage. Replays (`REPLAY.DAT`) are not
-/// implemented, so there never is one.
-fn replay_exists(_stage: usize) -> bool {
-    false
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -402,10 +431,30 @@ mod tests {
         input: MenuInput,
         replay: &mut bool,
     ) -> (Option<RouteResult>, Vec<Sfx>) {
+        run_stored(m, input, replay, None)
+    }
+
+    /// With a replay of select stage 20 stored at difficulty `stored_20`.
+    fn run_stored(
+        m: &mut RouteSelect,
+        input: MenuInput,
+        replay: &mut bool,
+        stored_20: Option<usize>,
+    ) -> (Option<RouteResult>, Vec<Sfx>) {
         let t = tables();
         let mut l = SpriteLayer::default();
         let mut sfx = vec![];
-        let r = m.tick(&input, &Env::default(), &t, replay, |_| 0, &mut l, &mut sfx);
+        let stored = |s| if s == 20 { stored_20 } else { None };
+        let r = m.tick(
+            &input,
+            &Env::default(),
+            &t,
+            replay,
+            |_| 0,
+            stored,
+            &mut l,
+            &mut sfx,
+        );
         (r, sfx)
     }
 
@@ -461,10 +510,36 @@ mod tests {
                 group: 2,
                 stage: 20,
                 route: 10,
-                variant: true
+                variant: true,
+                replay: None,
             }))
         );
         assert!(!replay, "no replay stored: the flag goes off");
+        // With one stored (at difficulty 3) the flag stays on and the run takes its difficulty.
+        let mut m = RouteSelect::new(0, true, GROUP_COUNT, &mut vec![]);
+        let mut replay = true;
+        for _ in 0..2 {
+            run(&mut m, down, &mut replay);
+            settle(&mut m, &mut replay);
+        }
+        run(&mut m, press(|i| i.confirm = true), &mut replay);
+        settle(&mut m, &mut replay);
+        settle(&mut m, &mut replay);
+        for _ in 0..3 {
+            run(&mut m, down, &mut replay);
+            settle(&mut m, &mut replay);
+        }
+        run(&mut m, up, &mut replay);
+        settle(&mut m, &mut replay);
+        run(&mut m, press(|i| i.confirm = true), &mut replay);
+        let mut r = None;
+        for _ in 0..30 {
+            r = run_stored(&mut m, MenuInput::NONE, &mut replay, Some(3))
+                .0
+                .or(r);
+        }
+        assert!(matches!(r, Some(RouteResult::Chosen(c)) if c.stage == 20 && c.replay == Some(3)));
+        assert!(replay);
     }
 
     /// The train list of group `g` drawn on a fresh layer (with setting `unique_routes` as
@@ -482,9 +557,10 @@ mod tests {
             blink: 0,
             cursor_x: 0,
             groups: t.group_count as i32,
+            port_mark: None,
         };
         let mut l = SpriteLayer::default();
-        m.draw(&Env::default(), t, false, &|_| 0, &mut l);
+        m.draw(&Env::default(), t, false, &|_| 0, &|_| None, &mut l);
         (0..6)
             .map(|i| {
                 [rec::THUMB, rec::CAPTION, rec::FROM, rec::TO, rec::TYPE]
@@ -566,6 +642,7 @@ mod tests {
                 stage: 2,
                 route: 2,
                 variant: false,
+                replay: None,
             };
             assert_eq!(r, Some(RouteResult::Chosen(chosen)), "unique {unique}");
         }

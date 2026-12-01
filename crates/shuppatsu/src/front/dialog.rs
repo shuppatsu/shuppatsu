@@ -17,7 +17,7 @@ const SLOT_TITLE: usize = 0x88;
 const SLOT_ITEMS: usize = 0x89;
 const SLOT_FRAME: usize = 0x90;
 /// 0x42b910 clears 0x87..0x90.
-const SLOT_CLEAR: std::ops::Range<usize> = 0x87..0x91;
+pub const SLOT_CLEAR: std::ops::Range<usize> = 0x87..0x91;
 const PAL: u8 = 4;
 const LAYER: u8 = 0;
 const TAIL_TICKS: u32 = 3;
@@ -26,7 +26,7 @@ const START_CURSOR: i32 = 1;
 const SCREEN: (i16, i16) = (640, 480);
 
 /// The string IDs of the catalogues' `[ui]` sections the dialog uses.
-pub const UI_IDS: &[&str] = &["exit_title"];
+pub const UI_IDS: &[&str] = &["exit_title", "record_title"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum State {
@@ -44,6 +44,8 @@ pub struct ExitConfirm {
     /// The title as port text, for a dialog whose title has no art ([`Dialog::title`] −1: the
     /// Dreamcast release has no exit dialog, docs/re/dreamcast.md §3.5).
     port_title: Option<String>,
+    /// Frozen ticks after the close (0x42bb90: 0x425490(3); none after 0x42bc40's).
+    tail: u32,
 }
 
 fn clear(l: &mut SpriteLayer) {
@@ -62,7 +64,17 @@ impl ExitConfirm {
             cursor: START_CURSOR,
             state: State::Opening,
             port_title: None,
+            tail: TAIL_TICKS,
         }
+    }
+
+    /// 運転を記録しますか? (`Dialog_Run(0x47c858, 0)` in 0x42bc40): the cursor starts on はい
+    /// and no frozen ticks follow. Pause answers いいえ (the original `longjmp`s to the pause
+    /// menu's buffer, outside a pause).
+    pub fn record_prompt(mut self) -> Self {
+        self.cursor = 0;
+        self.tail = 0;
+        self
     }
 
     /// Draws `title` as text where the dialog has no title art.
@@ -73,7 +85,7 @@ impl ExitConfirm {
 
     /// The port-drawn title (while the dialog is up), centred in the frame at the title's row,
     /// in the palette colour nearest the dark brown of the Dreamcast's dialog titles.
-    fn draw_port_title(&self, l: &mut SpriteLayer) {
+    pub fn draw_port_title(&self, l: &mut SpriteLayer) {
         let Some(title) = self.port_title.as_ref().filter(|_| self.dialog.title < 0) else {
             return;
         };
@@ -122,7 +134,7 @@ impl ExitConfirm {
 
     fn close(&mut self, yes: bool, l: &mut SpriteLayer) {
         clear(l);
-        self.state = State::Closing(TAIL_TICKS, yes);
+        self.state = State::Closing(self.tail, yes);
     }
 
     /// One frozen tick. Returns `Some(yes)` on the last one. Clicks are 0x26, sent straight to

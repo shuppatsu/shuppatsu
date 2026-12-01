@@ -36,6 +36,7 @@ mod pacing;
 mod play;
 mod popups;
 mod presentation;
+mod replay;
 mod result_view;
 mod rumble;
 mod save;
@@ -75,7 +76,7 @@ usage: shuppatsu [options] [--joystick-dat <file>] [--combo <file>] [--mute]
        shuppatsu play <stage 0..19> [--difficulty <0..3, default: the save's>] [--station <n>] [--keys <0..6>] [options]
                      [--joystick-dat <file>] [--combo <file>]
                      [--inputs <script>] [--shot <ticks>:<file.ppm>] [--speedometer <0|1|2>]
-                     [--save <eeprom.dat>] [--global-tick <n>]
+                     [--save <eeprom.dat>] [--global-tick <n>] [--replay] [--replays <REPLAY.DAT>]
        shuppatsu view <route.com> [options]
        shuppatsu shot <route.com> --at <metres> --out <file.ppm> [options]
        shuppatsu pad <monitor|calibrate|learn> [--mode <4..6>] [--joystick-dat <file>] [--combo <file>]
@@ -136,6 +137,8 @@ options:
                            SHUPPATSU_HINT_DEVICE; headless shots have no pad to follow)
   --inputs <script>        scripted keys, notches and gamepad (docs/marks.md, \"Input scripts\")
   --save <eeprom.dat>      start from this save, read only (an issue mark's replay)
+  --replays <REPLAY.DAT>   check aid: read and keep the stored replays (自動運転) in this file,
+                           also headless (`play --replay` plays its stage back)
   --global-tick <n>        play: the global tick counter at the start (an issue mark's replay)
 
 switches (docs/settings.md): --<name> turns one on, --no-<name> off; config.toml key <name> with
@@ -250,6 +253,8 @@ fn parse_play_args() -> Result<play::PlayOptions> {
         variant: false,
         ending: None,
         intro: false,
+        replay_mode: false,
+        replays_file: None,
         locale,
     };
     let mut rest = args[1..].iter();
@@ -267,6 +272,8 @@ fn parse_play_args() -> Result<play::PlayOptions> {
             "--station" => opts.station = value("a number")?.parse()?,
             "--ending" => opts.ending = Some(value("full or plain")? == "full"),
             "--intro" => opts.intro = true,
+            "--replay" => opts.replay_mode = true,
+            "--replays" => opts.replays_file = Some(value("a file")?.into()),
             "--keys" => opts.control_mode = value("a mode")?.parse()?,
             "--hint-device" => {
                 opts.pad.hint_device = Some(hint_device(&value("pad or keyboard")?)?)
@@ -314,6 +321,7 @@ fn parse_app_args() -> Result<app::AppOptions> {
         pad: pad_options(&settings, headless)?,
         inputs: None,
         save_file: None,
+        replays_file: None,
         shot: None,
         locale,
     };
@@ -332,6 +340,7 @@ fn parse_app_args() -> Result<app::AppOptions> {
             "--combo" => opts.pad.combo_table = Some(value("a file")?.into()),
             "--mute" => opts.mute = true,
             "--inputs" => opts.inputs = Some(value("a file")?.into()),
+            "--replays" => opts.replays_file = Some(value("a file")?.into()),
             "--save" => opts.save_file = Some(value("a file")?.into()),
             "--shot" => {
                 let s = value("TICKS:FILE")?;

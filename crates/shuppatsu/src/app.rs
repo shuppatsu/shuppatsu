@@ -89,6 +89,9 @@ pub struct AppOptions {
     pub inputs: Option<PathBuf>,
     /// Check aid (issue marks): the save to start from, read only (`--save`).
     pub save_file: Option<PathBuf>,
+    /// Check aid (`--replays`): the replays are read from and kept in this file (also
+    /// headless) instead of the save folder's `REPLAY.DAT`.
+    pub replays_file: Option<PathBuf>,
     /// Headless: run this many app ticks, render one frame to a PPM and exit.
     pub shot: Option<(u64, PathBuf)>,
     pub locale: crate::locale::LocaleConfig,
@@ -258,6 +261,9 @@ impl App {
             crate::save::default_path()
         };
         let mut save = play::open_save(&exe, save_path, opts.save_file.as_deref())?;
+        if let Some(p) = &opts.replays_file {
+            save.replays = crate::replay::Replays::open(Some(p.clone()));
+        }
         save.save_on_change = opts.settings.save_on_change;
         if let Some(p) = save.path() {
             eprintln!("save: {}", p.display());
@@ -480,12 +486,20 @@ impl App {
                 sfx.push(Sfx::Play(snd::BGM_MENU));
                 Screen::Title(TitleMenu::new(cursor, self.defs.cursor_x))
             }
-            Next::RouteSelect => Screen::RouteSelect(RouteSelect::new(
-                self.defs.cursor_x,
-                self.opts.settings.unique_routes,
-                self.defs.front.group_count,
-                sfx,
-            )),
+            Next::RouteSelect => {
+                let m = RouteSelect::new(
+                    self.defs.cursor_x,
+                    self.opts.settings.unique_routes,
+                    self.defs.front.group_count,
+                    sfx,
+                );
+                // The Dreamcast release has no replay mark: the port draws it.
+                Screen::RouteSelect(if self.defs.front.dreamcast {
+                    m.with_port_mark(self.ui.get("replay_mark").to_owned())
+                } else {
+                    m
+                })
+            }
             Next::Records => {
                 let layer = &mut self.res.as_mut().expect("resources").layer;
                 crate::front::clear_all(layer);
@@ -530,6 +544,7 @@ impl App {
             stage,
             route: stage,
             variant: false,
+            replay: None,
         };
         let mut play = self.start_play(chosen)?;
         match kind {
@@ -645,7 +660,10 @@ impl App {
         let o = shared.save.eeprom.options();
         PlayOptions {
             stage: chosen.route,
-            difficulty: usize::from(shared.save.eeprom.difficulty()),
+            // 自動運転: the stored replay's difficulty (0x42e490), the option's untouched.
+            difficulty: chosen
+                .replay
+                .unwrap_or(usize::from(shared.save.eeprom.difficulty())),
             difficulty_from_save: false,
             station: 0,
             control_mode: usize::from(o.control_mode),
@@ -661,6 +679,8 @@ impl App {
             variant: chosen.variant,
             ending: None,
             intro: false,
+            replay_mode: chosen.replay.is_some(),
+            replays_file: None,
             locale: self.opts.locale.clone(),
         }
     }
@@ -983,12 +1003,14 @@ impl App {
             Screen::RouteSelect(mut m) => {
                 let save = &r.save;
                 let marks = |route| save.eeprom.clear_mark(route);
+                let stored = |stage| save.replays.difficulty_of(stage);
                 match m.tick(
                     &input,
                     &env,
                     t,
                     &mut self.replay,
                     marks,
+                    stored,
                     &mut r.layer,
                     &mut sfx,
                 ) {
@@ -1055,6 +1077,7 @@ impl App {
                 stage,
                 route: stage,
                 variant: false,
+                replay: None,
             };
             let r = self.res.as_ref().expect("resources");
             let up = play::page_uploader(r.gpu.as_ref());
@@ -1363,6 +1386,8 @@ impl App {
         };
         let mut shared = p.into_shared();
         crate::front::clear_all(&mut shared.layer);
+        // A run (a playback's included) ends with 自動運転 off again (0x4080d0: 0x42e870(0)).
+        self.replay = false;
         self.res = Some(shared);
         self.fit_front()?;
         self.menu_input = MenuInput::NONE;
@@ -1875,9 +1900,16 @@ pub fn run(opts: AppOptions) -> Result<()> {
 fn finish(mut app: App) -> Result<()> {
     shuppatsu_render::perf::flush();
     // The save is written at exit (0x434f50 on WinMain's shutdown path).
-    let save = match (&mut app.screen, app.res.as_ref()) {
-        (Screen::Play(p), _) => p.save().write(),
-        (_, Some(r)) => r.save.write(),
+    // And the replays when one was kept and not yet written (0x42e2c0).
+    let save = match (&mut app.screen, app.res.as_mut()) {
+        (Screen::Play(p), _) => {
+            p.save_mut().write_replays();
+            p.save().write()
+        }
+        (_, Some(r)) => {
+            r.save.write_replays();
+            r.save.write()
+        }
         _ => Ok(()),
     };
     match app.error {
@@ -1945,6 +1977,7 @@ mod tests {
             pad: PadOptions::default(),
             inputs: None,
             save_file: None,
+            replays_file: None,
             shot: Some((0, std::env::temp_dir().join("shuppatsu-unused.ppm"))),
             locale: crate::locale::LocaleConfig::default(),
             locks: crate::config::Locks::default(),
@@ -2009,6 +2042,7 @@ mod tests {
             pad: PadOptions::default(),
             inputs: None,
             save_file: None,
+            replays_file: None,
             shot: Some((0, std::env::temp_dir().join("shuppatsu-unused.ppm"))),
             locale: crate::locale::LocaleConfig::default(),
             locks: crate::config::Locks::default(),

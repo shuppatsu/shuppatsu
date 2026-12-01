@@ -254,6 +254,10 @@ pub struct Save {
     /// Setting `save_on_change` (default on): [`Save::persist`] writes the file at once; off,
     /// only the exit write does, as the original.
     pub save_on_change: bool,
+    /// The stored replays (`REPLAY.DAT` next to the save, [`crate::replay`]).
+    pub replays: crate::replay::Replays,
+    /// A replay was kept since the replays were last written.
+    replays_dirty: bool,
 }
 
 impl Save {
@@ -264,6 +268,8 @@ impl Save {
             rankings,
             path,
             save_on_change: true,
+            replays: crate::replay::Replays::default(),
+            replays_dirty: false,
         }
     }
 
@@ -278,7 +284,12 @@ impl Save {
             },
             None => Vec::new(),
         };
-        Ok(Self::new(Eeprom::load(&file, &defaults), path))
+        let replays = path
+            .as_ref()
+            .map(|p| p.with_file_name(crate::replay::FILE_NAME));
+        let mut save = Self::new(Eeprom::load(&file, &defaults), path);
+        save.replays = crate::replay::Replays::open(replays);
+        Ok(save)
     }
 
     /// Packs one unpacked table into the mirror (0x41e670).
@@ -323,6 +334,28 @@ impl Save {
         if commit {
             self.commit_table(table);
             self.persist("a ranking entry");
+        }
+    }
+
+    /// Keeps a recorded run (0x42e590), then writes the replays at once like the rest of the
+    /// save ([`Save::persist`]); with `save_on_change` off they wait for the exit write.
+    pub fn keep_replay(&mut self, difficulty: usize, round: shuppatsu_formats::replay::Round) {
+        self.replays.keep(difficulty, round);
+        self.replays_dirty = true;
+        if self.save_on_change {
+            self.write_replays();
+        }
+    }
+
+    /// Writes the replays if one was kept since the last write (0x42e2c0 at exit: only when
+    /// changed). A failure is reported.
+    pub fn write_replays(&mut self) {
+        if !self.replays_dirty {
+            return;
+        }
+        match self.replays.write() {
+            Ok(()) => self.replays_dirty = false,
+            Err(e) => eprintln!("warning: saving the replays: {e:#}"),
         }
     }
 

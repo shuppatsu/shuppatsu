@@ -275,16 +275,20 @@ Bit meanings beyond the texture, resolution and debug bits are only names. Their
 
 **REPLAY.DAT** (`..\BIN\REPLAY.DAT`, 0x487558): loaded in WinMain before GAME_INIT (0x42e180) and saved at exit
 (0x42e2c0, only when dirty or forced). MFC CFile + CArchive (buffer 0x1000). **likely**
-- Line 1: text `RPLY1.3\r\n` (the version CString at 0x816988 is set from 0x48bc60 by 0x42bcb0). The load
-  aborts unless the line matches. On failure it shows the message boxes at 0x48c148 / 0x48c17c.
+- Line 1: text `RPLY1.3\r\n` (the version CString at 0x816988 is set from 0x48bc60 by 0x42bcb0, the
+  line end is 0x48c1b0; **confirmed**, exe bytes).
+  The load ignores the file unless the line matches. On failure it shows the message boxes at
+  0x48c148 / 0x48c17c.
 - Binary mode is chosen when the file extension is `DAT` (string 0x48be54). Any other extension writes a text dump
   with the `CReplay*::m_*` format strings.
 - Nesting is CReplayMgr → Rank → Round → Station → Event. Each list is prefixed by an MFC `WriteCount`
   (u16, or 0xFFFF followed by u32).
   - Mgr: `u32 bReady`, count, ranks. Rank: `u32 index, u32 bReady`, count, rounds. Round: `u32 index, u32 bReady`,
     count, stations. Station: `u32 index, u32 bReady, u32 counter`, count, events.
-  - Event (31 B): `u8 bReady, f32 dist, i32 time, i32 counter, f32 speed, i8 notch, i8 brake, i32 inPush,
-    i32 inPull, i32 inBuf`. `time` is in 1/30 s ticks: the text dump formats h:m:s:f with 108000/1800/30. That is
+  - Event (31 B): `u8 bReady, f32 dist, i32 counter, i32 time, f32 speed, i8 notch, i8 brake, i32 inPush,
+    i32 inPull, i32 inBuf` (**confirmed**, 0x42c020 writes +0x10, +0xc, +0x14 in this order; the earlier
+    reading had time before counter). The port reads and writes this format
+    (`shuppatsu_formats::replay`; input.md §7). `time` is in 1/30 s ticks: the text dump formats h:m:s:f with 108000/1800/30. That is
     evidence for a **30 Hz** game tick. **likely**
 
 **eeprom.dat** (cwd-relative, i.e. `BIN\`): a raw 858-byte (0x35a) image of 0x856020..0x85637a. Read at the end of

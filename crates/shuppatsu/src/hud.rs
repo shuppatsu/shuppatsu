@@ -38,6 +38,10 @@ const SLOT_LAMP: usize = 0x82;
 const SLOT_PLATE_FROM: usize = 0x83;
 const SLOT_PLATE_ARROW: usize = 0x84;
 const SLOT_PLATE_NEXT: usize = 0x85;
+/// The replay mark 自動運転 (0x40f7e0; layout (403, 40), layer 1, hud.md §2).
+const SLOT_REPLAY_MARK: usize = 0x86;
+/// Slot 0x86 at x 403 sits this far left of the train picture (slot 0x1e at x 411).
+const MARK_LEFT_OF_PICTURE: i16 = 8;
 const SLOT_GRADE_SIGN: usize = 0x5e;
 const SLOT_SIGNAL: usize = 0x60;
 /// Distance digits, most significant first (hud.md §3.4).
@@ -175,6 +179,15 @@ pub struct HudState {
     pub bottom_band: bool,
 }
 
+/// How the HUD shows the replay mark.
+#[derive(Debug, Clone)]
+enum ReplayMark {
+    /// Slot 0x86 with the art.
+    Art,
+    /// Drawn by the port with this text (no art).
+    Port(String),
+}
+
 pub struct Hud {
     tables: HudTables,
     vehicles: Vec<VehicleRow>,
@@ -199,6 +212,8 @@ pub struct Hud {
     lamp_ticks: i32,
     /// Enhancement `wide_plates` ([`plates_en`]); `None` draws the original plates.
     english_plates: Option<EnglishPlates>,
+    /// 自動運転 (`0x816974` at the run's start): slot 0x86 shows the replay mark ([`Hud::set_replay_mark`]).
+    replay_mark: Option<ReplayMark>,
     /// The vehicle picture's place in the layout table (moved left for wider plates).
     picture_pos: (i16, i16),
     /// The 秒 slot's x in the layout table (the right end of the remaining-time panel).
@@ -305,6 +320,7 @@ impl Hud {
             overlay_waiting: false,
             lamp_ticks: 0,
             english_plates: None,
+            replay_mark: None,
         }
     }
 
@@ -419,6 +435,13 @@ impl Hud {
             *slot = Slot::new(-1, p.x, p.y, p.palette as u8, p.layer as u8, true);
         }
         slots::image(layer, SLOT_REMAINING_LABEL, self.remaining_label);
+        // 0x40f7e0: with 自動運転 on, slot 0x86 shows 0x50b's 自動運転 cell.
+        if let Some(ReplayMark::Art) = self.replay_mark {
+            let (col, row, w, h) = crate::replay::MARK_CELL;
+            let s = &mut layer.slots[SLOT_REPLAY_MARK];
+            (s.tilemap, s.col, s.row, s.w, s.h, s.keep) =
+                (crate::replay::MARK_TBL, col, row, w, h, true);
+        }
         // Station plates from the 0x464c18 / 0x464c40 / 0x464c68 rows.
         for p in self.plate_places {
             if let Ok(slot) = usize::try_from(p.slot) {
@@ -469,6 +492,24 @@ impl Hud {
         self.vehicle_plate(s, layer);
         self.distance(s, layer);
         self.high_speed(s, layer);
+        if let Some(ReplayMark::Port(text)) = &self.replay_mark {
+            // Over the train picture as the PC's slot 0x86 (403, 40) sits over its picture
+            // (411, 16), 8 px to its left; layer 1 (hud.md §2). The Dreamcast's layout has the
+            // picture further right.
+            let x = f32::from(self.picture_pos.0 - MARK_LEFT_OF_PICTURE);
+            crate::replay::draw_port_mark(layer, 1, (x, 40.0), text);
+        }
+    }
+
+    /// 自動運転 is on for this run: the mark in slot 0x86 from the art, or drawn by the port
+    /// with `text` where the data has no art (the Dreamcast release's). Call before
+    /// [`Hud::create`].
+    pub fn set_replay_mark(&mut self, bank: &SpriteBank, text: &str) {
+        self.replay_mark = Some(if crate::replay::mark_has_art(bank) {
+            ReplayMark::Art
+        } else {
+            ReplayMark::Port(text.to_owned())
+        });
     }
 
     fn set(layer: &mut SpriteLayer, slot: usize, tbl: i16, palette: u8) {

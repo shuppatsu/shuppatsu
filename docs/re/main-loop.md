@@ -53,8 +53,8 @@ copy protection and is deliberately not analysed here.
 | 0042c020 | `CReplayEvent::Serialize(store)` | 31-byte binary record or text dump | confirmed |
 | 0042e740 | `CReplayMgr::RecordTick` | Appends an event when any input changed | confirmed |
 | 0042e7d0 | `CReplayMgr::PlaybackTick` | Applies the next event's inputs when its tick is reached | confirmed |
-| 00407a00 | `Replay_BeginSegment(final)` | At the start of each station segment: choose playback or record | likely |
-| 004079c0 | `Replay_EndRun` | At the end of a run: decide whether to keep the recording | guess |
+| 00407a00 | `Replay_BeginSegment(bonus)` | At the start of each station segment (1: the bonus game, station 0xff): play back or record (input.md §7) | confirmed |
+| 004079c0 | `Replay_EndRun` | A cleared run without a continue: keep the recording, asking 運転を記録しますか? when the stage has one (input.md §7) | confirmed |
 | 0042bcb0 | static init | Sets version string `"RPLY1.3"` into `CReplayMgr+0xe8` (`DAT_00816988`) | confirmed |
 
 ## 1. Entry and startup (`WinMain` @ 00429bf0) — confirmed

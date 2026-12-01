@@ -609,7 +609,7 @@ Order in `Stage_Run` 0x4080d0 after the route select (main-loop.md §5):
 | 0x47c820 quit | 0x542 | 運転を中止しますか? | はい / いいえ (いいえ) |
 | 0x47c830 retry | 0x542 | 始発駅に戻りますか? | はい / いいえ (いいえ) |
 | 0x47c848 exit | 0x542 | 終了しますか? | はい / いいえ (いいえ) — title EXIT |
-| 0x47c858 | 0x542 | 運転を記録しますか? | はい / いいえ — no caller found |
+| 0x47c858 | 0x542 | 運転を記録しますか? | はい / いいえ (はい) — 0x42bc40 from 0x4079c0 at the end of a cleared run (input.md §7) |
 
 * Result: resume (item 0, cancel, or pause key) → 0 (cancel actually returns −1, which `Stage_Run`
   also treats as resume); quit + はい → 1 (`0x855ffc |= 0x10`, back to the title); retry + はい → 2

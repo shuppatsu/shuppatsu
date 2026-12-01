@@ -1182,7 +1182,7 @@ pad = { rect = [0, 8, -1, 4], text = "Select: D-pad ◀ ▶\nConfirm: A button" 
 # the legend frame 0x502 stay. Measured lettering: 選択 (3, 9) 42×15 in 64×32; the others
 # from x 2, about 100 px wide, in 192×32.
 [sheet.0x50b]
-replay = { rect = [6, 0, 6, 2], region = [13, 4, 72, 23], style = "plain", text = "Auto" }   # 自動運転 replay mark (slot 0x86, route select); inside its red frame
+replay = { rect = [6, 0, 6, 2], region = [12, 4, 73, 23], style = "plain", text = "Auto" }   # 自動運転 replay mark (slot 0x86, route select); inside its red frame
 0 = { region = [0, 6, 48, 22], text = "Select" }                      # 選択, under the ↑↓ keys (slot 0x89)
 1 = { region = [0, 4, 108, 26], align = "left", text = "Cancel" }     # キャンセル, beside Esc / B (slot 0x8b)
 2 = { region = [0, 4, 108, 26], align = "left", text = "Confirm" }    # 決定, beside Enter / A (slot 0x8d)
@@ -1587,6 +1587,10 @@ setup_intro2 = "It is checked and copied once; afterwards the game starts by its
 # The exit confirmation drawn by the port for data from the Dreamcast release, which has no
 # exit dialog of its own (docs/re/dreamcast.md §3.5).
 exit_title = "Quit the game?"
+record_title = "Record this run?"
+# The replay mark (自動運転) drawn by the port for data from the Dreamcast release, which has
+# no replays of its own (crates/shuppatsu/src/replay.rs).
+replay_mark = "Auto"
 # The controller calibration drawn by the port for data from the Dreamcast release, which has
 # no calibration screen (crates/shuppatsu/src/front/calibrate.rs); {position} is one of the
 # three words below or a notch number.

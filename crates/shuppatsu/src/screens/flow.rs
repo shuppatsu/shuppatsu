@@ -44,6 +44,9 @@ const CONTINUE_AFTER_STATION_GAME_OVER: u32 = 1;
 const REPORT_AFTER_CONTINUE_DECLINED: u32 = 4;
 const REPORT_AFTER_LAST_STATION: u32 = 3;
 const TITLE_AFTER_BANNER: u32 = 2;
+/// A playback leaves for the title after three `Task_Tick`s (0x4080d0 at 0x408ac5) instead of
+/// the report card, the name entry and the banner.
+const TITLE_AFTER_PLAYBACK: u32 = 3;
 
 /// Everything the screens need from the run, sampled after each simulation tick.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -61,6 +64,10 @@ pub struct Observation {
     /// The time-up popup (0x4158b0) is still running: `Stage_Run` waits on its phase flag 0x400
     /// before opening the continue screen (0x4080d0, the loop before 0x415ab0).
     pub time_up_running: bool,
+    /// The run is being recorded ([`crate::replay`]): whether a cleared run without a continue
+    /// asks 運転を記録しますか? (a replay of the stage is already stored), `None` when nothing
+    /// is recorded.
+    pub replay_ask: Option<bool>,
 }
 
 /// What the game must do on the `Drive` (or the app) after a flow call.
@@ -88,6 +95,12 @@ pub enum Action {
     },
     /// The run is over; back to the title.
     RunOver,
+    /// A cleared run without a continue ends (0x4079c0): keep its recording (`true`), or drop
+    /// it.
+    KeepReplay(bool),
+    /// 運転を記録しますか? (`Dialog_Run(0x47c858, 0)` in 0x42bc40): open the dialog and answer
+    /// with [`StageFlow::record_answered`].
+    AskRecord,
 }
 
 #[derive(Debug, Clone)]
@@ -146,6 +159,11 @@ enum State {
         card: Box<ReportCard>,
         cleared: bool,
     },
+    /// 運転を記録しますか? is open (the game runs it): the report card follows the answer.
+    RecordPrompt {
+        cleared: bool,
+        answer: Option<bool>,
+    },
     /// Waiting for [`StageFlow::start_ranking`], with the banner's inputs.
     RankingPending(RunEndInput),
     Ranking {
@@ -164,6 +182,9 @@ pub struct StageFlow {
     drawn: Vec<usize>,
     /// `hybrid_input` with a gamepad: the words of the glyph legends, set by the run each tick.
     pub pad_hints: Option<PadHints>,
+    /// A stored replay is played back: no continue, report card, name entry or banner; the run
+    /// goes back to the title (0x4080d0 with `0x42e910` set).
+    pub replay_playback: bool,
     /// The widget count before the last draw added its legend (frozen ticks redraw it).
     widget_mark: Option<usize>,
 }
@@ -175,6 +196,7 @@ impl StageFlow {
             drawn: Vec::new(),
             pad_hints: None,
             widget_mark: None,
+            replay_playback: false,
             state: State::Run {
                 arrived: 0,
                 game_over: 0,
@@ -206,6 +228,7 @@ impl StageFlow {
         !matches!(
             self.state,
             State::Report { .. }
+                | State::RecordPrompt { .. }
                 | State::RankingPending(_)
                 | State::Ranking { .. }
                 | State::RunEnd(_)
@@ -286,6 +309,11 @@ impl StageFlow {
                     let s = StationResultScreen::new(self.defs.result.clone(), obs.result, sfx);
                     self.state = State::Result(Box::new(s));
                 } else if *game_over >= CONTINUE_AFTER_GAME_OVER_TICKS && !obs.time_up_running {
+                    if self.replay_playback {
+                        // The time-over branch of a playback goes to the title (0x42e910).
+                        self.state = State::Leaving(TITLE_AFTER_PLAYBACK);
+                        return None;
+                    }
                     self.state = if obs.can_continue {
                         State::Continue(Box::new(ContinueScreen::new(self.defs.continue_)))
                     } else {
@@ -338,14 +366,39 @@ impl StageFlow {
             },
             State::EndWait { ticks, cleared } => {
                 *ticks -= 1;
-                if *ticks == 0 {
-                    let card = ReportCard::new(self.defs.report.clone(), obs.grades);
-                    self.state = State::Report {
-                        card: Box::new(card),
-                        cleared: *cleared,
-                    };
+                if *ticks != 0 {
+                    return None;
                 }
-                None
+                let cleared = *cleared;
+                if self.replay_playback {
+                    self.state = State::Leaving(TITLE_AFTER_PLAYBACK);
+                    return None;
+                }
+                // 0x4079c0 before the report card: a cleared run without a continue is kept,
+                // after asking when the stage already has a replay.
+                let keep = cleared && obs.continues == 0;
+                match obs.replay_ask.filter(|_| keep) {
+                    Some(true) => {
+                        self.state = State::RecordPrompt {
+                            cleared,
+                            answer: None,
+                        };
+                        Some(Action::AskRecord)
+                    }
+                    Some(false) => {
+                        self.open_report(obs.grades, cleared);
+                        Some(Action::KeepReplay(true))
+                    }
+                    None => {
+                        self.open_report(obs.grades, cleared);
+                        None
+                    }
+                }
+            }
+            State::RecordPrompt { cleared, answer } => {
+                let (cleared, keep) = (*cleared, (*answer)?);
+                self.open_report(obs.grades, cleared);
+                Some(Action::KeepReplay(keep))
             }
             State::Report { card, cleared } => {
                 if card.tick(input, sfx) {
@@ -397,6 +450,28 @@ impl StageFlow {
         }
     }
 
+    /// The answer to [`Action::AskRecord`]: はい keeps the recording (the report card opens on
+    /// the next tick).
+    pub fn record_answered(&mut self, yes: bool) {
+        if let State::RecordPrompt { answer, .. } = &mut self.state {
+            *answer = Some(yes);
+        }
+    }
+
+    /// A playback has no segment for the next station: back to the title (0x4080d0 after a
+    /// station, 0x42e920).
+    pub fn end_playback(&mut self) {
+        self.state = State::Leaving(TITLE_AFTER_PLAYBACK);
+    }
+
+    fn open_report(&mut self, grades: [i32; 5], cleared: bool) {
+        let card = ReportCard::new(self.defs.report.clone(), grades);
+        self.state = State::Report {
+            card: Box::new(card),
+            cleared,
+        };
+    }
+
     /// The answer to [`Action::Ranking`] (0x41e8d0): the name entry when the route has a
     /// ranking and the value makes the top ten, else the run-end banner at once.
     pub fn start_ranking(&mut self, req: Option<&RankingRequest<'_>>, sfx: &mut Vec<Sfx>) {
@@ -424,6 +499,10 @@ impl StageFlow {
                 ticks: REPORT_AFTER_LAST_STATION,
                 cleared: true,
             },
+            // A playback has no continue (0x42e910).
+            StationOutcome::GameOver if self.replay_playback => {
+                State::Leaving(TITLE_AFTER_PLAYBACK)
+            }
             StationOutcome::GameOver if can_continue => {
                 State::ContinueWait(CONTINUE_AFTER_STATION_GAME_OVER)
             }
@@ -569,6 +648,7 @@ mod tests {
             stage: 1,
             stage_kind: 1,
             time_up_running: false,
+            replay_ask: None,
         }
     }
 
@@ -697,6 +777,49 @@ mod tests {
         };
         let (n, a) = until_action(&mut f, &o, |_| NONE);
         assert_eq!((n, a), (24 + 281, Action::Ranking { cleared: false }));
+    }
+
+    /// 0x4079c0: a recorded clear is kept at the report card's creation; with a replay already
+    /// stored the dialog comes first and its answer decides; a playback leaves for the title.
+    #[test]
+    fn replays_at_the_end_of_a_cleared_run() {
+        let cleared = |ask| Observation {
+            replay_ask: ask,
+            ..obs(DrivePhase::Cleared)
+        };
+        let mut f = StageFlow::new(defs());
+        f.station_finished(StationOutcome::Cleared, false);
+        let (n, a) = until_action(&mut f, &cleared(Some(false)), |_| NONE);
+        assert_eq!((n, a), (3, Action::KeepReplay(true)));
+
+        let mut f = StageFlow::new(defs());
+        f.station_finished(StationOutcome::Cleared, false);
+        let (n, a) = until_action(&mut f, &cleared(Some(true)), |_| NONE);
+        assert_eq!((n, a), (3, Action::AskRecord));
+        assert!(!f.hud_visible());
+        let mut sfx = vec![];
+        for _ in 0..5 {
+            assert_eq!(f.after_tick(&cleared(Some(true)), &NONE, &mut sfx), None);
+        }
+        f.record_answered(false);
+        let a = f.after_tick(&cleared(Some(true)), &NONE, &mut sfx);
+        assert_eq!(a, Some(Action::KeepReplay(false)));
+
+        // With a continue, nothing is kept.
+        let mut f = StageFlow::new(defs());
+        f.station_finished(StationOutcome::Cleared, false);
+        let o = Observation {
+            continues: 1,
+            ..cleared(Some(true))
+        };
+        let (_, a) = until_action(&mut f, &o, |_| NONE);
+        assert!(matches!(a, Action::Ranking { .. }), "{a:?}");
+
+        let mut f = StageFlow::new(defs());
+        f.replay_playback = true;
+        f.station_finished(StationOutcome::Cleared, false);
+        let (n, a) = until_action(&mut f, &cleared(None), |_| NONE);
+        assert_eq!((n, a), (3 + 3, Action::RunOver));
     }
 
     #[test]

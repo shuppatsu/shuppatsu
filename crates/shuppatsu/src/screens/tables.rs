@@ -43,6 +43,8 @@ const GIRL_Y: u32 = 0x467690;
 const DIALOG_MAIN: u32 = 0x47c810;
 const DIALOG_QUIT: u32 = 0x47c820;
 const DIALOG_RETRY: u32 = 0x47c830;
+/// 運転を記録しますか? (0x4079c0 → 0x42bc40: `Dialog_Run(0x47c858, 0)`).
+const DIALOG_RECORD: u32 = 0x47c858;
 /// Text descriptors on the dialog sheet tbl 0x544 (`0x48bbb0`, 6 bytes each, 29 entries).
 const DIALOG_TEXT: u32 = 0x48bbb0;
 const DIALOG_TEXT_COUNT: usize = 29;
@@ -93,6 +95,9 @@ pub struct ScreenTables {
     pub dialog_main: Dialog,
     pub dialog_quit: Dialog,
     pub dialog_retry: Dialog,
+    /// 運転を記録しますか?; on data from the Dreamcast release, which has no replays (nor the
+    /// dialog), the quit dialog's frame and items with the title as port text (title −1).
+    pub dialog_record: Dialog,
     pub dialog_text: Vec<TextDesc>,
     pub ranking: super::ranking::RankingTables,
     /// The exe is an import of the Dreamcast release's (some screens use its own sprites).
@@ -151,6 +156,14 @@ impl ScreenTables {
             dialog_main: dialog(exe, DIALOG_MAIN)?,
             dialog_quit: dialog(exe, DIALOG_QUIT)?,
             dialog_retry: dialog(exe, DIALOG_RETRY)?,
+            dialog_record: if crate::input::is_dreamcast(exe) {
+                Dialog {
+                    title: -1,
+                    ..dialog(exe, DIALOG_QUIT)?
+                }
+            } else {
+                dialog(exe, DIALOG_RECORD)?
+            },
             dialog_text,
             ranking: super::ranking::RankingTables::read(exe)?,
             dreamcast: crate::input::is_dreamcast(exe),
@@ -259,6 +272,11 @@ mod tests {
         assert_eq!(t.dialog_main.frame, if dreamcast { 0x562 } else { 0x541 });
         assert_eq!(t.dialog_main.items.len(), if dreamcast { 4 } else { 3 });
         assert_eq!(t.dialog_quit.items.len(), 2);
+        // 運転を記録しますか? (text 28) with はい / いいえ in the quit dialog's frame; the
+        // Dreamcast's is the port's (no title art).
+        assert_eq!(t.dialog_record.title, if dreamcast { -1 } else { 28 });
+        assert_eq!(t.dialog_record.items, t.dialog_quit.items);
+        assert_eq!(t.dialog_record.frame, t.dialog_quit.frame);
         assert_eq!(t.report_background().slot, 43);
         assert_eq!(
             t.report_total().iter().map(|p| p.slot).collect::<Vec<_>>(),

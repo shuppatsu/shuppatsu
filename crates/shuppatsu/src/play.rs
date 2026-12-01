@@ -102,6 +102,12 @@ pub struct PlayOptions {
     pub intro: bool,
     /// Language and font of the text sprites (docs/localisation.md).
     pub locale: crate::locale::LocaleConfig,
+    /// 自動運転 (`0x816974`, R in the train list): play back the stage's stored replay
+    /// instead of recording ([`crate::replay`]). The difficulty is already the replay's.
+    pub replay_mode: bool,
+    /// Check aid (`--replays`): the run's replays are read from and kept in this file (also
+    /// headless) instead of the save folder's `REPLAY.DAT`.
+    pub replays_file: Option<std::path::PathBuf>,
 }
 
 /// The exe tables a (re)start needs.
@@ -132,6 +138,39 @@ impl Tables {
             result: ResultTables::read(exe)?,
         })
     }
+}
+
+/// 運転を記録しますか? (0x42bc40): the dialog, its frame's size, the dialog text sheet and the
+/// port's title for data without the dialog.
+struct RecordDialog {
+    dialog: crate::screens::tables::Dialog,
+    frame_size: (i16, i16),
+    text: Vec<crate::screens::tables::TextDesc>,
+    title: String,
+}
+
+/// The select stage a replay is stored under (0x407900): the route, or 20 for route 10's
+/// variant.
+fn replay_stage(opts: &PlayOptions) -> usize {
+    if opts.variant { 20 } else { opts.stage }
+}
+
+/// 0x407900 at a stage start: with 自動運転 and the stage's replay stored at this difficulty,
+/// play it back; otherwise record. None for the check aids that do not drive the stage.
+fn replay_session(opts: &PlayOptions, save: &Save) -> Option<crate::replay::Session> {
+    use crate::replay::{Player, Recorder, Session};
+    if opts.ending.is_some() || opts.intro {
+        return None;
+    }
+    let stage = replay_stage(opts);
+    let stored = opts
+        .replay_mode
+        .then(|| save.replays.round(opts.difficulty, stage))
+        .flatten();
+    Some(match stored {
+        Some(round) => Session::Play(Player::new(round.clone())),
+        None => Session::Record(Recorder::new(stage)),
+    })
 }
 
 fn start_drive(tables: &Tables, opts: &PlayOptions, station: usize) -> Result<Drive> {
@@ -370,8 +409,19 @@ pub fn run(mut opts: PlayOptions) -> Result<()> {
         crate::save::default_path()
     };
     let mut save = open_save(&exe, save_path, opts.save_file.as_deref())?;
+    if let Some(p) = &opts.replays_file {
+        save.replays = crate::replay::Replays::open(Some(p.clone()));
+    }
     if opts.difficulty_from_save {
         opts.difficulty = usize::from(save.eeprom.difficulty());
+        // `--replay`: the stored replay's difficulty (0x42e490).
+        if let Some(d) = opts
+            .replay_mode
+            .then(|| save.replays.difficulty_of(replay_stage(&opts)))
+            .flatten()
+        {
+            opts.difficulty = d;
+        }
     }
     save.save_on_change = opts.settings.save_on_change;
     if let Some(p) = save.path() {
@@ -427,6 +477,7 @@ pub fn run(mut opts: PlayOptions) -> Result<()> {
     event_loop.set_control_flow(ControlFlow::Poll);
     event_loop.run_app(&mut app)?;
     shuppatsu_render::perf::flush();
+    app.save.write_replays();
     let saved = app.save.write().context("writing the save");
     match app.error {
         Some(e) => Err(e),
@@ -560,14 +611,21 @@ impl Play {
             let job = sc.spawn(move || cab.translations(bank, landmarks, one_line, board));
             let rest = (|| -> Result<_> {
                 let screen_tables = ScreenTables::read(&exe)?;
-                let flow = StageFlow::new(FlowDefs::new(&screen_tables, |tbl| {
+                let map_size = |tbl: i16| {
                     usize::try_from(tbl)
                         .ok()
                         .and_then(|i| bank.tilemaps().get(i))
                         .map_or((0, 0), |m| {
                             (i16::from(m.width) * TILE_PX, i16::from(m.height) * TILE_PX)
                         })
-                }));
+                };
+                let flow = StageFlow::new(FlowDefs::new(&screen_tables, map_size));
+                let record = RecordDialog {
+                    dialog: screen_tables.dialog_record.clone(),
+                    frame_size: map_size(screen_tables.dialog_record.frame),
+                    text: screen_tables.dialog_text.clone(),
+                    title: String::new(),
+                };
                 let ui = crate::front::port_settings::UiText::load(
                     &opts.locale.lang,
                     opts.locale.dir.as_deref(),
@@ -586,13 +644,17 @@ impl Play {
                 if let Some(s) = sound.as_mut() {
                     s.begin_stage(&exe, &drive)?;
                 }
-                Ok((flow, ui, pad_words, subtitles))
+                Ok((flow, ui, pad_words, subtitles, record))
             })();
             let built = job.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
             (built, rest)
         });
-        let (flow, ui, pad_words, subtitles) = rest?;
+        let (mut flow, ui, pad_words, subtitles, mut record) = rest?;
+        record.title = ui.get("record_title").to_owned();
         cab.use_translations(translations);
+        if opts.replay_mode {
+            cab.hud.set_replay_mark(&bank, ui.get("replay_mark"));
+        }
         cab.create(&mut layer);
         let visibility = visibility(&opts);
         let scene = match (ahead, scene_job) {
@@ -608,6 +670,11 @@ impl Play {
             controls.set_hint_device(h);
         }
         let mark_text = ui.get("mark_saved").to_owned();
+        let replay = replay_session(&opts, &save);
+        flow.replay_playback = replay.as_ref().is_some_and(crate::replay::Session::playing);
+        if flow.replay_playback {
+            eprintln!("replay: playing back select stage {}", replay_stage(&opts));
+        }
         let now = Instant::now();
         let mut play = Play {
             scene_com: drive.com(),
@@ -667,6 +734,11 @@ impl Play {
             start,
             mark: None,
             mark_text,
+            replay,
+            last_word: crate::input::ButtonWord::default(),
+            bonus_running: false,
+            record,
+            record_prompt: None,
             opts,
         };
         play.configure_gpu();
@@ -727,6 +799,10 @@ impl Play {
 
     pub fn save(&self) -> &Save {
         &self.save
+    }
+
+    pub fn save_mut(&mut self) -> &mut Save {
+        &mut self.save
     }
 
     pub fn take_error(&mut self) -> Option<anyhow::Error> {
@@ -1163,6 +1239,16 @@ pub struct Play {
     mark: Option<crate::marks::Pending>,
     /// The toast of a mark, `{n}` for its number.
     mark_text: String,
+    /// The run's replay: recorded, or a stored one played back ([`crate::replay`]); `None`
+    /// for check aids that do not drive a stage.
+    replay: Option<crate::replay::Session>,
+    /// The last poll's button word, for a segment's first replay event.
+    last_word: crate::input::ButtonWord,
+    /// The bonus game ran after the last tick (its replay segment, 0x407a00(1)).
+    bonus_running: bool,
+    /// 運転を記録しますか? and its open dialog.
+    record: RecordDialog,
+    record_prompt: Option<crate::front::dialog::ExitConfirm>,
 }
 
 impl Play {
@@ -1234,7 +1320,8 @@ impl Play {
                 self.prefetch_station(0, &[]);
             }
             let result = self.flow.frozen_tick(&input, &mut sfx);
-            self.poll();
+            // Paused ticks neither record nor play back (0x407ac0 runs only unpaused).
+            self.poll_with(false);
             if let Some(r) = result {
                 self.end_pause(r)?;
             }
@@ -1250,7 +1337,7 @@ impl Play {
             if let Some(s) = self.sound.as_mut() {
                 s.set_paused(true);
             }
-            self.poll();
+            self.poll_with(false);
             self.play(&sfx);
             self.draw_frozen(frozen);
             return Ok(());
@@ -1282,6 +1369,24 @@ impl Play {
         for e in out.events.iter().filter(|e| !self.last_events.contains(e)) {
             eprintln!("[{}] {e:?}", self.drive.tick_count());
         }
+        // Replays: a passed station ends its segment, sets the next one up and starts it
+        // (0x40dad0: 0x407ab0, 0x40d620's 0x407b80, 0x407a00) before this tick's poll; so does
+        // the bonus game's (0x407a00(1)) when it was just created.
+        let passed = out
+            .events
+            .iter()
+            .any(|e| matches!(e, RuleEvent::StationPassed { .. }));
+        if passed {
+            self.replay_station_setup();
+            self.replay_begin(self.drive.rules().station as i32);
+        }
+        let bonus = self.drive.bonus().is_some();
+        if bonus && !self.bonus_running {
+            self.replay_begin(crate::replay::BONUS_STATION);
+        } else if !bonus && self.bonus_running {
+            self.replay_end();
+        }
+        self.bonus_running = bonus;
         let hud_input = TickInput {
             segment_started: out.segment_started,
             horn_held: self.latched.horn_held,
@@ -1292,8 +1397,27 @@ impl Play {
         self.last_events = out.events;
 
         // The input poll at the end of `Task_Tick`: next tick's controls.
-        self.poll();
+        self.poll_with(true);
+        if out.segment_started {
+            // 0x407a00(0) follows the setup tick's `Task_Tick`.
+            self.replay_begin(self.drive.rules().station as i32);
+        }
         let obs = self.observation();
+        if let Some(d) = self.record_prompt.as_mut() {
+            let answer = d.tick(&input, &self.record.text, &mut self.layer, &mut sfx);
+            // The dialog places its frame and title once: they stay over the run's ticks,
+            // which clear the other slots.
+            for i in crate::front::dialog::SLOT_CLEAR {
+                self.layer.slots[i].keep = answer.is_none();
+                if answer.is_some() {
+                    self.layer.slots[i] = Slot::CLEAR;
+                }
+            }
+            if let Some(yes) = answer {
+                self.record_prompt = None;
+                self.flow.record_answered(yes);
+            }
+        }
         match self.flow.after_tick(&obs, &input, &mut sfx) {
             Some(Action::Ranking { cleared }) => self.start_ranking(cleared, &mut sfx),
             Some(action) => self.act(action)?,
@@ -1462,7 +1586,120 @@ impl Play {
             self.latched.power = p;
             self.latched.brake = b;
         }
+        self.last_word = buttons.word;
         buttons
+    }
+
+    /// [`Play::poll`], then the replay's tick (0x407ac0) unless `paused`: the input recorded,
+    /// or the stored one applied in its place.
+    fn poll_with(&mut self, replay: bool) -> ButtonState {
+        let buttons = self.poll();
+        if !replay {
+            return buttons;
+        }
+        let input = self.replay_input();
+        let (global, dist, speed) = self.replay_readings();
+        match &mut self.replay {
+            Some(crate::replay::Session::Record(r)) => r.tick(input, global, dist, speed),
+            Some(crate::replay::Session::Play(p)) => {
+                if let Some(a) = p.tick() {
+                    self.apply_replay(a, &buttons);
+                }
+            }
+            None => {}
+        }
+        buttons
+    }
+
+    /// The input the last poll latched, as a replay keeps it.
+    fn replay_input(&self) -> crate::replay::Input {
+        let w = self.last_word;
+        crate::replay::Input::masked(
+            self.latched.power,
+            self.latched.brake,
+            w.held,
+            w.pressed,
+            w.released,
+        )
+    }
+
+    /// The global tick, the distance to the stop (`0x85708c`) and the speed an event stores.
+    fn replay_readings(&self) -> (u32, f32, f32) {
+        let r = self.drive.rules();
+        (self.drive.global_tick(), r.dist_m, self.drive.speed_kmh())
+    }
+
+    /// Playback (0x42e7d0 / 0x42ea50): the stored notches and buttons replace the polled ones,
+    /// all other buttons released, but a real pause press goes through so the player can
+    /// leave (0x407ac0); an event reached this tick restores its global tick.
+    fn apply_replay(&mut self, a: crate::replay::Applied, real: &ButtonState) {
+        use crate::input::{ButtonWord, bits};
+        let word = ButtonWord {
+            held: a.input.held,
+            pressed: a.input.pressed | (real.word.pressed & bits::PAUSE),
+            released: a.input.released,
+        };
+        let b = ButtonState::from_word(word);
+        self.controls.set_levers(a.input.notch, a.input.brake);
+        let levers = self
+            .controls
+            .is_analog()
+            .then_some((a.input.notch, a.input.brake));
+        self.menu_input = MenuInput::from_word(&word, levers);
+        self.latched = DriverInput {
+            power: a.input.notch,
+            brake: a.input.brake,
+            horn_held: b.horn_held,
+            horn_pressed: b.horn_pressed,
+            confirm_pressed: b.confirm_pressed,
+        };
+        self.last_word = word;
+        if let Some(t) = a.global_tick {
+            self.drive.set_global_tick(t);
+        }
+    }
+
+    /// A station's set-up (0x407b80 in 0x40d340 / 0x40d620): the segment ends; recording
+    /// stores the global tick, playback restores it.
+    fn replay_station_setup(&mut self) {
+        let station = self.drive.rules().station as i32;
+        let global = self.drive.global_tick();
+        match &mut self.replay {
+            Some(crate::replay::Session::Record(r)) => {
+                r.end();
+                r.station_setup(station, global);
+            }
+            Some(crate::replay::Session::Play(p)) => {
+                p.end();
+                if let Some(t) = p.station_setup(station) {
+                    self.drive.set_global_tick(t);
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// A segment starts (0x407a00): its first event written, or applied.
+    fn replay_begin(&mut self, station: i32) {
+        let input = self.replay_input();
+        let (global, dist, speed) = self.replay_readings();
+        match &mut self.replay {
+            Some(crate::replay::Session::Record(r)) => r.begin(station, input, global, dist, speed),
+            Some(crate::replay::Session::Play(p)) => {
+                if let Some(a) = p.begin(station) {
+                    let real = ButtonState::from_word(self.last_word);
+                    self.apply_replay(a, &real);
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// 0x407ab0.
+    fn replay_end(&mut self) {
+        if let Some(s) = self.replay.as_mut() {
+            s.end();
+        }
     }
 
     /// The end of 0x42b7f0: sound resumes, the notches come back; then quit or restart.
@@ -1510,7 +1747,36 @@ impl Play {
             stage,
             stage_kind: r.stage_rank(),
             time_up_running: self.cab.time_up_running(),
+            replay_ask: matches!(self.replay, Some(crate::replay::Session::Record(_)))
+                .then(|| self.replay_ask()),
         }
+    }
+
+    /// The end of a cleared run without a continue (0x4079c0): the recording is kept, or with
+    /// `keep` false (いいえ to 運転を記録しますか?) dropped (0x42e590).
+    fn keep_replay(&mut self, keep: bool) {
+        let Some(crate::replay::Session::Record(r)) = self.replay.take() else {
+            return;
+        };
+        if !keep || self.demo.is_some() {
+            eprintln!("replay: not kept");
+            return;
+        }
+        let stage = r.stage();
+        self.save.keep_replay(self.opts.difficulty, r.finish());
+        eprintln!(
+            "replay: kept select stage {stage} at difficulty {}",
+            self.opts.difficulty
+        );
+    }
+
+    /// Whether 運転を記録しますか? is asked at the end of a cleared run: a replay of this
+    /// stage is already stored, at any difficulty (0x4079c0: 0x42e8a0).
+    fn replay_ask(&self) -> bool {
+        self.save
+            .replays
+            .difficulty_of(replay_stage(&self.opts))
+            .is_some()
     }
 
     fn act(&mut self, action: Action) -> Result<()> {
@@ -1520,6 +1786,18 @@ impl Play {
                 eprintln!("station result: {r:?}");
                 let can_continue = self.drive.can_continue();
                 self.flow.station_finished(r.outcome, can_continue);
+                // 0x40d340's 0x407b80 for the next station; playback ends where the stored run
+                // has no segment (0x4080d0 after a station: 0x42e920).
+                self.replay_station_setup();
+                if let Some(crate::replay::Session::Play(p)) = &self.replay {
+                    let next = self.drive.rules().station as i32;
+                    if r.outcome == shuppatsu_engine::rules::StationOutcome::Continue
+                        && !p.has(next)
+                    {
+                        eprintln!("replay: no segment for station {next}, playback ends");
+                        self.flow.end_playback();
+                    }
+                }
             }
             Action::ContinueRun => {
                 eprintln!("continue");
@@ -1531,6 +1809,9 @@ impl Play {
                 self.drive = start_drive(&self.tables, &self.opts, 0)?;
                 self.drive.set_global_tick(global_tick);
                 self.controls.reset_levers();
+                // 0x42e900(0), then 0x407900 again: a new recording, or the playback anew.
+                self.replay = replay_session(&self.opts, &self.save);
+                self.bonus_running = false;
                 self.meter_m = 0.0;
                 if let Some(s) = self.subtitles.as_mut() {
                     s.clear();
@@ -1545,6 +1826,22 @@ impl Play {
             }
             // Answered in `tick`, which has the sound list.
             Action::Ranking { .. } => {}
+            Action::KeepReplay(keep) => self.keep_replay(keep),
+            Action::AskRecord => {
+                eprintln!(
+                    "[play tick {}] replay: asking to record (one is stored)",
+                    self.ticks
+                );
+                let r = &self.record;
+                let d = crate::front::dialog::ExitConfirm::new(
+                    r.dialog.clone(),
+                    r.frame_size,
+                    &mut self.layer,
+                )
+                .with_port_title(r.title.clone())
+                .record_prompt();
+                self.record_prompt = Some(d);
+            }
             Action::RankingDone {
                 table,
                 rows,
@@ -1665,8 +1962,18 @@ impl Play {
         self.layer.reset_transient();
         self.flow.clear_drawn(&mut self.layer);
         if !self.flow.hud_visible() {
-            // The HUD task is killed before the report card and its slots cleared.
-            self.layer.slots.fill(Slot::CLEAR);
+            // The HUD task is killed before the report card and its slots cleared; 運転を記録
+            // しますか? keeps its own (placed once, like the original's) and its port title.
+            let dialog = crate::front::dialog::SLOT_CLEAR;
+            let prompt = self.record_prompt.is_some();
+            for (i, s) in self.layer.slots.iter_mut().enumerate() {
+                if !(prompt && dialog.contains(&i)) {
+                    *s = Slot::CLEAR;
+                }
+            }
+            if let Some(d) = &self.record_prompt {
+                d.draw_port_title(&mut self.layer);
+            }
             self.flow.draw(&mut self.layer);
             self.canvas
                 .compose(&self.layer, &self.bank, self.flow.backdrop());
@@ -2180,6 +2487,8 @@ mod tests {
             variant: false,
             ending: None,
             intro: false,
+            replay_mode: false,
+            replays_file: None,
             locale,
         };
         let shared = Shared {

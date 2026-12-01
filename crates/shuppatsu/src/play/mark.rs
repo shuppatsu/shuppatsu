@@ -300,6 +300,8 @@ pub(crate) mod tests {
             variant: false,
             ending: None,
             intro: false,
+            replay_mode: false,
+            replays_file: None,
             locale,
         };
         let save = match save {
