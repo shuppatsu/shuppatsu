@@ -627,6 +627,7 @@ mod tests {
         ("one_line_captions", true),
         ("staff_kanji", true),
         ("landmark_names", true),
+        ("dreamcast_plates", true),
         ("board_names", true),
         ("subtitles", true),
         ("save_on_change", true),

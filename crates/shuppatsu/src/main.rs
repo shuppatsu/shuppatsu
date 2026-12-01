@@ -168,6 +168,7 @@ switches (docs/settings.md): --<name> turns one on, --no-<name> off; config.toml
   --one-line-captions      translation: captions and banners as one line [on]
   --staff-kanji            translation: kanji after the staff roll's names [on]
   --landmark-names         translation: names under the landmark plates [on]
+  --dreamcast-plates       Dreamcast data, translation, enhanced HUD: station plates [on]
   --board-names            translation: romaji under the route board's kanji [on]
   --subtitles              translation: English subtitles for the Japanese voices [on]
   --save-on-change         eeprom.dat written after every change, not only at exit [on]

@@ -127,6 +127,7 @@ pub const ITEMS: &[Item] = {
         switch("one_line_captions", Text, NextStage),
         switch("staff_kanji", Text, NextStage),
         switch("landmark_names", Text, NextStage),
+        switch("dreamcast_plates", Text, NextStage),
         switch("board_names", Text, NextStage),
         switch("subtitles", Text, NextStage),
         item("font", Text, Kind::Font, Restart),

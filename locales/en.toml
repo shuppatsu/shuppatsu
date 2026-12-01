@@ -1293,76 +1293,77 @@ calibrate_6 = { rect = [0, 42, -1, 6], parts = [{ region = [3, 2, 53, 92], font 
 27 = { text = "Finish setup", shared_group = "dialog.calibrate_action" }
 
 # =============================================================================================
-# Station plates (hud.md §3.7): the English names of the vertical plates, by plate tilemap
-# (0x46645c by name id). Not sprite overrides: with a translation the plates are drawn as two
-# horizontal boxes with the original kanji name sprite and this name under it
-# (docs/localisation.md, "Station plates").
+# Station plates (hud.md §3.7): the English names of the plates, by station-name id (the PC's
+# plate tilemap, 0x46645c[id], in the comment). Not sprite overrides: with a translation the
+# plates are drawn as two horizontal boxes with the original kanji name sprite and this name
+# under it (docs/localisation.md, "Station plates"). On Dreamcast data, which has no plates,
+# the stations listed here are the ones that get one (`dreamcast_plates`).
 [station_plate]
-0x4b9 = "Akita"   # name 5
-0x4ba = "Yotsugoya"   # name 6
-0x4bb = "Wada"   # name 7
-0x4bc = "Ōbarino"   # name 8
-0x4bd = "Ugo-Sakai"   # name 9
-0x4be = "Minekichikawa"   # name 10
-0x4bf = "Kariwano"   # name 11
-0x4c0 = "Jingūji"   # name 12
-0x4c1 = "Ōmagari"   # name 13
-0x4c2 = "Kakunodate"   # name 19
-0x4c3 = "Tazawako"   # name 23
-0x4c4 = "Akabuchi"   # name 24
-0x4c5 = "Harukiba"   # name 25
-0x4c6 = "Shizukuishi"   # name 26
-0x4c7 = "Koiwai"   # name 27
-0x4c8 = "Ōkama"   # name 28
-0x4c9 = "Morioka"   # name 29
-0x4cb = "Naoetsu"   # name 30
-0x4cc = "Saigata"   # name 32
-0x4cd = "Kubiki"   # name 33
-0x4ce = "Uragawara"   # name 35
-0x4cf = "Hokuhoku-Ōshima"   # name 37
-0x4d0 = "Matsudai"   # name 38
-0x4d1 = "Tōkamachi"   # name 39
-0x4d2 = "Muikamachi"   # name 43
-0x4d3 = "Tōkyō"   # name 48
-0x4d4 = "Yūrakuchō"   # name 49
-0x4d5 = "Shimbashi"   # name 50
-0x4d6 = "Hamamatsuchō"   # name 51
-0x4d7 = "Tamachi"   # name 52
-0x4d8 = "Shinagawa"   # name 53
-0x4d9 = "Ōsaki"   # name 54
-0x4da = "Gotanda"   # name 55
-0x4db = "Meguro"   # name 56
-0x4dc = "Ebisu"   # name 57
-0x4dd = "Shibuya"   # name 58
-0x4de = "Harajuku"   # name 59
-0x4df = "Yoyogi"   # name 60
-0x4e0 = "Shinjuku"   # name 61
-0x4e1 = "Yokohama"   # name 62
-0x4e2 = "Higashi-Kanagawa"   # name 63
-0x4e3 = "Shin-Koyasu"   # name 64
-0x4e4 = "Tsurumi"   # name 65
-0x4e5 = "Kawasaki"   # name 66
-0x4e6 = "Kamata"   # name 67
-0x4e7 = "Ōmori"   # name 68
-0x4e8 = "Ōimachi"   # name 69
-0x4e9 = "Akihabara"   # name 71
-0x4ea = "Ueno"   # name 73
-0x4eb = "Ōsaka"   # name 74
-0x4ec = "Tsukamoto"   # name 75
-0x4ed = "Amagasaki"   # name 76
-0x4ee = "Tachibana"   # name 77
-0x4ef = "Kōshienguchi"   # name 78
-0x4f0 = "Nishinomiya"   # name 79
-0x4f1 = "Ashiya"   # name 80
-0x4f2 = "Kōnan-Yamate"   # name 81
-0x4f3 = "Settsu-Motoyama"   # name 82
-0x4f4 = "Sumiyoshi"   # name 83
-0x4f5 = "Rokkōmichi"   # name 84
-0x4f6 = "Nada"   # name 85
-0x4f7 = "Sannomiya"   # name 86
-0x4f8 = "Motomachi"   # name 87
-0x4f9 = "Kōbe"   # name 88
-0x4ca = "Shin-Hanamaki"   # name 89
+5 = "Akita"   # plate 0x4b9
+6 = "Yotsugoya"   # plate 0x4ba
+7 = "Wada"   # plate 0x4bb
+8 = "Ōbarino"   # plate 0x4bc
+9 = "Ugo-Sakai"   # plate 0x4bd
+10 = "Minekichikawa"   # plate 0x4be
+11 = "Kariwano"   # plate 0x4bf
+12 = "Jingūji"   # plate 0x4c0
+13 = "Ōmagari"   # plate 0x4c1
+19 = "Kakunodate"   # plate 0x4c2
+23 = "Tazawako"   # plate 0x4c3
+24 = "Akabuchi"   # plate 0x4c4
+25 = "Harukiba"   # plate 0x4c5
+26 = "Shizukuishi"   # plate 0x4c6
+27 = "Koiwai"   # plate 0x4c7
+28 = "Ōkama"   # plate 0x4c8
+29 = "Morioka"   # plate 0x4c9
+30 = "Naoetsu"   # plate 0x4cb
+32 = "Saigata"   # plate 0x4cc
+33 = "Kubiki"   # plate 0x4cd
+35 = "Uragawara"   # plate 0x4ce
+37 = "Hokuhoku-Ōshima"   # plate 0x4cf
+38 = "Matsudai"   # plate 0x4d0
+39 = "Tōkamachi"   # plate 0x4d1
+43 = "Muikamachi"   # plate 0x4d2
+48 = "Tōkyō"   # plate 0x4d3
+49 = "Yūrakuchō"   # plate 0x4d4
+50 = "Shimbashi"   # plate 0x4d5
+51 = "Hamamatsuchō"   # plate 0x4d6
+52 = "Tamachi"   # plate 0x4d7
+53 = "Shinagawa"   # plate 0x4d8
+54 = "Ōsaki"   # plate 0x4d9
+55 = "Gotanda"   # plate 0x4da
+56 = "Meguro"   # plate 0x4db
+57 = "Ebisu"   # plate 0x4dc
+58 = "Shibuya"   # plate 0x4dd
+59 = "Harajuku"   # plate 0x4de
+60 = "Yoyogi"   # plate 0x4df
+61 = "Shinjuku"   # plate 0x4e0
+62 = "Yokohama"   # plate 0x4e1
+63 = "Higashi-Kanagawa"   # plate 0x4e2
+64 = "Shin-Koyasu"   # plate 0x4e3
+65 = "Tsurumi"   # plate 0x4e4
+66 = "Kawasaki"   # plate 0x4e5
+67 = "Kamata"   # plate 0x4e6
+68 = "Ōmori"   # plate 0x4e7
+69 = "Ōimachi"   # plate 0x4e8
+71 = "Akihabara"   # plate 0x4e9
+73 = "Ueno"   # plate 0x4ea
+74 = "Ōsaka"   # plate 0x4eb
+75 = "Tsukamoto"   # plate 0x4ec
+76 = "Amagasaki"   # plate 0x4ed
+77 = "Tachibana"   # plate 0x4ee
+78 = "Kōshienguchi"   # plate 0x4ef
+79 = "Nishinomiya"   # plate 0x4f0
+80 = "Ashiya"   # plate 0x4f1
+81 = "Kōnan-Yamate"   # plate 0x4f2
+82 = "Settsu-Motoyama"   # plate 0x4f3
+83 = "Sumiyoshi"   # plate 0x4f4
+84 = "Rokkōmichi"   # plate 0x4f5
+85 = "Nada"   # plate 0x4f6
+86 = "Sannomiya"   # plate 0x4f7
+87 = "Motomachi"   # plate 0x4f8
+88 = "Kōbe"   # plate 0x4f9
+89 = "Shin-Hanamaki"   # plate 0x4ca
 
 # =============================================================================================
 # Station captions and banners as one line (hud.md §3.13; docs/localisation.md, "Captions and
@@ -1722,6 +1723,8 @@ staff_kanji = "Kanji in the staff roll"
 staff_kanji_desc = "Each person's name in kanji after the English in the end credits"
 landmark_names = "Landmark names"
 landmark_names_desc = "The landmark's English name under its kanji plate"
+dreamcast_plates = "Dreamcast station plates"
+dreamcast_plates_desc = "Dreamcast data: station plates with English names, as the PC version shows them (enhanced HUD layout)"
 board_names = "Route board romaji"
 board_names_desc = "Romaji under the kanji of the route board"
 subtitles = "Subtitles"

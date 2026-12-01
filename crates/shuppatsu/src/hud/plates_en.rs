@@ -135,6 +135,12 @@ pub struct EnglishPlates {
     colours: Colours,
 }
 
+/// The plates' black and yellow in palette 4 where there is no plate art to read them from
+/// (`dreamcast_plates`): the indices measured in the PC's plates 0x4b9..0x4f9 (hud.md §3.7, test
+/// `plates_from_the_data`); the Dreamcast's palette 4 holds the same colours (#000000, #f8f800)
+/// at both.
+const PLATE_COLOURS: (u8, u8) = (1, 0xa);
+
 /// Index counts of a tilemap's art (index 0, transparency, is not counted).
 fn histogram(bank: &SpriteBank, tbl: u16, counts: &mut [u32; 256]) {
     if let Some((_, _, px)) = bank.art(tbl) {
@@ -154,8 +160,9 @@ fn ranked(counts: &[u32; 256]) -> Vec<u8> {
 }
 
 impl EnglishPlates {
-    /// `station_plates`: plate tilemap by station-name id (`0x46645c`); `romaji`: translated
-    /// names by plate tilemap id; `palette`: the plates' palette slot. `None` when the art has
+    /// `station_plates`: plate tilemap by station-name id (`0x46645c`; port ids for
+    /// `dreamcast_plates`, [`super::Hud::use_port_plates`]); `romaji`: translated names by
+    /// station-name id; `palette`: the plates' palette slot. `None` when the art has
     /// no usable plates or name sprites.
     pub fn new(
         bank: &SpriteBank,
@@ -211,12 +218,20 @@ impl EnglishPlates {
                 Name {
                     sprite: n.plain,
                     ink_x: [x0 as u16, (x1 - x0) as u16],
-                    romaji: romaji.get(&plate_tbl).cloned(),
+                    romaji: u16::try_from(id)
+                        .ok()
+                        .and_then(|id| romaji.get(&id))
+                        .cloned(),
                 },
             );
         }
         let plate = ranked(&plate_counts);
-        let (&plate_bg, &plate_fg) = (plate.first()?, plate.get(1)?);
+        let (plate_bg, plate_fg) = if plate.is_empty() {
+            // No plate art (port plates on Dreamcast data).
+            PLATE_COLOURS
+        } else {
+            (*plate.first()?, *plate.get(1)?)
+        };
         let letter = ranked(&name_counts).into_iter().find(|&i| i != plate_bg)?;
         let grey = (1..=255u8)
             .rev()
@@ -427,12 +442,31 @@ mod tests {
         let en =
             crate::locale::Catalogue::parse(include_str!("../../../../locales/en.toml")).unwrap();
         let romaji: HashMap<u16, String> = en.station_plates.into_iter().collect();
-        let plates = EnglishPlates::new(&bank, &tables, &cab.station_plates, 4, &romaji);
+        let mut station_plates = cab.station_plates;
         if crate::input::is_dreamcast(&exe) {
-            // No station plates on the Dreamcast (docs/re/dreamcast.md §14).
-            assert!(plates.is_none());
-            return;
+            // No station plates on the Dreamcast (docs/re/dreamcast.md §14) but the port's
+            // (`dreamcast_plates`), one for each catalogued name.
+            assert!(EnglishPlates::new(&bank, &tables, &station_plates, 4, &romaji).is_none());
+            for &id in romaji.keys() {
+                station_plates[usize::from(id)] = crate::hud::PORT_PLATES + id as i16;
+            }
+        } else {
+            // The catalogue names exactly the stages' stations with a plate (the table runs
+            // past them).
+            let used: std::collections::BTreeSet<u16> =
+                tables.stage_station_ids.iter().flatten().copied().collect();
+            for id in used {
+                let plate = station_plates[usize::from(id)];
+                assert_eq!(plate >= 0, romaji.contains_key(&id), "name {id}");
+            }
+            assert!(
+                romaji
+                    .keys()
+                    .all(|&id| station_plates[usize::from(id)] >= 0)
+            );
         }
+        let plate_of = |id: u16| station_plates[usize::from(id)];
+        let plates = EnglishPlates::new(&bank, &tables, &station_plates, 4, &romaji);
         let p = plates.unwrap();
         // Plates: black (1) and yellow (0xa); names: green lettering 0x1c (hud.md §3.7, §3.13).
         assert_eq!((p.colours.plate_bg, p.colours.plate_fg), (1, 0xa));
@@ -440,7 +474,7 @@ mod tests {
         for ids in &tables.stage_station_ids {
             for &id in ids {
                 // Stations the trains pass have no plate (−1).
-                let plate = cab.station_plates[usize::from(id)];
+                let plate = plate_of(id);
                 if plate < 0 {
                     continue;
                 }
@@ -453,7 +487,7 @@ mod tests {
         }
         assert_eq!(p.too_wide(), []);
         // The widest name, Hokuhoku-Ōshima: 164 art px, 82 of the 94-px box.
-        assert_eq!(p.widest(), Some((0x4cf, 164)));
+        assert_eq!(p.widest(), Some((plate_of(37), 164)));
         // Drawing: backdrop, arrow, and per box a fill, the sprite and the romaji.
         let mut layer = SpriteLayer {
             scale: 2,
@@ -464,7 +498,7 @@ mod tests {
             extra: MAX_EXTRA,
             scale: 1.0,
         };
-        p.draw(&mut layer, 2, Some(0x4e1), Some(0x4e2), g);
+        p.draw(&mut layer, 2, Some(plate_of(62)), Some(plate_of(63)), g);
         assert_eq!(layer.widgets.len(), 2 + 2 * 3);
         let pal = layer.palettes[usize::from(PAL_PLATES)].as_ref().unwrap();
         assert_eq!(pal.rgba(p.colours.grey), [0x30, 0x30, 0x30, 255]);

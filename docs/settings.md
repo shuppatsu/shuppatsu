@@ -69,13 +69,13 @@ Code: `crates/shuppatsu/src/front/port_settings.rs` (screen, items, values),
   control mode (keys, pad, levers). Strings: `[ui]` in `locales/en.toml` and `locales/ja.toml`
   (localisation.md); in Japanese the bundled font is installed for these rows only while the
   options screens are open.
-* **Groups**: Language & text (`lang`, `one_line_captions`, `staff_kanji`, `landmark_names`, `board_names`,
+* **Groups**: Language & text (`lang`, `one_line_captions`, `staff_kanji`, `landmark_names`, `dreamcast_plates`, `board_names`,
   `subtitles`, `font`, `display_font`); Display (`hud_layout`, `ui_scaling`, `ui_scale`,
   `wide_menus`, `hud_upscale`, `interpolate`, `vsync`, `fullscreen`, `movie_scaling`); 3D & effects (`wide_visibility`, `square_pixels`,
   `stable_track_variants`, `texture_filtering`, `anisotropic`, `msaa`, `ground_variation`,
   `ground_detiling`, `texture_pack`, `fog`, `wide_weather`, `wide_coupling_band`, `far_traffic`, `max_lod`,
   `even_track_width`, `early_activation`, `draw_distance`, `distance_fade`, `fine_depth`); Sound (`audio_resampler`); Saves & controls (`save_on_change`,
-  `save_timed_out_names`, `hybrid_input`, `keyboard_with_controller`, `exit_no_to_menu`, `movie_in_menu`, `unique_routes`, `pc_start_times`). All 45 keys of
+  `save_timed_out_names`, `hybrid_input`, `keyboard_with_controller`, `exit_no_to_menu`, `movie_in_menu`, `unique_routes`, `pc_start_times`). All 46 keys of
   the table below.
 * **Keys**: up/down move (no wrap, repeat on hold), left/right step the value (switches flip,
   `ui_scale` runs Auto, 1×…4×, the others wrap), Enter (confirm) steps it on, Esc (cancel)
@@ -139,6 +139,7 @@ Code: `crates/shuppatsu/src/front/port_settings.rs` (screen, items, values),
 | `one_line_captions` | on | `--[no-]one-line-captions` | — (Japanese sprites) | with a translation: station captions and banners as one line of text instead of three sprites translated one by one (localisation.md) |
 | `staff_kanji` | on | `--[no-]staff-kanji` | — (the credits are kanji) | with a translation and the staff roll as text (`one_line_captions`): each person's name in kanji after the English, on its line at the role size in a dimmer white (`[caption]` `staff_kanji` sets the form, bare `{kanji}` in en.toml); the names come out 23 px instead of 24 so every screen still fits (localisation.md, "Staff roll") |
 | `landmark_names` | on | `--[no-]landmark-names` | — | with a translation: the landmark's English name under its kanji plate (localisation.md) |
+| `dreamcast_plates` | on | `--[no-]dreamcast-plates` | on Dreamcast data no station plates at all: no HUD rows, no plate art, no plate code (dreamcast.md §14) | Dreamcast data with a translation in the `enhanced` HUD layout: the horizontal plates of `wide_plates` (localisation.md, "Station plates") for the stations `[station_plate]` names, the PC's 65; PC data, Japanese and the `original` layout are unchanged either way (the vertical plates' art is PC-only). Off: the Dreamcast's HUD without plates. Test `hud::plates_en::tests::plates_from_the_data` |
 | `board_names` | on | `--[no-]board-names` | — | with a translation: romaji under the route board's kanji (localisation.md) |
 | `subtitles` | on | `--[no-]subtitles` | — (Japanese voices only) | with a translation: English subtitles for the spoken Japanese (station, signal and speed-limit calls, announcements, navigator, time-up advice), one or two lines centred above the bottom of the 3D view; never in Japanese (localisation.md, "Subtitles") |
 | `save_on_change` | on | `--[no-]save-on-change` | `eeprom.dat` written only at exit (0x434f50) | also right after a ranking entry, a clear mark, an options change and a calibration, atomically (menus.md §14.1). Test `save::tests::without_save_on_change_only_the_exit_writes` |

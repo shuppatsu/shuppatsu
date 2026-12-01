@@ -284,8 +284,10 @@ pub struct Catalogue {
     pub language: String,
     pub name: String,
     pub entries: Vec<Entry>,
-    /// `[station_plate]`: translated station names by vertical plate tilemap (hud.md §3.7),
-    /// shown by the horizontal plate layout (`hud::plates_en`), not as sprite overrides.
+    /// `[station_plate]`: translated station names of the plates by station-name id (the index
+    /// of the plate table 0x46645c, hud.md §3.7), shown by the horizontal plate layout
+    /// (`hud::plates_en`), not as sprite overrides. On Dreamcast data, which has no plates, the
+    /// stations named here are the ones that get one (`dreamcast_plates`).
     pub station_plates: Vec<(u16, String)>,
     /// `[landmark]`: translated landmark names by landmark sprite tilemap (0x466a20, hud.md
     /// §3.13), shown on a line under the original caption (`captions::LandmarkLines`), not as
@@ -451,11 +453,14 @@ impl Catalogue {
                         .as_table()
                         .context("[station_plate] must be a table")?;
                     for (k, v) in t {
-                        let tbl =
-                            parse_id(k).with_context(|| format!("station_plate key {k:?}"))?;
+                        let id = parse_id(k).with_context(|| format!("station_plate key {k:?}"))?;
+                        ensure!(
+                            usize::from(id) < shuppatsu_formats::hud::STATION_NAME_COUNT,
+                            "station_plate.{k}: not a station-name id"
+                        );
                         let s = v.as_str().with_context(|| format!("station_plate.{k}"))?;
                         ensure!(!s.trim().is_empty(), "station_plate.{k}: empty text");
-                        station_plates.push((tbl, s.to_owned()));
+                        station_plates.push((id, s.to_owned()));
                     }
                 }
                 "landmark" => {
@@ -1265,8 +1270,8 @@ pub fn install_label_font(bank: &mut SpriteBank) -> Result<()> {
     Ok(())
 }
 
-/// The translated station names of the vertical plates (`[station_plate]`), by plate tilemap
-/// id; empty unless text overrides are drawn ([`LocaleConfig::active`]).
+/// The translated station names of the plates (`[station_plate]`), by station-name id; empty
+/// unless text overrides are drawn ([`LocaleConfig::active`]).
 pub fn station_plate_names(cfg: &LocaleConfig) -> Result<HashMap<u16, String>> {
     if !cfg.active() {
         return Ok(HashMap::new());
@@ -1357,11 +1362,13 @@ mod tests {
         assert_eq!(text(&dc, rect(26)), "Gamepad");
         // Spot checks: a HUD label, a sheet descriptor, a named sheet rect.
         assert!(l.lookup(0x206, SubRect::WHOLE).is_some());
-        // The vertical plates are named for the horizontal layout, not overridden as art.
-        assert!(cat.station_plates.len() >= 60);
-        for (tbl, _) in &cat.station_plates {
-            assert!(l.lookup(*tbl as i16, SubRect::WHOLE).is_none(), "{tbl:#x}");
-        }
+        // The plates are named by station-name id for the horizontal layout: the 65 stations
+        // with a plate on the PC (0x46645c), 5 Akita … 89 Shin-Hanamaki.
+        assert_eq!(cat.station_plates.len(), 65);
+        let plates: HashMap<u16, String> = cat.station_plates.iter().cloned().collect();
+        assert_eq!(plates[&5], "Akita");
+        assert_eq!(plates[&89], "Shin-Hanamaki");
+        assert!(!plates.contains_key(&14), "passed, no plate");
         // The landmark captions keep their kanji; their names go on a line underneath.
         assert_eq!(
             cat.landmarks.len(),

@@ -57,6 +57,10 @@ const TBL_ATC_LABEL: i16 = 0x3f;
 /// ATC speed readouts `0x4b + index` (0x416d10).
 const TBL_ATC_SPEED0: i16 = 0x4b;
 const TBL_PLATE_ARROW: i16 = 0x4b8;
+/// The port's plate ids for `dreamcast_plates` ([`Hud::use_port_plates`]): this + the
+/// station-name id, above every tilemap of either release (the Dreamcast import's last is
+/// about 0x570).
+pub const PORT_PLATES: i16 = 0x7f00;
 /// Cab-signal lamp dark / lit (0x434fd0).
 const TBL_LAMP: [i16; 2] = [0x54e, 0x54f];
 /// Distance headers, metres / centimetres: passing, before, within (short), within (over),
@@ -304,8 +308,34 @@ impl Hud {
         }
     }
 
+    /// Enhancement `dreamcast_plates`: gives the stations in `names` (station-name ids) a plate
+    /// where the data has none at all (the Dreamcast's, docs/re/dreamcast.md §14), for the
+    /// horizontal layout only. Each gets a port-only plate id, [`PORT_PLATES`] + its name id:
+    /// a tilemap no bank has, so the plate slots, which the Dreamcast's HUD places off the
+    /// canvas anyway, draw nothing, and they are set and cleared as the PC's plates are. A
+    /// no-op when the data has plates. Call before [`Hud::use_horizontal_plates`].
+    pub fn use_port_plates(&mut self, names: impl IntoIterator<Item = u16>) {
+        if self.station_plates.iter().any(|&t| t >= 0) {
+            return;
+        }
+        for id in names {
+            if let Some(t) = self.station_plates.get_mut(usize::from(id)) {
+                *t = PORT_PLATES + id as i16;
+            }
+        }
+        // The Dreamcast's rows are off the canvas with palette and layer 0; the boxes take the
+        // PC's (palette 4, layer 2: rows 0x464c18 / 0x464c40 / 0x464c68, hud.md §3.7).
+        for p in &mut self.plate_places {
+            (p.palette, p.layer) = (4, 2);
+        }
+        // The Dreamcast's train picture (x 462) sits where the plates go; it takes the PC's
+        // place on their left (slot 0x1e at (411, 16), layout 0x464c90, hud.md §2), and the
+        // group fits itself to the Dreamcast's remaining time ([`plates_en::RightGroup::fit`]).
+        self.picture_pos = (411, 16);
+    }
+
     /// Switches the station plates to the horizontal layout ([`plates_en`]; a translation in
-    /// the enhanced HUD layout), with `romaji` names by plate tilemap id (empty: kanji only). Call
+    /// the enhanced HUD layout), with `romaji` names by station-name id (empty: kanji only). Call
     /// before [`Hud::create`]. Returns false (and keeps the original plates) when the art has no
     /// usable plates. Names whose kanji are clipped (at every canvas multiple) are listed on
     /// stderr.
@@ -1087,12 +1117,33 @@ mod tests {
         );
         let mut hud = Hud::new(&exe, 10).unwrap();
         if crate::input::is_dreamcast(&exe) {
-            // No station plates on the Dreamcast (docs/re/dreamcast.md §14): no horizontal ones.
+            // No station plates on the Dreamcast (docs/re/dreamcast.md §14): no horizontal ones
+            // but the port's (`dreamcast_plates`).
             assert!(!hud.use_horizontal_plates(&bank, &HashMap::new()));
-            return;
+            hud.use_port_plates([5, 13, 89]);
+            assert_eq!(hud.plate(13), Some(PORT_PLATES + 13));
+            assert_eq!(hud.plate(14), None);
+        } else {
+            // A no-op with the PC's plates.
+            hud.use_port_plates([14]);
+            assert_eq!(hud.plate(14), None);
         }
         assert!(hud.use_horizontal_plates(&bank, &HashMap::new()));
         let e = hud.right_group.clone().unwrap();
+        if crate::input::is_dreamcast(&exe) {
+            // The picture at the PC's place, 秒 further right (x 404, inked up to 448): the
+            // group is made smaller at 4:3 and widens by only 23 px at 16:10.
+            assert_eq!((e.picture_left, e.panel_right), (411.0, 448.0));
+            let mut layer = SpriteLayer::default();
+            let g = hud.right_group(&layer);
+            assert_eq!(g.extra, 0.0);
+            assert!((g.scale - (588.0 - 452.0) / (588.0 - 411.0)).abs() < 1e-6);
+            layer.scale = 2;
+            layer.wide = 256;
+            let g = hud.right_group(&layer);
+            assert_eq!((g.extra, g.scale), (23.0, 1.0));
+            return;
+        }
         // 秒 (x 361, 0x40d / 0x40e) is inked up to 405 (exclusive); the pictures (x 411) from
         // their first column: 6 px apart.
         assert_eq!((e.picture_left, e.panel_right), (411.0, 405.0));

@@ -521,6 +521,11 @@ impl Play {
         // and the enhanced HUD layout; Japanese and the original layout keep the vertical plates.
         if opts.locale.enhanced_hud() && opts.locale.active() && bank.has_label_font() {
             let names = crate::locale::station_plate_names(&opts.locale)?;
+            // Enhancement `dreamcast_plates`: on data without plates (the Dreamcast's), one for
+            // each station the catalogue names (a no-op on the PC's).
+            if opts.settings.dreamcast_plates {
+                cab.hud.use_port_plates(names.keys().copied());
+            }
             cab.hud.use_horizontal_plates(&bank, &names);
         }
         // Enhancement `landmark_names`: with a translation drawn, the name under the kanji.

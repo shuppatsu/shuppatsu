@@ -409,7 +409,9 @@ palettes 128..255).
   PC's slots 0x83..0x86 ("from" plate, arrow 0x4b8, "next stop" plate; the map places them
   off the canvas, §3.5), the vertical plate sprites (PC 0x4b9..) have no Dreamcast
   counterpart, and nothing like the PC's plate update 0x40f780 occurs in its code. An import
-  reads every plate as none (`cab_hud`), so the English horizontal plates are not used.
+  reads every plate as none (`cab_hud`). Enhancement `dreamcast_plates` (on by default) gives
+  the horizontal English plates their stations from the catalogue instead (localisation.md,
+  "Station plates by HUD layout").
 
 ## 15. The controls page
 

@@ -35,9 +35,10 @@ Keyed by the sprite's identity in the original:
   whose Dreamcast art reads differently (options values, two screen headers). In
   `[dreamcast.tbl]`, `0x49a = false` keeps a shared entry off the Dreamcast's different art
   (it draws as it is).
-* `[station_plate]`: the English name of each vertical station plate, keyed by the plate's
-  tilemap id (`0x4e1 = "Yokohama"`). These are not sprite overrides: they feed the horizontal
-  plate layout below.
+* `[station_plate]`: the English name of each station with a plate, keyed by its station-name
+  id, the index of the PC's plate table 0x46645c (`62 = "Yokohama"`, the PC's plate 0x4e1 in a
+  comment). These are not sprite overrides: they feed the horizontal plate layout below. On
+  Dreamcast data the stations named here are the ones that get a plate (`dreamcast_plates`).
 * `[landmark]`: the English name of each landmark caption, keyed by the landmark sprite's
   tilemap id (`0x235 = "Yodo River"`). Not sprite overrides either: the kanji stay and the
   name goes on a line under them ("Landmark captions" below).
@@ -440,6 +441,18 @@ Decided by the user (enhancement):
 * State: the plate slots are set and cleared exactly as in arcade mode but parked off screen;
   each tick the HUD draws the boxes from the slots' current images, so they appear and
   disappear with the original plates. With neither plate shown nothing is drawn.
+* **Dreamcast data** (enhancement `dreamcast_plates`, on by default): the Dreamcast has no
+  plates (dreamcast.md §14), so the vertical layouts have none, but the horizontal ones are
+  drawn for the stations `[station_plate]` names, the PC's 65. Each gets a port-only plate id
+  (`hud::PORT_PLATES` + its name id, a tilemap no bank has) that goes through the same slots,
+  set and cleared as on the PC. The boxes take the PC rows' palette 4 and layer 2 and the
+  PC's black and yellow indices 1 / 0xa (the Dreamcast's palette 4 has the same colours
+  there); the kanji are the Dreamcast's own name sprites (its station captions'). The
+  train picture, which the Dreamcast puts where the plates go (x 462), takes the PC's place
+  (411, 16); with the Dreamcast's remaining time further right (秒 inked up to 448) the group
+  is made 0.77× at 4:3 and widens by 23 px from 16:10 on (test
+  `hud::tests::right_group_gap_from_the_data`). Off: the Dreamcast's HUD, the picture at
+  its own place.
 
 ## Captions and banners (enhancement `one_line_captions`)
 

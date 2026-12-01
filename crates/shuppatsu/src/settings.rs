@@ -156,6 +156,11 @@ settings! {
     /// With a translation: the landmark's name under its kanji plate (localisation.md); off =
     /// the plate alone.
     landmark_names = true;
+    /// On Dreamcast data, which has no station plates, with a translation in the enhanced HUD
+    /// layout: the horizontal plates (kanji and English name) for the stations the catalogue
+    /// names, as on PC data (localisation.md, dreamcast.md §14); off = none, the Dreamcast's
+    /// HUD. No effect on PC data.
+    dreamcast_plates = true;
     /// With a translation: romaji under the route board's kanji (localisation.md); off = kanji
     /// only.
     board_names = true;
