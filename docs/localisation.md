@@ -638,10 +638,12 @@ every stage come from the engine autopilot (`AUTOPILOT_SCRIPT`, dreamcast.md §1
 menu scripts and both releases' data, the sprites that were only ever `art` are the list to
 look through. Survey 2026-11-30 (all 20 stages at difficulty 0 on PC and Dreamcast data, and on
 PC data the attract, title, options, controls, calibration, lever check, route select, records and
-name entry): 444 tilemaps drawn as art, all pictures, digits, gauges, Latin art or the
-by-design cases above (station plates and landmark plates with the English under them, the
-route diagrams, the E3 coupling animation, the name-entry wheel, the 3000番台 badge 0x123 /
-0x443 of the title logo), except the attract screen's line list 0x122, now catalogued, and
+name entry; on Dreamcast data, 2026-12-01, the attract, title, every Game Settings page, the
+controls list, train select, rankings and the quit dialog, which added nothing new): 444
+tilemaps drawn as art, all pictures, digits, gauges, Latin art or the by-design cases above
+(station plates and landmark plates with the English under them, the route diagrams, the E3
+coupling animation, the name-entry wheel, the records board's flip glyphs 系 / 形 that end a
+class name such as 485系, the 3000番台 badge 0x123 / 0x443 of the title logo), except the attract screen's line list 0x122, now catalogued, and
 the shock meter 0x2da (the `grid` backdrop). Two left on purpose: 終 (0x289, the name-entry
 wheel's end key, whose legend おわり is already "End") and the 3000番台 badge (product
 branding, like the title logo).
