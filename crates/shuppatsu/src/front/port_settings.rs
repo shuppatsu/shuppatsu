@@ -169,6 +169,7 @@ pub const ITEMS: &[Item] = {
         switch("movie_in_menu", Saves, Now),
         switch("unique_routes", Saves, Now),
         switch("pc_start_times", Saves, NextStage),
+        switch("pc_result_monitor", Saves, NextStage),
     ]
 };
 

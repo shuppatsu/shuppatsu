@@ -185,6 +185,7 @@ switches (docs/settings.md): --<name> turns one on, --no-<name> off; config.toml
   --movie-in-menu          the Komachi movie as item 6 of the title menu [on]
   --unique-routes          route select lists each stage of a group once [on]
   --pc-start-times         Dreamcast data: the PC's easiest-difficulty start times [off]
+  --pc-result-monitor      Dreamcast data: the station result's monitor in the PC's place [on]
 
 settings file: $XDG_CONFIG_HOME/shuppatsu/config.toml (~/.config/shuppatsu; %APPDATA%\\shuppatsu on Windows;
   ~/Library/Application Support/shuppatsu on macOS;

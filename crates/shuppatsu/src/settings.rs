@@ -199,6 +199,10 @@ settings! {
     /// 50 s more than the Dreamcast's 30 / 40 s (dreamcast.md §17); off (default) = the
     /// Dreamcast's own. No effect on PC data.
     pc_start_times = false;
+    /// On Dreamcast data: the station result's monitor (its view and frame) in the PC's place
+    /// instead of the Dreamcast's, where the view sticks out 46 px left of the frame
+    /// (dreamcast.md §16). No effect on PC data.
+    pc_result_monitor = true;
 
     @levels {
         /// Samples per pixel of the 3D view, with alpha to coverage for the colour-keyed

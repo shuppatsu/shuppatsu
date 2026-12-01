@@ -638,6 +638,7 @@ mod tests {
         ("movie_in_menu", true),
         ("unique_routes", true),
         ("pc_start_times", false),
+        ("pc_result_monitor", true),
     ];
 
     #[test]

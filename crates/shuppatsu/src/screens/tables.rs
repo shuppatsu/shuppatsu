@@ -102,6 +102,9 @@ pub struct ScreenTables {
     pub ranking: super::ranking::RankingTables,
     /// The exe is an import of the Dreamcast release's (some screens use its own sprites).
     pub dreamcast: bool,
+    /// Setting `pc_result_monitor` (set by the run): on Dreamcast data the station result's
+    /// monitor in the PC's place.
+    pub pc_result_monitor: bool,
 }
 
 impl ScreenTables {
@@ -167,6 +170,7 @@ impl ScreenTables {
             dialog_text,
             ranking: super::ranking::RankingTables::read(exe)?,
             dreamcast: crate::input::is_dreamcast(exe),
+            pc_result_monitor: false,
         };
         for d in [&t.dialog_main, &t.dialog_quit, &t.dialog_retry] {
             let max = d.items.iter().copied().max().unwrap_or(0);

@@ -457,6 +457,10 @@ palettes 128..255).
   view's top meets the Dreamcast frame's (0x40, 0x80); horizontally the view (x 18..214 at
   640 × 480) starts 46 px left of the frame, both as the Dreamcast's code gives them (no mask
   over it found; the 80-px side masks of DC 0x56fb4 belong to another scene, DC 0x55cbc).
+  Setting `pc_result_monitor` (on by default, decided by the user 2026-12-01): the PC's place
+  instead, the frame at (36, 200) so its 150 × 150 opening is centred on the PC's view (116,
+  288 px), the view cut to that opening at the PC's scale (half (58.125, 62.5), FOV 62.3°;
+  `play::DC_MONITOR_AT_PC`).
 - **Replays** (自動運転, input.md §7) — decided by the user (2026-12-01): they work on an
   import too. The Dreamcast has none: no `REPLAY.DAT` code, no replay mark (0x50b is empty and
   the train rows' 16th record and the HUD's slot 0x86 row are missing), no 運転を記録しますか?

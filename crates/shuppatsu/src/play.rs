@@ -131,11 +131,15 @@ impl Tables {
                 row[0] += PC_EASY_START_EXTRA_S;
             }
         }
+        let mut result = ResultTables::read(exe)?;
+        if settings.pc_result_monitor && shuppatsu_formats::dreamcast::exe::is_synthesized(exe) {
+            result.monitor_viewport = DC_MONITOR_AT_PC;
+        }
         Ok(Self {
             train: TrainTables::read(exe)?,
             rules,
             stages: StageTables::read(exe)?,
-            result: ResultTables::read(exe)?,
+            result,
         })
     }
 }
@@ -148,6 +152,18 @@ struct RecordDialog {
     text: Vec<crate::screens::tables::TextDesc>,
     title: String,
 }
+
+/// Setting `pc_result_monitor` on Dreamcast data: the PC's monitor view (centre (90, 240) in
+/// virtual units, 640 / 496 and 480 / 400 pixels each: (116, 288)) cut to the Dreamcast
+/// frame's 150 × 150 opening, which `screens::result` centres there: half (75 · 496 / 640,
+/// 75 · 400 / 480) and the vertical FOV narrowed to keep the PC's scale, 2 atan(tan(37.75°) ·
+/// 62.5 / 80) = 62.3°.
+const DC_MONITOR_AT_PC: shuppatsu_formats::result_camera::ResultViewport =
+    shuppatsu_formats::result_camera::ResultViewport {
+        half: [58.125, 62.5],
+        fov_tenths: 623,
+        ..shuppatsu_formats::result_camera::MONITOR_VIEWPORT
+    };
 
 /// The select stage a replay is stored under (0x407900): the route, or 20 for route 10's
 /// variant.
@@ -610,7 +626,8 @@ impl Play {
             let (cab, bank) = (&cab, &bank);
             let job = sc.spawn(move || cab.translations(bank, landmarks, one_line, board));
             let rest = (|| -> Result<_> {
-                let screen_tables = ScreenTables::read(&exe)?;
+                let mut screen_tables = ScreenTables::read(&exe)?;
+                screen_tables.pc_result_monitor = opts.settings.pc_result_monitor;
                 let map_size = |tbl: i16| {
                     usize::try_from(tbl)
                         .ok()

@@ -45,6 +45,10 @@ const MONITOR: (i16, (i16, i16)) = (0x25e, (0x10, 0xc0));
 /// 0x4160c: x 0x40 − offset x, y 0x80 − offset y, the screen-position offset 0 here;
 /// docs/re/dreamcast.md §16).
 const DC_MONITOR: (i16, (i16, i16)) = (0x557, (0x40, 0x80));
+/// Setting `pc_result_monitor`: the Dreamcast's frame in the PC's place, its opening (x 5..154, y
+/// 14..163, centre (79.5, 88.5)) centred on the PC frame's (x 7..193, y 15..177 at (16, 192):
+/// centre (116, 288)), around the PC's view.
+const DC_MONITOR_AT_PC: (i16, (i16, i16)) = (0x557, (36, 200));
 const TBL_STOP_OK: i16 = 0x1c9;
 const TBL_STOP_EXCELLENT: i16 = 0x1cc;
 const TBL_STOP_FAR: i16 = 0x1a6;
@@ -146,7 +150,11 @@ impl ResultDefs {
             result_digits: t.result_digits,
             time_digits: t.time_digits,
             overrun_banners: t.overrun_banners,
-            monitor: if t.dreamcast { DC_MONITOR } else { MONITOR },
+            monitor: match (t.dreamcast, t.pc_result_monitor) {
+                (false, _) => MONITOR,
+                (true, false) => DC_MONITOR,
+                (true, true) => DC_MONITOR_AT_PC,
+            },
         }
     }
 }
