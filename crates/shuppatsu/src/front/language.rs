@@ -1,9 +1,10 @@
 //! The first-run language screen (port only; docs/localisation.md, "Settings").
 //!
 //! Shown before attract when no language comes from a flag, the environment or
-//! `config.toml`: the project's logo board, then "Language / 言語" over two choices, English and
-//! 日本語, picked with the title menu's cursor frame, keys and sounds (menus.md §1.4, §3). The
-//! choice is written to `config.toml` by the app and only sets the language.
+//! `config.toml`: the title menu's background with the project's logo board, then "Language /
+//! 言語" over two choices, English and 日本語, picked with the title menu's cursor frame, keys
+//! and sounds (menus.md §1.4, §3). The choice is written to `config.toml` by the app and only
+//! sets the language.
 
 use super::{PAL_MENU, ScrollList, snd};
 use crate::screens::{MenuInput, Sfx};
@@ -139,9 +140,19 @@ impl LanguageScreen {
         None
     }
 
-    /// The logo, the heading, the two labels (the one under the cursor bright) and the cursor
-    /// frame.
+    /// The title menu's background, the logo, the heading, the two labels (the one under the
+    /// cursor bright) and the cursor frame.
     pub fn draw(&self, look: &Look, l: &mut SpriteLayer) {
+        // The title menu's full-screen background picture, in its slot (draw_menu_header).
+        super::put(
+            l,
+            super::slot::BACKGROUND,
+            super::tbl::BACKGROUND,
+            0,
+            0,
+            PAL_MENU,
+            LAYER,
+        );
         l.add_image(LAYER, LOGO, crate::logo::board());
         let mut heading = TextStyle::plain(look.bright, Some(HEADING_CAP));
         heading.font = shuppatsu_render::text::FontRole::Display;

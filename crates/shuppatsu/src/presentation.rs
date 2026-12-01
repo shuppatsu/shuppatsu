@@ -108,6 +108,10 @@ fn rescale_text(
     let exe = Exe::parse(&exe_bytes)?;
     let mut c = cfg.clone();
     c.ui_scale = scale;
+    // Installing `ja` removes the label font, but a screen may have put one there for its own
+    // text (the first start's language screen, the options' port rows). A new canvas multiple
+    // changes the text's size, not which fonts there are: put it back.
+    let labels = bank.has_label_font();
     match ahead.filter(|(s, _)| *s == scale) {
         Some((_, overlay)) => {
             crate::locale::install_built(&c, &exe, bank, overlay)?;
@@ -120,6 +124,9 @@ fn rescale_text(
                 t.elapsed()
             );
         }
+    }
+    if labels && !bank.has_label_font() {
+        crate::locale::install_label_font(bank)?;
     }
     Ok(())
 }
@@ -151,6 +158,30 @@ pub fn text_ahead(
 mod tests {
     use super::*;
     use shuppatsu_render::overlay::present_rect;
+
+    /// The first start's language screen puts a label font on the bank before any language
+    /// is chosen (`ja`); building the text for the window's canvas multiple removed it, and
+    /// the screen showed its frame without the heading and the two choices (v0.1.0-rc.2).
+    /// Needs `SHUPPATSU_DATA_DIR`.
+    #[test]
+    fn a_new_canvas_multiple_keeps_the_label_font() {
+        let Ok(data) = crate::scene::GameData::from_env() else {
+            eprintln!("skipped: SHUPPATSU_DATA_DIR not set");
+            return;
+        };
+        let exe_bytes = data.exe().unwrap();
+        let exe = Exe::parse(&exe_bytes).unwrap();
+        let cfg = LocaleConfig::default();
+        let (mut bank, _) = crate::play::load_bank(&data, &exe, &cfg, true).unwrap();
+        crate::locale::install_label_font(&mut bank).unwrap();
+        rescale_text(&cfg, &data, &mut bank, 2, None).unwrap();
+        assert!(bank.has_label_font());
+        // Without one, none is added. Data from the Dreamcast release is the exception: `ja`
+        // installs one itself there, for the port-lettered title cell ゲーム終了 (locales/ja.toml).
+        bank.set_label_font(None);
+        rescale_text(&cfg, &data, &mut bank, 3, None).unwrap();
+        assert_eq!(bank.has_label_font(), crate::input::is_dreamcast(&exe));
+    }
 
     #[test]
     fn wide_follows_the_layout_and_scaling() {
