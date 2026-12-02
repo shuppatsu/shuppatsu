@@ -206,6 +206,11 @@ pub struct CabHud {
 }
 
 impl CabHud {
+    /// Setting `pc_station_caption` ([`crate::captions::Captions::use_pc_caption_place`]).
+    pub fn use_pc_caption_place(&mut self) {
+        self.captions.use_pc_caption_place();
+    }
+
     pub fn new(exe: &Exe<'_>, stage: usize, horn_on_button: bool) -> Result<Self> {
         let hud = Hud::new(exe, stage)?;
         let cab = CabTables::read(exe)?;

@@ -170,6 +170,7 @@ pub const ITEMS: &[Item] = {
         switch("unique_routes", Saves, Now),
         switch("pc_start_times", Saves, NextStage),
         switch("pc_result_monitor", Saves, NextStage),
+        switch("pc_station_caption", Saves, NextStage),
     ]
 };
 

@@ -203,6 +203,10 @@ settings! {
     /// instead of the Dreamcast's, where the view sticks out 46 px left of the frame
     /// (dreamcast.md §16). No effect on PC data.
     pc_result_monitor = true;
+    /// On Dreamcast data: the station caption in the PC's place (80, 112) instead of the
+    /// Dreamcast's, centred at y 40 over the HUD's clocks (dreamcast.md §14). No effect on PC
+    /// data.
+    pc_station_caption = true;
 
     @levels {
         /// Samples per pixel of the 3D view, with alpha to coverage for the colour-keyed

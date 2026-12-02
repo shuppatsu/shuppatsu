@@ -573,6 +573,9 @@ impl Play {
         Hud::install_palettes(&exe, &mut layer)?;
         // The horn hint names the B button with a joystick in modes 5–6 (`FUN_00433270`).
         let mut cab = CabHud::new(&exe, opts.stage, matches!(opts.control_mode, 5 | 6))?;
+        if opts.settings.pc_station_caption {
+            cab.use_pc_caption_place();
+        }
         let o = save.eeprom.options();
         cab.hud.speedometer = match opts.speedometer.unwrap_or(o.speed_meter) {
             0 => Speedometer::None,

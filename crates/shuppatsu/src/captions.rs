@@ -465,6 +465,10 @@ impl CaptionDefs {
     }
 }
 
+/// Setting `pc_station_caption`: the PC's caption place in resolution mode 1 (0x466ec8 /
+/// 0x466ed8), for data from the Dreamcast release.
+pub const PC_CAPTION_POS: (i16, i16) = (80, 112);
+
 /// The caption, banner and landmark tasks and the approach state.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Captions {
@@ -499,6 +503,14 @@ pub struct Approach {
 }
 
 impl Captions {
+    /// Setting `pc_station_caption`: on data from the Dreamcast release, whose caption is centred
+    /// at y 40 over the HUD's clocks, the caption in the PC's place instead.
+    pub fn use_pc_caption_place(&mut self) {
+        if self.defs.caption_pos.0 < 0 {
+            self.defs.caption_pos = PC_CAPTION_POS;
+        }
+    }
+
     pub fn new(defs: CaptionDefs) -> Self {
         Self {
             defs,

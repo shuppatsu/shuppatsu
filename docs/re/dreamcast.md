@@ -405,7 +405,9 @@ palettes 128..255).
   centred at y 40. The PC places it at the per-mode (80, 112) of 0x466ec8 / 0x466ed8. Port: an
   import's caption position is (−1, 0x10) (`cab_hud`), and a negative x centres the caption as
   the Dreamcast does (`captions`). The other callers (DC 0x31b7c with −1 everywhere, the pool at
-  DC 0x388a4) are not read.
+  DC 0x388a4) are not read. Setting `pc_station_caption` (on by default, 2026-12-03: on the
+  shared HUD layout the centred caption covers the clocks): the PC's place (80, 112) instead
+  (`captions::PC_CAPTION_POS`).
 - **Station plates** — confirmed. The Dreamcast has none: its HUD table has no rows for the
   PC's slots 0x83..0x86 ("from" plate, arrow 0x4b8, "next stop" plate; the map places them
   off the canvas, §3.5), the vertical plate sprites (PC 0x4b9..) have no Dreamcast

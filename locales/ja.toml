@@ -233,6 +233,8 @@ pc_start_times = "PC版の持ち時間"
 pc_start_times_desc = "ドリームキャスト版のデータで、いちばん易しい難易度の持ち時間を30〜40秒からPC版の80〜90秒に"
 pc_result_monitor = "PC版の結果モニター"
 pc_result_monitor_desc = "ドリームキャスト版のデータで、駅の結果画面のリプレイモニターをPC版の位置に表示"
+pc_station_caption = "PC版の駅名表示"
+pc_station_caption_desc = "ドリームキャスト版のデータで、駅名の表示をPC版の位置（時計に重ならない）に"
 
 # The options list's seventh row (front/options.rs `add_port_rows`: a copy of label 0's cell,
 # コントロール, under the sheets). Laid out like the art it replaces, so it has the size and
