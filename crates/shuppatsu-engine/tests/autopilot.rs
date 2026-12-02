@@ -119,6 +119,10 @@ fn run_stage(data: &Data, stage: usize, difficulty: usize) -> RunReport {
     });
     let mut script = String::new();
     let mut last_notch = None;
+    // The same notches as a script for the oracle hook (`crates/shuppatsu-hook/src/script.rs`):
+    // `from wait`, one section per leg, ticks counted from the leg's pre-departure wait.
+    let mut hook = String::from("from wait\n");
+    let (mut leg_start, mut hook_notch, mut was_waiting) = (None::<u64>, None, false);
 
     while rep.ticks < TICK_CAP {
         let input = ap.control(&d);
@@ -154,6 +158,21 @@ fn run_stage(data: &Data, stage: usize, difficulty: usize) -> RunReport {
             }
             if input.confirm_pressed {
                 let _ = writeln!(script, "dkey {tick} enter");
+            }
+            let waiting = d.phase() == DrivePhase::PreDeparture;
+            if waiting && !was_waiting {
+                if leg_start.is_some() {
+                    hook.push_str("leg\n");
+                }
+                leg_start = Some(tick);
+                hook_notch = None;
+            }
+            was_waiting = waiting;
+            if let Some(start) = leg_start
+                && hook_notch != Some((input.power, input.brake))
+            {
+                let _ = writeln!(hook, "{} {} {}", tick - start, input.power, input.brake);
+                hook_notch = Some((input.power, input.brake));
             }
         }
         let t = d.tick(input);
@@ -281,6 +300,7 @@ fn run_stage(data: &Data, stage: usize, difficulty: usize) -> RunReport {
     rep.remaining_s = d.rules().remaining_s;
     if let Some(file) = script_to {
         std::fs::write(&file, script).expect("write the script");
+        std::fs::write(format!("{file}.hook"), hook).expect("write the hook script");
         eprintln!("wrote {file}: {:?} after {} ticks", rep.outcome, rep.ticks);
     }
     rep
