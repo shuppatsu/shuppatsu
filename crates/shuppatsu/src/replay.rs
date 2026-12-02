@@ -48,9 +48,10 @@ impl Input {
         }
     }
 
-    fn event(&self, counter: i32, time: u32, distance: f32, speed: f32) -> Event {
+    fn event(&self, index: usize, counter: i32, time: u32, distance: f32, speed: f32) -> Event {
         // The words are stored active low, every other bit released (set).
         Event {
+            index: index as i32,
             ready: true,
             distance,
             counter,
@@ -234,7 +235,8 @@ impl Recorder {
         let st = &mut self.round.stations[i];
         st.ready = true;
         st.events.clear();
-        st.events.push(input.event(0, global_tick, distance, speed));
+        st.events
+            .push(input.event(0, 0, global_tick, distance, speed));
         self.active = Some(i);
         self.counter = 0;
     }
@@ -249,7 +251,7 @@ impl Recorder {
         if events.last().is_some_and(|e| input.same(e)) {
             return;
         }
-        events.push(input.event(self.counter, global_tick, distance, speed));
+        events.push(input.event(events.len(), self.counter, global_tick, distance, speed));
     }
 
     /// 0x407ab0: the segment ends (recording pauses until the next one).

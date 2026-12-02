@@ -285,9 +285,11 @@ Bit meanings beyond the texture, resolution and debug bits are only names. Their
   (u16, or 0xFFFF followed by u32).
   - Mgr: `u32 bReady`, count, ranks. Rank: `u32 index, u32 bReady`, count, rounds. Round: `u32 index, u32 bReady`,
     count, stations. Station: `u32 index, u32 bReady, u32 counter`, count, events.
-  - Event (31 B): `u8 bReady, f32 dist, i32 counter, i32 time, f32 speed, i8 notch, i8 brake, i32 inPush,
-    i32 inPull, i32 inBuf` (**confirmed**, 0x42c020 writes +0x10, +0xc, +0x14 in this order; the earlier
-    reading had time before counter). The port reads and writes this format
+  - Event (35 B): `u32 index` (its place in the list, from the base class 0x42f100), then `u8 bReady,
+    f32 dist, i32 counter, i32 time, f32 speed, i8 notch, i8 brake, i32 inPush, i32 inPull, i32 inBuf`
+    (**confirmed** by a file the original wrote, 2026-12-03: it parses and writes back byte for
+    byte; 0x42c020 writes +0x10, +0xc, +0x14 in this order, the earlier reading had time before
+    counter and no index). The port reads and writes this format
     (`shuppatsu_formats::replay`; input.md §7). `time` is in 1/30 s ticks: the text dump formats h:m:s:f with 108000/1800/30. That is
     evidence for a **30 Hz** game tick. **likely**
 

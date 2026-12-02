@@ -9,8 +9,10 @@
 //! * a round (0x42d150): `u32 index, u32 ready`, the stations;
 //! * a station (0x42c9a0): `u32 index, u32 ready, i32 counter` (the global tick when the
 //!   station was set up), the events;
-//! * an event (0x42c020), 31 bytes: `u8 ready, f32 distance, i32 counter, i32 time, f32
-//!   speed, i8 notch, i8 brake, u32 push, u32 pull, u32 held`.
+//! * an event (0x42c020), 35 bytes: `u32 index` (its place in the station's list, written by the
+//!   base class 0x42f100), then `u8 ready, f32 distance, i32 counter, i32 time, f32 speed, i8
+//!   notch, i8 brake, u32 push, u32 pull, u32 held`. Checked against a file the original wrote
+//!   (2026-12-03, stage 0).
 //!
 //! All little-endian.
 
@@ -21,11 +23,13 @@ const WHAT: &str = "REPLAY.DAT";
 /// The version line (0x48bc60 + 0x48c1b0).
 pub const HEADER: &[u8] = b"RPLY1.3\r\n";
 /// One event's bytes.
-pub const EVENT_LEN: usize = 31;
+pub const EVENT_LEN: usize = 35;
 
 /// One input change (`CReplayEvent`).
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Event {
+    /// Its place in the station's event list.
+    pub index: i32,
     pub ready: bool,
     /// The distance to the stop (`0x85708c`) when recorded; informative.
     pub distance: f32,
@@ -128,6 +132,7 @@ impl Cursor<'_> {
 
 fn event(c: &mut Cursor<'_>) -> Result<Event> {
     Ok(Event {
+        index: c.i32()?,
         ready: c.u8()? != 0,
         distance: c.f32()?,
         counter: c.i32()?,
@@ -220,6 +225,7 @@ impl ReplayFile {
                     u32(&mut o, st.counter as u32);
                     count(&mut o, st.events.len());
                     for e in &st.events {
+                        o.extend_from_slice(&e.index.to_le_bytes());
                         o.push(u8::from(e.ready));
                         o.extend_from_slice(&e.distance.to_le_bytes());
                         o.extend_from_slice(&e.counter.to_le_bytes());
@@ -244,6 +250,7 @@ mod tests {
 
     fn sample() -> ReplayFile {
         let ev = |counter, notch| Event {
+            index: counter / 37,
             ready: true,
             distance: 1234.5,
             counter,
@@ -281,11 +288,12 @@ mod tests {
         // Header, mgr (4 + 2), rank (8 + 2), round (8 + 2), station (12 + 2), 2 events.
         assert_eq!(b.len(), HEADER.len() + 6 + 10 + 10 + 14 + 2 * EVENT_LEN);
         assert!(b.starts_with(b"RPLY1.3\r\n"));
-        // The first event's counter sits after ready (1) and distance (4).
-        let e0 = HEADER.len() + 6 + 10 + 10 + 14;
-        assert_eq!(b[e0], 1);
-        assert_eq!(&b[e0 + 5..e0 + 9], &0i32.to_le_bytes());
-        assert_eq!(&b[e0 + 9..e0 + 13], &9000i32.to_le_bytes());
+        // The second event's counter sits after its index (4), ready (1) and distance (4).
+        let e1 = HEADER.len() + 6 + 10 + 10 + 14 + EVENT_LEN;
+        assert_eq!(&b[e1..e1 + 4], &1i32.to_le_bytes());
+        assert_eq!(b[e1 + 4], 1);
+        assert_eq!(&b[e1 + 9..e1 + 13], &37i32.to_le_bytes());
+        assert_eq!(&b[e1 + 13..e1 + 17], &9037i32.to_le_bytes());
         assert_eq!(ReplayFile::parse(&b).unwrap(), f);
     }
 
@@ -301,5 +309,56 @@ mod tests {
         let mut lf = b"RPLY1.3\n".to_vec();
         lf.extend_from_slice(&b[HEADER.len()..]);
         assert_eq!(ReplayFile::parse(&lf).unwrap(), sample());
+    }
+
+    /// A `REPLAY.DAT` the original wrote (`SHUPPATSU_ORIGINAL_REPLAY`; game-derived, so not in
+    /// the repo): it parses, and writing it back gives the same bytes.
+    #[test]
+    fn an_original_file_reads_and_writes_back_identically() {
+        let Some(path) = std::env::var_os("SHUPPATSU_ORIGINAL_REPLAY") else {
+            eprintln!("skipped: SHUPPATSU_ORIGINAL_REPLAY not set");
+            return;
+        };
+        let bytes = std::fs::read(path).unwrap();
+        let f = ReplayFile::parse(&bytes).unwrap();
+        let round = f
+            .ranks
+            .iter()
+            .flat_map(|r| &r.rounds)
+            .find(|r| r.ready)
+            .expect("a stored round");
+        for st in &round.stations {
+            eprintln!(
+                "station {} ready {} counter {} events {} first {:?}",
+                st.index,
+                st.ready,
+                st.counter,
+                st.events.len(),
+                st.events
+                    .first()
+                    .map(|e| (e.counter, e.time, e.notch, e.brake))
+            );
+        }
+        // Every recorded segment's events are numbered in order and start at counter 0; a
+        // passed station's set-up tick is its first event's. The set-up after the last stop
+        // leaves an entry without a segment (not ready, no events).
+        for st in &round.stations {
+            for (i, e) in st.events.iter().enumerate() {
+                assert_eq!(e.index, i as i32);
+            }
+            match st.events.first() {
+                Some(e) => {
+                    assert!(st.ready);
+                    assert_eq!(e.counter, 0);
+                    assert!(
+                        st.counter == -1 || st.counter == e.time,
+                        "station {}",
+                        st.index
+                    );
+                }
+                None => assert!(!st.ready),
+            }
+        }
+        assert_eq!(f.to_bytes(), bytes);
     }
 }

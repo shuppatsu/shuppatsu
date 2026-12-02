@@ -331,8 +331,13 @@ appears; paused ticks neither record nor play. The file is the original's format
 exit). Verified 2026-12-01: stages 0 and 14 (stops, passes, the EF63 bonus game) recorded with
 the autopilot and played back give the same 197 tick events, arrival ticks and stopping
 distances, on PC and on Dreamcast data, from `shuppatsu play --replay` and through the menus.
-A `REPLAY.DAT` written by the original has not been tried (none was available): the format is
-from the serializers, the tick alignment of the segment starts from `Stage_Run`'s order.
+A `REPLAY.DAT` written by the original (2026-12-03: stage 0 at difficulty 1, driven through the
+oracle hook, the game quit through ゲーム終了) parses and writes back byte for byte (test
+`replay::tests::an_original_file_reads_and_writes_back_identically` with
+`SHUPPATSU_ORIGINAL_REPLAY`), and the port's playback of it stops 1.8479829 m short, the
+original's own trace value to the last bit. Its stations confirm the model: a passed station's
+stored tick is its first event's, station 0 has none (−1), and the set-up after the last stop
+leaves an entry without a segment.
 Check aids: `--replays <file>` (both binaries) and `shuppatsu play --replay`.
 
 ## 8. Notes for shuppatsu-engine / shuppatsu
