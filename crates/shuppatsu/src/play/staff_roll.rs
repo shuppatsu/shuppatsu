@@ -107,6 +107,9 @@ struct Part {
     region: [u16; 4],
     /// The lettering colour of the region (palette 0x17) and the height of its rows.
     colour: u8,
+    /// The palette the colour is in: 0x17, or the art's own (a Dreamcast credit re-indexed
+    /// into a palette of its own, [`SpriteBank::art_palette`]).
+    palette: u8,
     ink_h: usize,
     /// The original names of a name part, one per line (empty without them).
     kanji: Vec<String>,
@@ -257,7 +260,12 @@ impl StaffRoll {
                 .filter(|k| k.0 == tbl)
                 .map(|k| (k.1, k.2))
                 .collect();
-            if let Some(c) = Card::of(p, w, h, &px, kept) {
+            if let Some(mut c) = Card::of(p, w, h, &px, kept) {
+                if let Some(own) = bank.art_palette(tbl) {
+                    for part in &mut c.parts {
+                        part.palette = own;
+                    }
+                }
                 cards.insert(tbl, c);
             }
         }
@@ -361,7 +369,14 @@ impl StaffRoll {
             let text = p.lines.join(" ");
             let (_, t, b) = m.extent(&text, self.name_cap);
             let baseline = y + ry + rh / 2.0 - (t + b) / 2.0;
-            items.push(self.text(m, &text, x + rx, baseline, self.name_cap, p.colour));
+            items.push(self.text(
+                m,
+                &text,
+                x + rx,
+                baseline,
+                self.name_cap,
+                (p.palette, p.colour),
+            ));
         }
     }
 
@@ -416,6 +431,7 @@ impl StaffRoll {
                     Some(art) => col.push(Row::Text {
                         lines: p.lines.clone(),
                         colour: p.colour,
+                        palette: p.palette,
                         style,
                         art: Some(art),
                         kanji: None,
@@ -424,6 +440,7 @@ impl StaffRoll {
                     None => col.extend(p.lines.iter().enumerate().map(|(li, l)| Row::Text {
                         lines: vec![l.clone()],
                         colour: p.colour,
+                        palette: p.palette,
                         style,
                         art: None,
                         kanji: self.kanji_of(p, li),
@@ -629,6 +646,7 @@ impl StaffRoll {
                 Row::Text {
                     lines,
                     colour,
+                    palette,
                     style,
                     art,
                     kanji,
@@ -649,7 +667,7 @@ impl StaffRoll {
                     }
                     for (i, l) in lines.iter().enumerate() {
                         let baseline = first + i as f32 * pitch + (pitch + cap) / 2.0;
-                        items.push(self.text(m, l, tx, baseline, cap, *colour));
+                        items.push(self.text(m, l, tx, baseline, cap, (*palette, *colour)));
                         if let Some(k) = kanji.as_deref().filter(|_| i + 1 == lines.len()) {
                             let kx = tx + m.extent(l, cap).0 + self.kanji_gap(m);
                             let dim = if *colour == LETTERING_WHITE {
@@ -657,7 +675,14 @@ impl StaffRoll {
                             } else {
                                 *colour
                             };
-                            items.push(self.text(m, k, kx, baseline, self.role_cap, dim));
+                            items.push(self.text(
+                                m,
+                                k,
+                                kx,
+                                baseline,
+                                self.role_cap,
+                                (*palette, dim),
+                            ));
                         }
                     }
                 }
@@ -683,7 +708,7 @@ impl StaffRoll {
         x: f32,
         baseline: f32,
         cap: f32,
-        colour: u8,
+        (palette, colour): (u8, u8),
     ) -> Item {
         let (w, t, b) = m.extent(text, cap);
         // Tall enough for the font's line height, which limits Latin text in a widget.
@@ -698,7 +723,7 @@ impl StaffRoll {
             text: text.to_owned(),
             style: TextStyle {
                 paint: Paint {
-                    palette: super::ending::PAL_TEXT,
+                    palette,
                     index: colour,
                 },
                 cap: Some(cap),
@@ -724,6 +749,7 @@ enum Row {
     Text {
         lines: Vec<String>,
         colour: u8,
+        palette: u8,
         style: Style,
         art: Option<(u16, [u16; 4])>,
         /// Setting `staff_kanji`: a name's kanji, formatted, after the last line.
@@ -788,6 +814,7 @@ impl Card {
                     lines,
                     region,
                     colour,
+                    palette: super::ending::PAL_TEXT,
                     ink_h,
                     kanji,
                 })
@@ -939,6 +966,7 @@ mod tests {
             lines,
             region,
             colour: 7,
+            palette: crate::play::ending::PAL_TEXT,
             ink_h: 30,
             kanji: Vec::new(),
         }

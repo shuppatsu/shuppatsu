@@ -380,6 +380,15 @@ impl SpriteBank {
     /// `layer` with every slot that shows a tilemap with an art palette switched to that
     /// palette, and the art palettes in the layer's palettes from [`GAME_PALETTES`] on;
     /// borrowed unchanged when the bank has none (all original data).
+    /// The layer palette a tilemap with a palette of its own is drawn with
+    /// ([`SpriteBank::resolve_art_palettes`]), `None` when it takes its slot's.
+    pub fn art_palette(&self, tbl: u16) -> Option<u8> {
+        let art = &self.art_palettes;
+        let &(_, k) = art.tilemaps.iter().find(|(m, _)| *m == tbl)?;
+        (usize::from(k) < PALETTE_COUNT - GAME_PALETTES)
+            .then(|| (GAME_PALETTES + usize::from(k)) as u8)
+    }
+
     pub fn resolve_art_palettes<'a>(
         &self,
         layer: &'a SpriteLayer,
