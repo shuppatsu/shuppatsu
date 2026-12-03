@@ -914,3 +914,24 @@ stage clock stands still (0x40a0a0's blocking loops zero the speed for a length 
 and the fade's tick) and uses N / EB on the tick a recovery starts. Not traced: the weather
 ending by its duration (the auto-driver's runs ended first), stage 2's event 22, type 2 (stage
 7).
+
+### stage*.csv (whole stages driven by the autopilot, 2026-12-03)
+
+Stages never traced before, each driven in the original from the start by an autopilot script
+(`AUTOPILOT_SCRIPT` writes `<file>.hook`, per leg, from the pre-departure wait) at difficulty 1,
+with `oracle/full.schema`. The original stops where the inputs lead it, so some runs end in a
+time-out; each trace is cut where the run left for the title (the attract demos follow). All
+replay bit-exactly through `Drive`, the rules and the physics:
+
+| Trace | Stage | Run | Found and fixed |
+|---|---|---|---|
+| stage4-clear | 4 | cleared, 6 stops | a forced N / EB counts as an EB application (§ EB penalty) |
+| stage15-clear | 15 | cleared, 7 stops | — |
+| stage18-coupling | 18 | cleared with the coupling minigame | the minigame's excuse and distance in the rules, the odometer one tick later (§ Coupling minigame) |
+| stage11-bonus | 11 | bonus game, time-out at the last leg | the bonus game clears the brake load (physics.md) |
+| stage1-gameover | 1 | overspeed penalty pending at the time-out | the pending time is discarded on the 21st tick (§ Game over) |
+| stage6, 7, 9, 10, 14, 2 (-timeout / -gameover) | | time-outs on later legs | — |
+
+The hook's leg ticks count from the original's wait flag, which rises one tick after the port's
+`PreDeparture` (stage 11: 201 wait ticks against 202); with the scripts aligned that way the
+original follows the port's run closely enough to clear stages 4, 15 and 18.
