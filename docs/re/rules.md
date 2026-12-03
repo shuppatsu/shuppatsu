@@ -477,7 +477,7 @@ same 13 marks and the same waiting set (`out/explain/coupling_panel/cap17_port_i
 | 3 | horn | `a = 1`: whistle sign, horn (held) required within `b` m (odometer deadline `0x856d6a`, an **i16**), else −0x45a810 s and stat 10 += 2. `a = 0`: horn bonus zone of `b` m: pressing the horn gives `max(1, trunc(0x45a950 × min(1, metres_left × 0.04)))` s. Other `a`: sign only | confirmed |
 | 4 / 5 / 6 | speed limit | §5 (course variant: `c` = enforcement offset) | confirmed |
 | 7 | derail speed | sound 0xe, `0x856cf4 = a`, ATC / derailment speed `0x84c424 = b` km/h (default **999** = 0x4479c000, 210 in the bonus section; oracle: 999) | confirmed |
-| 8 | obstacle stop | only if armed by a scripted signal kind 1 and not used yet: bell, stop target `odo + a·1.25 − 5`; the clock stops; reaching it forces v = 0; when stopped, ~36 ticks of scripted recovery, wet rails | confirmed (code), hold length guess |
+| 8 | obstacle stop | only if armed by a scripted signal kind 1 and not used yet: bell, stop target `odo + a·1.25 − 5`; the clock stops; reaching it forces v = 0; when stopped, the obstacle scene (§ Obstacle scene), then 0x200 and the wipers (`0x84c2e0`) again | confirmed (stage10-fault-obstacle.csv) |
 | 9, 13, 17, 23 | HUD/screen effects | presentation | likely |
 | 10 / 11 | no-power section | 10 enters (`0x856fba = 1`), any power → 2; 11 exits: still 1 → **+0x45ad10 s**. Stopping inside costs 10 s | confirmed (name **guess**: AC/DC dead section, only Akita/Ōu stages have bonuses) |
 | 12 | coupling set | picks the waiting set by the marks so far and parks it on the track ahead (§7.5) | confirmed |
@@ -962,7 +962,44 @@ replay bit-exactly through `Drive`, the rules and the physics:
 | stage15-fault-short-bonusidle | 15 (difficulty 1) | replay playback, a stop short of the station (between-stations penalties), the bonus game left to time out, cleared | none |
 | stage1-fault-derail | 1 (difficulty 0) | replay playback, derailment at the leg's end (final station of the difficulty) | a game over with the final station as target sets no `0x10`: the train drives on through the 20 drain ticks, coasting only from `0x400` (§ Game over) |
 | stage15-fault-ats | 15 (difficulty 1) | replay playback, a 60 m overrun that trips the ATS (state 4, forced EB, 25 ticks), then the time-out; playback leaves at the continue screen | none |
+| stage10-fault-obstacle | 10 (difficulty 2) | replay playback of a port run made before the obstacle scene existed: running early arms the obstacle, the train runs into it, then the time-out | the obstacle scene (§ Obstacle scene): its length from the stop ring, the time message, the wipers and the free last tick |
+| stage10-fault-obstacle-ats | 10 (difficulty 2) | replay playback, running early: the obstacle stop (a hit) and an ATS bell at a restrictive signal acknowledged in time; cleared | the rules replay seeds the armed flag and the obstacle target from the stretch row |
+| stage4-hook-continue | 4 (difficulty 1) | hook-driven (a replay cannot hold a continue): standing on leg 2 until the time-out, the continue confirmed, then cleared | none |
 
 The hook's leg ticks count from the original's wait flag, which rises one tick after the port's
 `PreDeparture` (stage 11: 201 wait ticks against 202); with the scripts aligned that way the
 original follows the port's run closely enough to clear stages 4, 15 and 18.
+
+## Obstacle scene
+
+**Confirmed** by stage10-fault-obstacle.csv (2026-12-03; bit-exact through `Drive`).
+
+When the train stands after an obstacle stop, 0x40a0a0's first branch:
+
+* clears 0x200 (the train task stops driving), hides the signal and the hint, sets the obstacle
+  state to 0, and runs one `Task_Tick`;
+* creates the scene task (0x41a7b0, update 0x41ac50) and runs `Task_Tick`s while it holds 0x100;
+* clears the ATS, the chime and the armed flag `0x856d76`, sets 0x200 and the wipers
+  (`0x84c2e0 = 1`), shows a green block signal for 5 m (`Signal_Show(0, 0, 0, 5)`) and stands
+  30 more ticks at speed 0;
+* returns. The driving loop's own `Task_Tick` follows without the speed zeroed, and without a
+  clock tick, because the iteration started with the obstacle state set.
+
+The scene replays the approach recorded by 0x409fc0 in the stop ring `0x850300`. From 200 m on
+it holds the distance left to the obstacle (`0x856dac − odometer`). 0x41a7b0 judges the last two
+samples:
+
+* last ≥ 0: stopped short (outcome 0); the samples are divided by `max(last × 0.02, 1)`;
+* last < 0: a hit, fast (2) when it moved 0.16 m or more in its last tick, else slow (1).
+
+An unwrapped ring is then extended by the slide: the next sample is the previous one minus the
+slide, and the slide shrinks by 0.015 m a sample (0x4196c0) until it reaches 0. A wrapped ring
+is put in order and not extended. The scene skips the samples before the first at or under
+70 m. Its counter starts at the number left, `n`, and drops by one a tick. When it reaches 0:
+
+* stopped short: message 3 (the horn bonus's), plus 0x45ac70[stage][difficulty] s;
+* a hit: statistic 9 += 50 and message 8 (the dead-section stop's), minus
+  0x45a4f0[stage][difficulty] s.
+
+Both tables hold 10 s on stages 10 and 12–15 and 0 elsewhere. Below −120 the scene clears 0x100,
+so it lasts `n + 122` ticks (260 in the trace).
