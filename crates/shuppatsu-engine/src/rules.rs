@@ -820,6 +820,8 @@ pub struct TrainReadout {
     pub jolt_limit: f32,
     /// Train spec +0x14: top speed, km/h.
     pub top_speed_kmh: f32,
+    /// The coast flags `0x855ff8 & 0x410` (game over, end-of-stage coast): no B8 notch slam.
+    pub coasting: bool,
 }
 
 /// Per-tick output.
@@ -1771,7 +1773,9 @@ impl Rules {
         {
             self.stat(3, 1);
         }
-        // Notch slams (the coast flags 0x410 are clear while driving).
+        // Notch slams. Under the coast flags 0x410 the delta slam still counts (only its
+        // navigator animation is skipped) but the B8 check is not reached (0x4234e3; oracle:
+        // the B8 forced at a game over under 12 m/s counts no slam, stage15-hook-ats).
         if old > 0.0 {
             if t.brake_delta.abs() >= SLAM_DELTA
                 && self.jolt_cooldown > COOLDOWN_READY
@@ -1780,7 +1784,8 @@ impl Rules {
                 self.jolt_cooldown = 0;
                 self.stat(11, 2);
             }
-            if t.brake_applied == 8
+            if !t.coasting
+                && t.brake_applied == 8
                 && self.prev_brake < 8
                 && f64::from(old) < SLAM_B8_MPS
                 && self.jolt_cooldown > COOLDOWN_READY

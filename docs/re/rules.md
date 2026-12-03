@@ -527,8 +527,10 @@ same 13 marks and the same waiting set (`out/explain/coupling_panel/cap17_port_i
     ≤ `0x84c420` → stat 3 += 1. **confirmed** (oracle: stat 3 matches).
   * notch slam: speed > 0, `0x8571f8` > 150, and |`0x84c3ec`| ≥ 5 with last brake ≤ 8, or B8 from
     below 8 under 12 m/s → `0x8571f8` = 0, stat 11 += 2. `0x8571f8`: 100 at segment start,
-    +1 per driving tick up to 200 (0x40cc04), 0 under ATS emergency or obstacle. **confirmed**
-    (code; not exercised by the trace).
+    +1 per driving tick up to 200 (0x40cc04), 0 under ATS emergency or obstacle. The B8 check is
+    skipped while `0x855ff8 & 0x410` (0x4234e3); the delta check is not, only its `NaviAnim`.
+    **confirmed** (code; oracle stage15-hook-ats: the B8 forced at a game over at 3.8 m/s,
+    flags 0x210, leaves stat 11 at 6).
   * accelerating through 95 % of the spec top speed (+0x14) → stat 0 += 2. **confirmed** (code; not
     exercised).
   * EB applications also count the B9 the game forces at run start (input_force_notches(0, 9)):
@@ -969,6 +971,7 @@ replay bit-exactly through `Drive`, the rules and the physics:
 | stage12-hook-continues | 12 (difficulty 1) | hook-driven, running early; the hook left the levers alone in the obstacle hold, so the run differs from the script: obstacle hit, then three game overs, each continued | none (hook fixed: levers through the holds) |
 | stage12-hook-obstacle | 12 (difficulty 1) | hook-driven, running early, levers through the holds: obstacle hit, 11 stations; on leg 11 an ATS bell at a restrictive aspect the port's run never met, left unconfirmed, ATS EB and a time-out on that leg (the script had been written with a station result one tick longer than the original's) | the port's result flow one tick shorter (4 + 207 + 1 `Arrived` ticks, menus.md §9); hook scripts without the one-tick lag |
 | stage12-hook-obstacle-short | 12 (difficulty 1) | hook-driven, `dodge`: EB at the obstacle warning, the train stops short (+10 s, horn message); a later time-out | none |
+| stage15-hook-ats | 15 (difficulty 1) | hook-driven, running early, scripted Enter: an ATS bell acknowledged on the next row; a time-out on leg 2 with the B8 forced at 3.8 m/s | no notch slam under the coast flags 0x410 (engine fix) |
 
 The hook's leg ticks count from the original's wait flag, which rises one tick after the port's
 `PreDeparture` (stage 11: 201 wait ticks against 202); with the scripts aligned that way the

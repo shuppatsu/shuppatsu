@@ -31,6 +31,8 @@ const DRIVING: i64 = 0x200;
 const PRE_DEPARTURE: i64 = 0x800;
 /// Set by time over (0x4085b7) while the train coasts to a stop.
 const COAST: i64 = 0x10;
+/// Both coast flags (game over `0x10`, end-of-stage coast `0x400`).
+const COAST_FLAGS: i64 = 0x410;
 /// Active-low button bits (input.md §6).
 const HORN: i64 = 0x100;
 const CONFIRM: i64 = 0x10_0000;
@@ -495,6 +497,7 @@ fn train_readout(t: &Trace, r: usize, train: Option<&TrainTables>) -> Option<Tra
         brake_applied: i32::try_from(t.get(r, "t_last_brake").int()?).ok()?,
         jolt_limit: spec.jolt_limit,
         top_speed_kmh: spec.max_speed_kmh(),
+        coasting: t.get(r, "phase_flags").int()? & COAST_FLAGS != 0,
     })
 }
 

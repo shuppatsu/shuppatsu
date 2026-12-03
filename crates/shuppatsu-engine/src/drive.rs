@@ -224,6 +224,8 @@ pub struct Drive {
     lookup_tick: Option<u64>,
     /// The game ended while driving: the train coasts (flags 0x210) until the continue screen.
     coasting: bool,
+    /// The coast flags (`0x855ff8 & 0x410`) of the last stage-loop tick.
+    coast_flags: bool,
     /// Ticks since the game over / the arrival.
     game_over_ticks: u32,
     arrived_ticks: u32,
@@ -336,6 +338,7 @@ impl Drive {
             turnout_entered: false,
             lookup_tick: None,
             coasting: false,
+            coast_flags: false,
             game_over_ticks: 0,
             arrived_ticks: 0,
             odometer_settled: false,
@@ -808,6 +811,7 @@ impl Drive {
         self.bonus_due = result.outcome == StationOutcome::Continue
             && self.rules.continues == 0
             && self.rules.tables().bonus.at(stage, self.rules.station);
+        self.coast_flags = false;
         self.coasting = false;
         self.game_over_ticks = 0;
         Ok(result)
@@ -838,6 +842,7 @@ impl Drive {
         // Task list 5 is cleared when the continue screen closes (0x4080d0).
         self.traffic.clear();
         self.rules.clear_overlay_tasks();
+        self.coast_flags = false;
         self.coasting = false;
         self.game_over_ticks = 0;
         Ok(())
@@ -1008,6 +1013,7 @@ impl Drive {
             brake_applied: self.train.prev_brake,
             jolt_limit: self.spec.jolt_limit,
             top_speed_kmh: self.spec.max_speed_kmh(),
+            coasting: self.coast_flags,
         }
     }
 
@@ -1330,6 +1336,7 @@ impl Drive {
         // ticks until 0x4085e0 sets 0x400 (stage1-fault-derail: flags 0x200, then 0x600).
         let coast_down = game_over
             && (!self.rules.final_station || self.game_over_ticks >= GAME_OVER_DRAIN_TICKS);
+        self.coast_flags = coast_down;
         let atc = self.physics(&input, driving, coast_down);
         self.camera();
         self.traffic_task();
