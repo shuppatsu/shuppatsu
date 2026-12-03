@@ -45,7 +45,9 @@ use super::{NotchTiming, Trace, Value};
 
 const DRIVING: i64 = 0x200;
 const PRE_DEPARTURE: i64 = 0x800;
-const COAST: i64 = 0x10;
+/// Coast-down after a game over: `0x10` (a continue follows), or only `0x400` after the drain
+/// when the target was the final station (0x4080d0).
+const COAST: i64 = 0x10 | 0x400;
 const RESULT: i64 = 0x40;
 const STAGE_ACTIVE: i64 = 0x2;
 const HORN: i64 = 0x100;
@@ -611,6 +613,15 @@ fn replay_once(
                 || (intro_heading && name == "t_prev_heading")
                 || rule_cols.contains(&name)
         };
+        // Replay playback cannot continue: from the continue screen it leaves the stage with
+        // 0x10 still set; that row is the menu's.
+        if drive.phase() == DrivePhase::GameOver
+            && before(t, r).is_some_and(|p| phase(t, p) & DRIVING != 0)
+            && phase(t, r) & (DRIVING | STAGE_ACTIVE) == 0
+        {
+            report.ended = Some(format!("row {r}, left at the continue screen"));
+            break;
+        }
         compare(t, r, &drive, bases, &skip, &mut report, verbose);
 
         // Menus, as the trace shows them.
