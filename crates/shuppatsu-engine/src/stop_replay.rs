@@ -3,8 +3,8 @@
 //! Every driving tick, 0x409fc0 writes the distance to the stop into a 400-entry ring
 //! (`0x850300`, index `0x850a80`, wrapped flag `0x850a78`) while the train is within 50 m of a
 //! stopping station or approaching an obstacle stop, and rewinds the ring otherwise. The
-//! result camera (0x419730) replays the last 120 samples. Presentation only: nothing in the
-//! rules reads it back.
+//! result camera (0x419730) replays the last 120 samples, and the obstacle scene (0x41a7b0)
+//! plays the obstacle approach, whose length and verdict the rules use ([`StopRecord::obstacle_scene`]).
 
 /// Ring length (`0x850300..0x850940`, f32).
 pub const RING_LEN: usize = 400;
@@ -23,6 +23,52 @@ const MADE_UP_START_M: f32 = 20.0;
 /// `2(|d| + 20)/14400` (f64 −1/14400 at 0x469760).
 const MADE_UP_STEP: f64 = 1.0 / 120.0;
 const MADE_UP_DECAY: f64 = -1.0 / 14400.0;
+
+/// Obstacle scene (0x41a7b0): the last sample 0.16 m or more past the one before is a fast hit
+/// (f64 at 0x469790).
+const SLIDE_FAST_M: f32 = 0.16;
+/// The slide extending a hit record shrinks by 0.015 m a sample (f32 0x3c75c28f, 0x4196c0).
+const SLIDE_DECAY: f32 = 0.015;
+/// A stop short of the obstacle is scaled by `last × 0.02`, at least 1 (f64 at 0x458bd0,
+/// 0x457718).
+const SCALE_PER_M: f64 = 0.02;
+/// The scene skips the samples before the first at or under 70 m (f64 at 0x469788).
+const SCENE_FROM_M: f32 = 70.0;
+/// 0x4196c0 leaves values within 1e-5 of 0 at 0 (f64 at 0x469720).
+const NEAR_ZERO: f32 = 1e-5;
+
+/// 0x4196c0: `v` moved `step` toward 0, clamped at 0.
+fn toward_zero(v: f32, step: f32) -> f32 {
+    if v.abs() <= NEAR_ZERO {
+        0.0
+    } else if v > 0.0 {
+        let r = v - step;
+        if r > 0.0 { r } else { 0.0 }
+    } else {
+        let r = v + step;
+        if r < 0.0 { r } else { 0.0 }
+    }
+}
+
+/// How an obstacle approach ended (task +0x3c of 0x41a7b0).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ObstacleOutcome {
+    /// 0: stopped before it (a time bonus).
+    StoppedShort,
+    /// 1: ran into it slowly.
+    Hit,
+    /// 2: ran into it 0.16 m a tick or faster.
+    HitFast,
+}
+
+/// The obstacle scene's set-up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ObstacleScene {
+    pub outcome: ObstacleOutcome,
+    /// Samples it plays (task +0x34): it runs `samples + 122` ticks, the time message on the
+    /// one where the count reaches 0.
+    pub samples: i32,
+}
 
 /// The ring and its write position.
 #[derive(Debug, Clone, PartialEq)]
@@ -110,6 +156,67 @@ impl StopRecord {
             .collect()
     }
 
+    /// The obstacle scene's set-up (0x41a7b0): how the approach ended and how many samples
+    /// the scene plays. Changes the ring as the original does: an unwrapped record that ended
+    /// past the obstacle is extended by the slide (at most to the ring's end), a wrapped one is
+    /// put in order, and a stop short of it is scaled down when it ended more than 50 m out.
+    pub fn obstacle_scene(&mut self) -> ObstacleScene {
+        let last_two = |s: &[f32; RING_LEN], end: usize| {
+            // The original reads one before the ring (0x8502fc) when nothing was written.
+            let at = |i: usize| if i < RING_LEN { s[i] } else { 0.0 };
+            (at(end.wrapping_sub(2)), at(end.wrapping_sub(1)))
+        };
+        let mut scale = 1.0f32;
+        let mut count = RING_LEN;
+        let outcome = if self.wrapped {
+            self.samples.rotate_left(self.head);
+            let (prev, last) = last_two(&self.samples, RING_LEN);
+            self.classify(prev, last, &mut scale).0
+        } else {
+            let (prev, last) = last_two(&self.samples, self.head);
+            let (outcome, mut slide) = self.classify(prev, last, &mut scale);
+            while self.head < RING_LEN && slide > 0.0 {
+                self.samples[self.head] = self.samples[self.head - 1] - slide;
+                slide = toward_zero(slide, SLIDE_DECAY);
+                self.head += 1;
+            }
+            count = self.head;
+            outcome
+        };
+        if outcome == ObstacleOutcome::StoppedShort {
+            for s in self.samples.iter_mut().take(count) {
+                *s /= scale;
+            }
+        }
+        let skip = self
+            .samples
+            .iter()
+            .position(|&s| s <= SCENE_FROM_M)
+            .unwrap_or(RING_LEN);
+        ObstacleScene {
+            outcome,
+            samples: count as i32 - skip as i32,
+        }
+    }
+
+    /// 0x41a7b0's verdict on the last two samples, and the slide past the obstacle to extend
+    /// the record by (unwrapped rings only).
+    fn classify(&self, prev: f32, last: f32, scale: &mut f32) -> (ObstacleOutcome, f32) {
+        if last < 0.0 {
+            let slide = prev - last;
+            let o = if slide >= SLIDE_FAST_M {
+                ObstacleOutcome::HitFast
+            } else {
+                ObstacleOutcome::Hit
+            };
+            (o, slide)
+        } else {
+            let s = (f64::from(last) * SCALE_PER_M) as f32;
+            *scale = if s < 1.0 { 1.0 } else { s };
+            (ObstacleOutcome::StoppedShort, 0.0)
+        }
+    }
+
     /// The sample the creation pose reads when [`StopRecord::replay`] came back empty.
     pub fn stale_first(&self) -> f32 {
         self.samples[0]
@@ -142,6 +249,42 @@ mod tests {
             obstacle_odo: 0.0,
             odometer_m: 0.0,
         }
+    }
+
+    fn obstacle_at(left_m: f32) -> RecordInput {
+        RecordInput {
+            dist_m: 500.0,
+            target_stops: false,
+            obstacle: 1,
+            obstacle_odo: 1000.0,
+            odometer_m: 1000.0 - left_m,
+        }
+    }
+
+    /// A stop 5 m short: a bonus, and the scene plays the samples from 70 m on.
+    #[test]
+    fn obstacle_stopped_short() {
+        let mut r = StopRecord::default();
+        for k in 0..100 {
+            r.record(obstacle_at(104.0 - k as f32));
+        }
+        let s = r.obstacle_scene();
+        assert_eq!(s.outcome, ObstacleOutcome::StoppedShort);
+        // 104 .. 5 m: the first at or under 70 m is the 35th sample.
+        assert_eq!(s.samples, 100 - 34);
+    }
+
+    /// Running into it at 0.2 m a tick: a fast hit, the record extended by the slide (0.2, then
+    /// 0.015 m less a sample: 14 more samples).
+    #[test]
+    fn obstacle_hit_extends_the_slide() {
+        let mut r = StopRecord::default();
+        for k in 0..60 {
+            r.record(obstacle_at(10.0 - k as f32 * 0.2));
+        }
+        let s = r.obstacle_scene();
+        assert_eq!(s.outcome, ObstacleOutcome::HitFast);
+        assert_eq!(s.samples, 60 + 14);
     }
 
     #[test]

@@ -20,7 +20,7 @@ use shuppatsu_formats::result_camera::CouplingFlags;
 use shuppatsu_formats::stages::{CourseEvent, DIFFICULTY_COUNT, STAGE_COUNT, Stage, TimetableRow};
 
 use crate::coupling::{Coupling, CouplingEvent, CouplingInput, CouplingResult};
-use crate::stop_replay::{RecordInput, StopRecord};
+use crate::stop_replay::{ObstacleOutcome, ObstacleScene, RecordInput, StopRecord};
 use crate::traffic::{PassingSound, PassingTrain, SpawnRequest, WaitingSet};
 
 /// Errors raised while preparing the rules for a stage.
@@ -116,7 +116,17 @@ const RECOVERY_STANDSTILL_TICKS: u32 = 60;
 const PASSING_STANDSTILL_TICKS: u32 = 30;
 /// Hold ticks left when the obstacle recovery shows its green signal: it precedes the final
 /// 30 standstill `Task_Tick`s of 0x40a0a0's obstacle branch and the driving loop's own one.
-const OBSTACLE_SIGNAL_AT: u32 = 31;
+const OBSTACLE_SIGNAL_AT: u32 = 30;
+/// 0x40a0a0's obstacle branch without the scene: two `Task_Tick`s before it, three after,
+/// then the signal and the standstill ([`OBSTACLE_SIGNAL_AT`]).
+const OBSTACLE_HOLD: u32 = 35;
+/// Hold ticks left (after the step) from which the train drives again in that hold.
+const OBSTACLE_DRIVING_LEFT: u32 = 31;
+/// The obstacle scene (0x41ac50) ends when its counter is below −120 (`0x78`): it runs its
+/// samples plus 122 ticks.
+const OBSTACLE_SCENE_EXTRA: i32 = 122;
+/// Statistic 9 (0x40dd60) for running into the obstacle.
+const OBSTACLE_HIT_STAT: i32 = 0x32;
 /// Extra standstill after stopping at the final station (0x40aaa5: 0x78 `Task_Tick`s).
 const FINAL_STATION_HOLD: u32 = 0x78;
 /// The stage-ending state changes when this many ticks of the stop wait are left (oracle:
@@ -187,6 +197,10 @@ pub struct RuleTables {
     pub limit_overspeed_s: DiffTable,
     /// 0x45a450: emergency-brake penalty, s (0x40c4e0).
     pub emergency_brake_s: DiffTable,
+    /// 0x45ac70: obstacle stopped short of, bonus s (the obstacle scene 0x41ac50, message 3).
+    pub obstacle_clear_s: DiffTable,
+    /// 0x45a4f0: obstacle run into, penalty s (0x41ac50, message 8).
+    pub obstacle_hit_s: DiffTable,
     /// 0x45a590: signal overspeed minimum penalty, s, or −1 (0x40b780).
     pub signal_overspeed_min_s: DiffTable,
     /// 0x45a630: signal overspeed penalty cap, s, used when the minimum is −1 (0x40b780).
@@ -339,6 +353,8 @@ impl RuleTables {
             late_drain_s: t(0x45a310)?,
             limit_overspeed_s: t(0x45a3b0)?,
             emergency_brake_s: t(0x45a450)?,
+            obstacle_clear_s: t(0x45ac70)?,
+            obstacle_hit_s: t(0x45a4f0)?,
             signal_overspeed_min_s: t(0x45a590)?,
             signal_overspeed_cap_s: t(0x45a630)?,
             false_start_s: t(0x45a6d0)?,
@@ -1061,6 +1077,8 @@ pub struct Rules {
     pub obstacle_armed: bool,
     pub obstacle_used: bool,
     pub obstacle_odo: f32,
+    /// The obstacle scene playing in the hold after the obstacle stop, and its length.
+    obstacle_scene: Option<(ObstacleScene, u32)>,
     /// A scripted signal painted a train ahead (`0x855ff8` bit 31): its passing-train spawn
     /// index (`0x857000`) and distance (`0x8570cc`). Cleared by the next red / ATS stop.
     pub passing_train: Option<(i16, i16)>,
@@ -1282,6 +1300,7 @@ impl Rules {
             obstacle_armed: false,
             obstacle_used: false,
             obstacle_odo: 0.0,
+            obstacle_scene: None,
             passing_train: None,
             passing_spawn: None,
             waiting_set: None,
@@ -2357,6 +2376,42 @@ impl Rules {
         }
     }
 
+    /// One tick of the obstacle-stop hold, `done` ticks into it: two `Task_Tick`s, the scene
+    /// (0x41ac50, `runs` ticks, the time message when its counter reaches 0), then 0x40a0a0
+    /// clears the ATS and the armed flag, and the wipers start (`0x84c2e0 = 1`) with the
+    /// driving flag.
+    fn obstacle_scene_tick(
+        &mut self,
+        out: &mut TickOutput,
+        scene: ObstacleScene,
+        runs: u32,
+        done: u32,
+    ) {
+        const BEFORE: u32 = 1;
+        if let Some(run) = done.checked_sub(BEFORE).filter(|&r| r < runs)
+            && i64::from(scene.samples) == i64::from(run)
+        {
+            if scene.outcome == ObstacleOutcome::StoppedShort {
+                let s = self.table(&self.tables.obstacle_clear_s);
+                // Message 3 (the horn bonus's), as 0x41ac50 shows it.
+                self.time(out, TimeReason::Horn, s);
+            } else {
+                self.stat(9, OBSTACLE_HIT_STAT);
+                let s = self.table(&self.tables.obstacle_hit_s);
+                // Message 8 (the dead-section stop's), as 0x41ac50 shows it.
+                self.time(out, TimeReason::StoppedInDeadSection, s);
+            }
+        }
+        if done == BEFORE + runs + 1 {
+            self.ats = 0;
+            self.ats_chime_from = -1;
+            self.obstacle_armed = false;
+        }
+        if done == BEFORE + runs + 2 {
+            self.wet_rails = true;
+        }
+    }
+
     /// 0x409fc0: forced stops (buffer stop past f8, obstacle).
     fn forced_stop_step(&mut self, out: &mut TickOutput) {
         if self.dist_round_m <= self.target_row().params[4] {
@@ -2779,16 +2834,18 @@ impl Rules {
         let tol = self.table(&self.tables.stop_tolerance_m);
         let short = tol < self.dist_round_m;
         if self.obstacle > 0 {
-            // Obstacle cleared: short scripted sequence, then 30 ticks at standstill.
-            self.ats = 0;
-            self.ats_chime_from = -1;
-            self.obstacle_armed = false;
-            self.wet_rails = true;
+            // 0x40a0a0's obstacle branch: the driving flag drops, the obstacle scene (0x41a7b0)
+            // plays the recorded approach, then the signal and 30 ticks at standstill.
+            let scene = self.stop_record.obstacle_scene();
+            let runs = u32::try_from(scene.samples + OBSTACLE_SCENE_EXTRA)
+                .unwrap_or(0)
+                .max(1);
+            self.obstacle_scene = Some((scene, runs));
             self.obstacle = 0;
             self.stopped_ticks = 0;
             self.eb_ticks = 0;
             self.phase = Phase::Holding {
-                ticks: 36,
+                ticks: OBSTACLE_HOLD + runs,
                 then: AfterHold::ObstacleCleared,
             };
             return;
@@ -3412,6 +3469,14 @@ impl Rules {
                     then: AfterHold::Resume,
                     ..
                 }
+        ) || matches!(
+            // 0x40a0a0 sets 0x200 again after the obstacle scene: the train task drives the
+            // standstill ticks, each starting from speed 0.
+            self.phase,
+            Phase::Holding {
+                then: AfterHold::ObstacleCleared,
+                ticks,
+            } if ticks <= OBSTACLE_DRIVING_LEFT
         ) || (self.phase == Phase::Coupling
             && self.coupling.as_ref().is_some_and(Coupling::driving))
     }
@@ -3498,6 +3563,11 @@ impl Rules {
                 if then == AfterHold::Resume && ticks == RECOVERY_RELEASE_TICKS {
                     self.recovery_signal(&mut out);
                 }
+                if then == AfterHold::ObstacleCleared
+                    && let Some((scene, runs)) = self.obstacle_scene
+                {
+                    self.obstacle_scene_tick(&mut out, scene, runs, OBSTACLE_HOLD + runs - ticks);
+                }
                 if then == AfterHold::ObstacleCleared && ticks == OBSTACLE_SIGNAL_AT {
                     // 0x40a0a0, obstacle branch: `Signal_Show(0, 0, 0, 5)`, a green block signal
                     // for 5 m, before the last 30 standstill ticks.
@@ -3505,8 +3575,11 @@ impl Rules {
                     self.signal_show(&mut out, 0, 0, 0, 5, variant);
                 }
                 // 0x40a0a0 zeroes 0x857234 before each `Task_Tick` of its wait loops, except in
-                // the recovery's last 10 ticks and the loop's own `Task_Tick` after it.
-                if !(then == AfterHold::Resume && ticks <= RECOVERY_RELEASE_TICKS) {
+                // the recovery's last 10 ticks and the loop's own `Task_Tick` after it (the
+                // obstacle hold's last tick; stage10-fault-obstacle).
+                let free = (then == AfterHold::Resume && ticks <= RECOVERY_RELEASE_TICKS)
+                    || (then == AfterHold::ObstacleCleared && ticks == 1);
+                if !free {
                     self.speed_mps = 0.0;
                     out.force_stop = true;
                 }
@@ -3927,6 +4000,8 @@ mod tests {
             late_drain_s: diff(1),
             limit_overspeed_s: diff(10),
             emergency_brake_s: diff(5),
+            obstacle_clear_s: diff(10),
+            obstacle_hit_s: diff(10),
             signal_overspeed_min_s: diff(-1),
             signal_overspeed_cap_s: diff(15),
             false_start_s: diff(2),
