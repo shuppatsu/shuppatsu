@@ -3885,8 +3885,6 @@ impl Rules {
         self.course_cursor = 0;
         self.limit_cursor = 0;
         self.seek_cursors();
-        self.continues += 1;
-        self.clock_skew = 0;
         self.final_station = self.final_leg(true);
         self.signal_hud.clear();
         self.signal_hud_pending = false;
@@ -3898,6 +3896,14 @@ impl Rules {
         }
         self.signals_pending = true;
         self.phase = Phase::PreDeparture;
+    }
+
+    /// After the rewind 0x4080d0 counts the continue and resets the clock skew (0x40888f, 0x408898):
+    /// at once, or after the 10 `Task_Tick`s of the approach path (oracle: stage15-hook-continue,
+    /// rewind on row 12320, `continues` on row 12330).
+    pub fn count_continue(&mut self) {
+        self.continues += 1;
+        self.clock_skew = 0;
     }
 
     /// 0x40d930: the last stopping station at or before `station`.

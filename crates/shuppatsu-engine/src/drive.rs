@@ -233,6 +233,10 @@ pub struct Drive {
     tick_count: u64,
     /// Idle ticks until the deferred continue rewind (0x40d930).
     pending_continue: Option<u32>,
+    /// Ticks of the approach path between the rewind and the continue count (0x408874).
+    continue_extra: u32,
+    /// Idle ticks until the continue is counted ([`Rules::count_continue`]).
+    pending_count: Option<u32>,
     /// The global tick counter `0x84c494` after the last tick (see [`Drive::set_global_tick`]).
     global_tick: u32,
     /// AI trains (task list 5) and their model table.
@@ -344,6 +348,8 @@ impl Drive {
             odometer_settled: false,
             tick_count: 0,
             pending_continue: None,
+            continue_extra: 0,
+            pending_count: None,
             global_tick: 0,
             traffic,
             train_models: stages.train_models.clone(),
@@ -727,10 +733,23 @@ impl Drive {
                     self.bonus_horn = false;
                     self.rules.hud_held = true;
                 }
+                if let Some(n) = self.pending_count {
+                    if n == 1 {
+                        self.pending_count = None;
+                        self.rules.count_continue();
+                    } else {
+                        self.pending_count = Some(n - 1);
+                    }
+                }
                 match self.pending_continue {
                     Some(0) => {
                         self.pending_continue = None;
                         self.rules.continue_run();
+                        if self.continue_extra == 0 {
+                            self.rules.count_continue();
+                        } else {
+                            self.pending_count = Some(self.continue_extra);
+                        }
                         self.traffic
                             .rewind(&self.stage_data.traffic_events, self.rules.station);
                         self.train.odometer = self.rules.odometer_m;
@@ -839,6 +858,7 @@ impl Drive {
             CONTINUE_REWIND_DELAY + LOAD_TICKS_AFTER_CONTINUE + extra,
         )?;
         self.pending_continue = Some(CONTINUE_REWIND_DELAY);
+        self.continue_extra = extra;
         // Task list 5 is cleared when the continue screen closes (0x4080d0).
         self.traffic.clear();
         self.rules.clear_overlay_tasks();

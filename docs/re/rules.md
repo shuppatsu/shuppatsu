@@ -981,6 +981,7 @@ offset to the port's on every leg (stages 12 and 15).
 | stage12-hook-obstacle | 12 (difficulty 1) | hook-driven, running early, levers through the holds: obstacle hit, 11 stations; on leg 11 an ATS bell at a restrictive aspect the port's run never met, left unconfirmed, ATS EB and a time-out on that leg (the script had been written with a station result one tick longer than the original's) | the port's result flow one tick shorter (4 + 207 + 1 `Arrived` ticks, menus.md §9); hook scripts without the one-tick lag |
 | stage12-hook-obstacle-short | 12 (difficulty 1) | hook-driven, `dodge`: EB at the obstacle warning, the train stops short (+10 s, horn message); a later time-out | none |
 | stage15-hook-ats | 15 (difficulty 1) | hook-driven, running early, scripted Enter: an ATS bell acknowledged on the next row; a time-out on leg 2 with the B8 forced at 3.8 m/s | no notch slam under the coast flags 0x410 (engine fix) |
+| stage15-hook-continue | 15 (difficulty 1) | hook-driven as stage15-hook-ats, the continue screen confirmed (held Return) twice: the first a time-out inside the station approach; cleared | the approach path counts the continue ten ticks after the rewind (engine fix; menus.md §10) |
 
 The hook's leg ticks count from the original's wait flag, which rises one tick after the port's
 `PreDeparture` (stage 11: 201 wait ticks against 202); with the scripts aligned that way the

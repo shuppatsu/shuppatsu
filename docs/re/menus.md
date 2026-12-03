@@ -679,8 +679,10 @@ Created after the arrival wait (rules.md §7.3 gives the deductions). Timing and
 * Confirm (0x1000) → continue chosen: tbl 0x24d at (240,200), counter reset to 0. Horn button
   (0x100) skips to the next digit. At 0: digits 0, tbl 0x491 (continue) or 0x492 (no) at
   (304+192, 344); then 31 more ticks; continue → `0x855ff8 |= 2` (Stage_Run resumes at the last
-  stopping station via 0x40d930, continues += 1, clock skew reset), else `0x855ff8 |= 0x20`
-  (run over). **confirmed**
+  stopping station via 0x40d930, then continues += 1 and the clock skew reset at 0x40888f; on
+  the approach path, out of time inside a station approach, 0x40d340 and 0x40d930 run first and
+  ten `Task_Tick`s pass before the count), else `0x855ff8 |= 0x20` (run over). **confirmed**
+  (code 0x40884c–0x408898; oracle stage15-hook-continue: rewind on row 12320, count on 12330)
 * The arcade "insert coin" variant (tbl 0x254 + credits digit at (348,344)) is unreachable on PC.
   **confirmed**
 
