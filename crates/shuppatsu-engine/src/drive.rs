@@ -1293,9 +1293,9 @@ impl Drive {
         self.camera();
         self.traffic_task();
         self.rules.end_tick(&mut out, Some(&self.readout()));
-        if self.coasting && self.game_over_ticks + 1 == GAME_OVER_DRAIN_TICKS {
-            // 0x4085d0 after the 20th `Task_Tick` (the game-over tick is the first), then
-            // 0x4085e0.
+        if self.coasting && self.game_over_ticks == GAME_OVER_DRAIN_TICKS {
+            // 0x4085d0 after the 20 `Task_Tick`s that follow the game-over tick, then 0x4085e0
+            // (oracle: the stage-1 trace of 2026-12-03 still has pending −4 on the 20th).
             self.rules.pending_s = 0;
             self.rules.leave_driving_loop();
         }

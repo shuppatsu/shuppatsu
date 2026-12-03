@@ -95,8 +95,9 @@ with its own `Task_Tick`. One iteration therefore spans two ticks, and the clock
 * **Game over**: after the rule functions, `if remaining ≤ 0` the stage ends (0x40857b) and
   `0x855ff8` gets 0x10 (the train coasts to a stop under 0x210). The HUD keeps transferring for
   the 20-tick wait; only then is the rest of the pending change discarded (`0x856d7c = 0` at
-  0x4085d0). **confirmed** (oracle: hilly-drive.csv still shows pending −1 on the game-over row
-  and the HUD draining it 2 rows later). A continue is offered unless it was the final
+  0x4085d0), on the 21st tick counting the game-over tick. **confirmed** (oracle: hilly-drive.csv
+  still shows pending −1 on the game-over row and the HUD draining it 2 rows later;
+  stage1-gameover.csv, 2026-12-03, still shows −4 on the 20th tick, 0 on the 21st). A continue is offered unless it was the final
   station. Remaining time can also hit 0 by derailment (§8). Between stations,
   `remaining < 1` at the station result also ends the run (0x40d340), unless the station was the
   last one (then the run is cleared). **confirmed**
