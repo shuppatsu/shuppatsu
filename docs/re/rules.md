@@ -1,14 +1,3 @@
-| stage1-replay-clear | 1 (difficulty 0) | replay playback with the bonus section, cleared | none |
-| stage4-replay-clear | 4 (difficulty 1) | replay playback with the bonus game and horn, cleared | the bonus physics sums f32 traction and resistances (0x424423) |
-| stage15-replay-clear | 15 (difficulty 1) | replay playback with the bonus game and horn, cleared | as stage 4 |
-| stage18-replay-clear | 18 (difficulty 1) | replay playback with the coupling and 8 horn presses, cleared | none |
-| stage14-replay-clear | 14 (difficulty 1) | replay playback with the bonus game in the rain, cleared; logs the bonus tasks | the bonus brake force × 0.8 on wet rail (menus.md §12.1) |
-| stage6-replay-clear | 6 (difficulty 0) | a port-recorded `REPLAY.DAT` played back in the original: weather passes, the bonus game with four marks and the extra section, cleared | hook rows dropped when playback wound the counter back; the HUD gate `0x856d1c` after the bonus; the extra-section switch one tick after the game (menus.md §12.1) |
-| stage7-replay-clear | 7 (difficulty 0) | replay playback, a weather start at a pass, cleared | the segment start after a sky-fade split (input.md §7) |
-| stage9-replay-clear | 9 (difficulty 1) | replay playback, cleared | a stop restores the stored station tick |
-| stage10-replay-clear | 10 (difficulty 1) | replay playback, cleared | `final_station` synced in the rules replay |
-| stage11-replay-clear | 11 (difficulty 1) | replay playback with the bonus game, cleared | the bonus game created a tick later than modelled; the train task during the bonus; no HUD transfer during the game (menus.md §12.1); logs the bonus tasks |
-| stage17-replay-clear | 17 (difficulty 1) | replay playback with the coupling minigame, cleared | none |
 # Game rules: signals, speed limits, ATS, remaining time, stop evaluation, grades
 
 Scope: everything in the driving loop that is not train physics. Source: Ghidra decomp in
@@ -104,7 +93,11 @@ with its own `Task_Tick`. One iteration therefore spans two ticks, and the clock
   (`counter % 3 == 2`, 0x4100b2): positive → `+1` (cap 999, sound 0x26), negative → `−1`
   (sound 0x27; at 0 the unit is dropped). The digits blink while `remaining ≤ 14`. **confirmed**
 * **Game over**: after the rule functions, `if remaining ≤ 0` the stage ends (0x40857b) and
-  `0x855ff8` gets 0x10 (the train coasts to a stop under 0x210). The HUD keeps transferring for
+  `0x855ff8` gets 0x10 (the train coasts to a stop under 0x210), but only when the target is not
+  the final station (`0x8570ae == 0`). Otherwise no 0x10 is set: the train drives on under 0x200
+  (input, brake, resistance as usual) through the 20-tick wait, and coasts only once 0x4085e0 sets
+  0x400 (flags 0x600); 150 ticks later 0x400 clears and the stage ends. **confirmed**
+  (stage1-fault-derail.csv, 2026-12-03). The HUD keeps transferring for
   the 20-tick wait; only then is the rest of the pending change discarded (`0x856d7c = 0` at
   0x4085d0), on the 21st tick counting the game-over tick. **confirmed** (oracle: hilly-drive.csv
   still shows pending −1 on the game-over row and the HUD draining it 2 rows later;
@@ -760,7 +753,9 @@ Hook points for event-level traces: 0x415080 (every time message: kind, seconds)
   `Holding`(80, forced stop only) → `Draining` (until pending = 0; the tick that finds it 0 is
   0x407ff0's extra `Task_Tick`) → `Evaluating(1)` (stop error, count) → `Evaluating(2)`
   (lateness, bonus) → `Holding`(100/30) → `Arrived`. Evaluation timing is **confirmed** by
-  stops-drive.csv (pending was 0 at arrival); the drain with pending ≠ 0, the forced-stop hold and
+  stops-drive.csv (pending was 0 at arrival); the forced-stop hold is **confirmed** by
+  stage4-fault-buffer.csv (2026-12-03): the 20 m error is added after the 80 wait ticks (0x4594d0),
+  and that wait's last tick is also the one that finds pending 0. The drain with pending ≠ 0 and
   the obstacle sequence are **likely/guess**.
 * `finish_station` counts the remaining pending time in before the result deductions (the HUD
   keeps draining it during the result screen).
@@ -949,6 +944,24 @@ replay bit-exactly through `Drive`, the rules and the physics:
 | stage7-d0-timeout, stage2-d0-timeout | 7, 2 (difficulty 0) | time-outs at stations 11 and 18 | — |
 | stage6, 7, 9, 10, 14, 2 (-timeout / -gameover) | | time-outs on later legs | — |
 | stage2-replay-clear | 2 (difficulty 0) | a port-recorded `REPLAY.DAT` played back in the original's 自動運転 (horn included): 6 stops, 19 passes, the coupling minigame, cleared | after the minigame, the vehicle and `final_station` change in the next tick (§ Coupling minigame); the port stored a pass's tick one high and the hook logged extra rows during playback (input.md §7) |
+| stage1-replay-clear | 1 (difficulty 0) | replay playback with the bonus section, cleared | none |
+| stage4-replay-clear | 4 (difficulty 1) | replay playback with the bonus game and horn, cleared | the bonus physics sums f32 traction and resistances (0x424423) |
+| stage15-replay-clear | 15 (difficulty 1) | replay playback with the bonus game and horn, cleared | as stage 4 |
+| stage18-replay-clear | 18 (difficulty 1) | replay playback with the coupling and 8 horn presses, cleared | none |
+| stage14-replay-clear | 14 (difficulty 1) | replay playback with the bonus game in the rain, cleared; logs the bonus tasks | the bonus brake force × 0.8 on wet rail (menus.md §12.1) |
+| stage6-replay-clear | 6 (difficulty 0) | a port-recorded `REPLAY.DAT` played back in the original: weather passes, the bonus game with four marks and the extra section, cleared | hook rows dropped when playback wound the counter back; the HUD gate `0x856d1c` after the bonus; the extra-section switch one tick after the game (menus.md §12.1) |
+| stage7-replay-clear | 7 (difficulty 0) | replay playback, a weather start at a pass, cleared | the segment start after a sky-fade split (input.md §7) |
+| stage9-replay-clear | 9 (difficulty 1) | replay playback, cleared | a stop restores the stored station tick |
+| stage10-replay-clear | 10 (difficulty 1) | replay playback, cleared | `final_station` synced in the rules replay |
+| stage11-replay-clear | 11 (difficulty 1) | replay playback with the bonus game, cleared | the bonus game created a tick later than modelled; the train task during the bonus; no HUD transfer during the game (menus.md §12.1); logs the bonus tasks |
+| stage17-replay-clear | 17 (difficulty 1) | replay playback with the coupling minigame, cleared | none |
+| stage4-fault-eb-bonushard | 4 (difficulty 1) | replay playback of a run with deliberate mistakes (an 8 m overrun, an EB application, re-powering in the approach, the bonus game coupled too hard), cleared | none |
+| stage4-fault-buffer | 4 (difficulty 1) | replay playback ending in the forced stop at the terminal's buffer (47.55 m overrun) | 0x40a0a0 adds the forced stop's 20 m to the error sum after its 80-tick wait, and the drain check follows on the wait's last tick |
+| stage2-fault-couplehard | 2 (difficulty 0) | replay playback, the coupling minigame failed (too fast), cleared | none |
+| stage2-fault-deadstop | 2 (difficulty 0) | replay playback, an EB stop inside a no-power section, then the time-out; playback leaves at the continue screen | none |
+| stage15-fault-short-bonusidle | 15 (difficulty 1) | replay playback, a stop short of the station (between-stations penalties), the bonus game left to time out, cleared | none |
+| stage1-fault-derail | 1 (difficulty 0) | replay playback, derailment at the leg's end (final station of the difficulty) | a game over with the final station as target sets no `0x10`: the train drives on through the 20 drain ticks, coasting only from `0x400` (§ Game over) |
+| stage15-fault-ats | 15 (difficulty 1) | replay playback, a 60 m overrun that trips the ATS (state 4, forced EB, 25 ticks), then the time-out; playback leaves at the continue screen | none |
 
 The hook's leg ticks count from the original's wait flag, which rises one tick after the port's
 `PreDeparture` (stage 11: 201 wait ticks against 202); with the scripts aligned that way the

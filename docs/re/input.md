@@ -340,6 +340,9 @@ read, 2026-12-01)
   to the title without the report card, name entry or banner; a time-over goes to the title
   too, with no continue. Afterwards the difficulty is restored (0x42e4b0) and 自動運転 switched
   off (0x42e870(0)). **confirmed**
+- The port's check aid `shuppatsu play --keep-failed-replay` also keeps the recording of a run that
+  ended without a clear (derailment, time-over, quit). The original plays such a file back to the
+  game over, so failure paths can be compared against it (rules.md trace table, `*-fault-*`).
 
 Implication for the reimplementation: power and brake are **integer notch indices captured after
 decoding**. Analog calibration and repeat are never replayed. Replays are deterministic only if
