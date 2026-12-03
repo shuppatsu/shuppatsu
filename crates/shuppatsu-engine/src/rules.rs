@@ -3190,6 +3190,13 @@ impl Rules {
         }
     }
 
+    /// `input_force_notches(0, 9)` (0x4332c0) ran in this tick's rules: the train task later in
+    /// the same tick (EB and re-power counters) reads N / EB too, not the polled notches.
+    pub fn force_input_notches(&mut self) {
+        self.input_power = 0;
+        self.input_brake = 9;
+    }
+
     fn latch_input(&mut self, input: &TickInput) {
         self.flush_signal_hud(input.odometer_m);
         self.input_power = input.power;

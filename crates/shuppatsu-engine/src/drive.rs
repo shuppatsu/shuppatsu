@@ -1277,6 +1277,9 @@ impl Drive {
         let driving = self.rules.train_driving() || (game_over && self.coasting);
         // `input_force_notches(0, 9)` in the rules: N / EB for this tick's train task.
         let forced = out.force_notches && !self.analog_levers;
+        if forced {
+            self.rules.force_input_notches();
+        }
         let input = if forced {
             DriverInput {
                 power: 0,

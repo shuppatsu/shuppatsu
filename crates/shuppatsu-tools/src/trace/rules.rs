@@ -423,6 +423,10 @@ fn replay_stretch(
         if readout.is_none() {
             report.gap("physics readout columns missing: ride-comfort statistics skipped");
         }
+        // `input_force_notches(0, 9)` in this tick's rules: the train task reads N / EB.
+        if out.force_notches {
+            e.force_input_notches();
+        }
         e.end_tick(&mut out, readout.as_ref());
         report.ticks += 1;
         let engine_waiting = e.phase == Phase::PreDeparture && !e.departure_done;

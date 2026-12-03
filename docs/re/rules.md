@@ -476,7 +476,11 @@ same 13 marks and the same waiting set (`out/explain/coupling_panel/cap17_port_i
   (0x45a450 s, stat 4 += 6) fires when the EB has been held **40 ticks at ≥ 4 m/s**, unless the
   application count is a multiple of 4 — in which case it fires on the **first** tick instead. Not
   during the ATS or the obstacle event, and not when > 20 EB ticks were already counted in the
-  approach. **confirmed** (code); the intent of the `% 4` is unclear.
+  approach. **confirmed** (code); the intent of the `% 4` is unclear. A forced N / EB (`input_force_notches(0, 9)`
+  in the rules, e.g. the red-signal / ATS recovery 0x40a0a0) is an application too: the globals
+  change at once, so the train task later in the same tick sees B9 before the next poll restores
+  the lever. **confirmed** (oracle: `stage4-clear.csv`, 2026-12-03, a count of 2 at a stop the
+  port had left at 1).
 * **Derailment** (train task 0x422e51): `speed > (0x84c424 + 3) × 0.27777777` sets the remaining
   time to 0. **confirmed**
 * **Departure task** (update 0x413370, created per segment; counter task+0x34 from 0 in the
