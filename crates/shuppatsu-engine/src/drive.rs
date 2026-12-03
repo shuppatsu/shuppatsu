@@ -1325,7 +1325,12 @@ impl Drive {
         } else {
             input
         };
-        let atc = self.physics(&input, driving, game_over);
+        // Coast-down (flag 0x10 or 0x400): 0x4080d0 sets 0x10 at the game over only when the
+        // target is not the final station; otherwise the train drives on through the 20 drain
+        // ticks until 0x4085e0 sets 0x400 (stage1-fault-derail: flags 0x200, then 0x600).
+        let coast_down = game_over
+            && (!self.rules.final_station || self.game_over_ticks >= GAME_OVER_DRAIN_TICKS);
+        let atc = self.physics(&input, driving, coast_down);
         self.camera();
         self.traffic_task();
         self.rules.end_tick(&mut out, Some(&self.readout()));
