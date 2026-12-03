@@ -41,6 +41,9 @@ const E_FAIL: i32 = 0x8000_4005_u32 as i32;
 /// Globals of the original (docs/re/main-loop.md, input.md).
 const GLOBAL_TICK: u32 = 0x84c494;
 const PHASE_FLAGS: u32 = 0x855ff8;
+/// Second flags word; bit 4 = paused (`Task_Tick` 0x4253c0 then skips the tick increment).
+const GAME_FLAGS: u32 = 0x855ffc;
+const GAME_PAUSED: u32 = 4;
 /// Phase flag bit set while the driving loop runs (main-loop.md §5, likely).
 const PHASE_DRIVING: u32 = 0x200;
 /// Phase flag bit set during the pre-departure wait (doors, countdown; main-loop.md §5).
@@ -61,7 +64,6 @@ struct HookState {
     trace: Option<BufWriter<File>>,
     script: Option<Script>,
     log: Option<File>,
-    last_tick: Option<u32>,
     /// Thread that logged the last row (logged to the diagnostics log when it changes: which
     /// `PeekMessageA` caller sees a new tick first decides the row alignment, physics.md §8).
     last_thread: u32,
@@ -153,10 +155,15 @@ impl HookState {
         let Some(tick) = self.read_u32(GLOBAL_TICK) else {
             return;
         };
-        if self.last_tick == Some(tick) {
+        // One row per unpaused `Task_Tick` (0x4253c0 skips its increment while 0x855ffc & 4).
+        // Not "per new tick value": replay playback can write a stored tick that the next
+        // increment turns into the value already logged (input.md §7).
+        if self
+            .read_u32(GAME_FLAGS)
+            .is_some_and(|f| f & GAME_PAUSED != 0)
+        {
             return;
         }
-        self.last_tick = Some(tick);
         // SAFETY: GetCurrentThreadId has no preconditions.
         let thread = unsafe { GetCurrentThreadId() };
         if thread != self.last_thread {
@@ -352,7 +359,6 @@ fn install() {
         trace: None,
         script: None,
         log,
-        last_tick: None,
         last_thread: 0,
         driving_tick: None,
         legs: 0,

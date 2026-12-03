@@ -145,3 +145,13 @@ weather_ticks      0x856fa8 i16   # ticks the weather has been on (ends at 0x459
 weather_kind       0x857210 i16   # weather type (0x40d040); 0x84c3a0 = type + 1 once 0x424740 ran
 sky_fade_frame     task@0x84c1d4:0x436ad0+0x34 i32   # palette-3 fade task (0x436a60, list 7): frame
 wiper_dir          task@0x84c1bc:0x4248d0+0x44 i32   # wiper task (list 5): swing direction; ? = no wiper
+game_flags        0x855ffc u32   # bit 4 = paused (Task_Tick skips its increment); marks one-row-per-tick traces (input.md §7)
+# --- bonus game (menus.md §12.1): physics task 0x4240d0 (list 2, update 0x4241d0) and game task 0x41b540 (list 3, update 0x41b810) ---
+bonus_speed        task@0x84c198:0x4241d0+0x3c f32
+bonus_last_power   task@0x84c198:0x4241d0+0x60 i32
+bonus_last_brake   task@0x84c198:0x4241d0+0x64 i32
+bonus_cyl          task@0x84c198:0x4241d0+0x4c f32
+bonus_pair_z       task@0x84c1a4:0x41b810+0x20 f32
+bonus_shock        task@0x84c1a4:0x41b810+0x34 i32
+bonus_count        task@0x84c1a4:0x41b810+0x38 i32
+bonus_slide        task@0x84c1a4:0x41b810+0x7c f32
