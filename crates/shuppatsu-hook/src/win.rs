@@ -3,7 +3,8 @@
 //!
 //! On load it redirects the exe's import of `user32!PeekMessageA`. The game calls it once per
 //! tick from its message pump (0x42a130, inside Task_Tick 0x4253c0, after the global tick
-//! counter 0x84c494 has advanced), so the redirect sees every tick. No game code is modified.
+//! counter 0x84c494 has advanced), so the redirect sees every tick; rows come only from that call
+//! (other callers peek with `PM_REMOVE`). No game code is modified.
 //!
 //! Configuration (environment, passed through by Wine; paths in Windows form, e.g. `Z:\...`):
 //! - `SHUPPATSU_HOOK_SCHEMA`: trace schema (see `schema.rs`); required for tracing.
@@ -248,7 +249,12 @@ unsafe extern "system" fn peek_message_hook(
     max: u32,
     remove: u32,
 ) -> i32 {
-    if let Ok(mut guard) = STATE.lock()
+    // Only the pump's own call (0x42a130: no filter, PM_NOREMOVE). The window loop 0x430230 and
+    // 0x449540 also peek (PM_REMOVE), at other points of a tick: when replay playback has
+    // written a stored tick into 0x84c494 they would see a "new" tick and log a row in the
+    // middle of a tick (input.md §7).
+    if (min, max, remove) == (0, 0, 0)
+        && let Ok(mut guard) = STATE.lock()
         && let Some(state) = guard.as_mut()
     {
         state.on_pump();
