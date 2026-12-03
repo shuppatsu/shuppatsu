@@ -113,6 +113,8 @@ fn run_stage(data: &Data, stage: usize, difficulty: usize) -> RunReport {
     }
     let mut prev_odo = d.train().odometer;
     let mut rewound = false;
+    // An obstacle stop waits for its scene's time message (reason 3 stopped short, 8 hit).
+    let mut obstacle_scene = false;
     // AUTOPILOT_SCRIPT=<stage>/<difficulty>:<file> writes that run's inputs as a `shuppatsu play
     // --inputs` script (notch lines on change, `dkey` Space for the horn and Enter for confirm,
     // all by drive tick, so they keep their places across the station results).
@@ -184,6 +186,15 @@ fn run_stage(data: &Data, stage: usize, difficulty: usize) -> RunReport {
                 let _ = writeln!(hook, "{t} {} {}", input.power, input.brake);
                 hook_notch = Some((input.power, input.brake));
             }
+            if let Some(start) = leg_start {
+                let t = (tick - start).saturating_sub(1);
+                if input.horn_held || input.horn_pressed {
+                    let _ = writeln!(hook, "key {t} space");
+                }
+                if input.confirm_pressed {
+                    let _ = writeln!(hook, "key {t} enter");
+                }
+            }
         }
         let t = d.tick(input);
         rep.ticks += 1;
@@ -232,7 +243,20 @@ fn run_stage(data: &Data, stage: usize, difficulty: usize) -> RunReport {
                     .notes
                     .push(format!("ATS acknowledged at t{}", rep.ticks)),
                 RuleEvent::ObstacleStop => {
-                    rep.notes.push(format!("obstacle stop at t{}", rep.ticks))
+                    rep.notes.push(format!("obstacle stop at t{}", rep.ticks));
+                    obstacle_scene = true;
+                }
+                RuleEvent::Time {
+                    reason: reason @ (TimeReason::Horn | TimeReason::StoppedInDeadSection),
+                    seconds,
+                } if obstacle_scene => {
+                    obstacle_scene = false;
+                    let what = if *reason == TimeReason::Horn {
+                        "stopped short"
+                    } else {
+                        "hit"
+                    };
+                    rep.notes.push(format!("obstacle {what}, {seconds:+} s"));
                 }
                 RuleEvent::Time {
                     reason: TimeReason::Overspeed,
@@ -466,10 +490,18 @@ fn check(reports: &[RunReport]) {
 #[ignore = "soak: run in release with --ignored (see the module docs)"]
 fn autopilot_drives_every_stage() {
     let Some(data) = data() else { return };
-    let mut runs: Vec<(usize, usize)> = (0..data.stages.stages.len()).map(|s| (s, 0)).collect();
-    for s in 0..data.stages.stages.len() {
-        runs.push((s, second_difficulty(&data.stages, s)));
-    }
+    let stages = 0..data.stages.stages.len();
+    // `AUTOPILOT_DIFFICULTIES=all` runs every difficulty of every stage instead.
+    let runs: Vec<(usize, usize)> =
+        if std::env::var("AUTOPILOT_DIFFICULTIES").as_deref() == Ok("all") {
+            stages
+                .flat_map(|s| (0..DIFFICULTY_COUNT).map(move |d| (s, d)))
+                .collect()
+        } else {
+            stages
+                .flat_map(|s| [(s, 0), (s, second_difficulty(&data.stages, s))])
+                .collect()
+        };
     let reports = soak(&data, runs);
     check(&reports);
 }

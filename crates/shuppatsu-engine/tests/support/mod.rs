@@ -119,6 +119,9 @@ pub enum Fault {
     Early,
     /// Stand still on the leg until the time runs out, once (`stall`): a game over, continued.
     Stall,
+    /// Emergency brake as soon as the obstacle shows (`dodge`): stop short of it, if the
+    /// distance allows.
+    Dodge,
 }
 
 impl Fault {
@@ -138,6 +141,7 @@ impl Fault {
             "falsestart" => Self::FalseStart,
             "early" => Self::Early,
             "stall" => Self::Stall,
+            "dodge" => Self::Dodge,
             _ => Self::Overrun(s.strip_prefix("overrun")?.parse().ok()?),
         })
     }
@@ -337,6 +341,9 @@ impl Autopilot {
             if self.fault(d, |f| f == Fault::Short).is_some() && self.fault_ticks == 0 {
                 v.dist_m -= 6.0;
             }
+        }
+        if self.fault(d, |f| f == Fault::Dodge).is_some() && d.rules().obstacle >= 1 {
+            return Some(self.set(0, 9));
         }
         if let Some(i) = self.fault(d, |f| f == Fault::Eb)
             && (v.speed_kmh > 40.0 || self.fault_ticks > 0)
