@@ -2958,8 +2958,6 @@ impl Rules {
                 self.time(out, TimeReason::ForcedStop, 20);
             }
             hold = 80;
-            // 0x856fa4 += 20.0 (double at 0x4594d0).
-            self.stop_error_sum += 20.0;
         }
         self.phase = if hold > 0 {
             Phase::Holding {
@@ -3519,7 +3517,15 @@ impl Rules {
                     }
                     self.phase = match then {
                         AfterHold::Resume | AfterHold::ObstacleCleared => Phase::Driving,
-                        AfterHold::Drain => Phase::Draining,
+                        AfterHold::Drain => {
+                            // After the forced stop's 80-tick wait: 0x856fa4 += 20.0 (double at
+                            // 0x4594d0), then 0x407ff0 checks the pending time on this same
+                            // tick, as an arrival without the wait does (stage4-fault-buffer).
+                            self.stop_error_sum += 20.0;
+                            self.phase = Phase::Draining;
+                            self.drain_check();
+                            self.phase
+                        }
                         AfterHold::Arrived => Phase::Arrived,
                         AfterHold::Coupling => {
                             self.coupling = Some(Coupling::new());
