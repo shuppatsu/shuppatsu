@@ -156,9 +156,9 @@ const LOAD_TICKS_AFTER_CONTINUE: u32 = 3;
 const CONTINUE_REWIND_DELAY: u32 = 2;
 /// The continue path that first moves on to the target station runs 10 extra ticks (0x4080d0).
 const CONTINUE_IN_APPROACH_EXTRA_TICKS: u32 = 10;
-/// The bonus game's physics task (0x4240d0) clears the brake load this many ticks after the bonus
-/// game is created (oracle: stage-11 trace, 2026-12-03).
-const BONUS_BRAKE_LOAD_CLEAR_TICKS: u8 = 2;
+/// The bonus game's physics task (0x4240d0) clears the brake load in its first update, the tick
+/// after the game is created (oracle: stage-11 trace and replay playback, 2026-12-03).
+const BONUS_BRAKE_LOAD_CLEAR_TICKS: u8 = 1;
 
 /// After a game over the loop runs 20 `Task_Tick`s, then discards the pending time (0x4085d0).
 const GAME_OVER_DRAIN_TICKS: u32 = 0x14;
@@ -244,12 +244,9 @@ pub struct Drive {
     bonus: Option<BonusGame>,
     bonus_saved_vehicle: Option<u32>,
     bonus_horn: bool,
-    /// Bonus seconds the game gave in the last tick: `TimeMsg_Show(0x103, P)` creates the time
-    /// message task, which adds them in the next tick (oracle: stages 11 and 14 played back from
-    /// replays, 2026-12-03).
-    bonus_points_due: Option<i32>,
     /// Ticks until stage 6's switch to the extra section (traffic mask state 2 and
-    /// `0x855ff8 |= 0x2000000`): the game task ends in the tick after its last update, and
+    /// `0x855ff8 |= 0x2000000`): 0x4080d0 switches after the `Task_Tick` in which the game
+    /// task ends, the tick after the last update (oracle: stage 6 played back from a replay).|= 0x2000000`): the game task ends in the tick after its last update, and
     /// 0x4080d0 switches after that `Task_Tick` (oracle: stage 6 played back from a replay).
     extra_section_in: Option<u8>,
     /// The brake load `0x857084` is 0 rather than the row's: the bonus game's physics task
@@ -352,7 +349,6 @@ impl Drive {
             bonus: None,
             bonus_saved_vehicle: None,
             bonus_horn: false,
-            bonus_points_due: None,
             extra_section_in: None,
             brake_load_cleared: false,
             brake_load_clear_in: None,
@@ -718,8 +714,9 @@ impl Drive {
             Step::Load(0) => self.setup_tick(input),
             Step::Load(n) => {
                 self.step = Step::Load(n - 1);
-                if std::mem::take(&mut self.bonus_due) {
-                    // After the `Task_Tick` at 0x4088ac: 0x40ee50(0x14), BonusGame_Create.
+                // After 0x40d340, `Task_Tick`s at 0x408xxx and at 0x4088ac, then 0x40ee50(0x14) and
+                // BonusGame_Create: created before the second load tick, which stays idle.
+                if n < LOAD_TICKS_AFTER_STATION && std::mem::take(&mut self.bonus_due) {
                     self.bonus = Some(BonusGame::new(&self.rules.tables().bonus));
                     self.brake_load_clear_in = Some(BONUS_BRAKE_LOAD_CLEAR_TICKS);
                     self.bonus_saved_vehicle = self.rules.vehicle_code;
@@ -1137,15 +1134,13 @@ impl Drive {
             input.power,
             input.brake,
             (input.horn_pressed, released),
+            self.rules.weather_level > 1,
         );
         let rin = self.rule_input(&input);
         let mut out = self.rules.idle_tick(&rin, None);
-        if let Some(p) = self.bonus_points_due.take() {
-            self.rules.award_bonus(&mut out, p);
-        }
         for e in events {
             if let BonusEvent::Points(p) = e {
-                self.bonus_points_due = Some(p);
+                self.rules.award_bonus(&mut out, p);
             }
             out.events.push(RuleEvent::Bonus(e));
         }
@@ -1162,7 +1157,7 @@ impl Drive {
                 .map(|&m| i32::from(m))
                 .sum();
             if stage == 6 && marks >= 4 {
-                self.extra_section_in = Some(2);
+                self.extra_section_in = Some(1);
             }
         } else {
             self.bonus = Some(b);

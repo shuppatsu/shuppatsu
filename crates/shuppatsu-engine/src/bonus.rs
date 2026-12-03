@@ -142,6 +142,16 @@ pub struct BonusTrain {
 }
 
 impl BonusTrain {
+    /// Brake cylinder (task `+0x4c`).
+    pub fn cylinder(&self) -> f32 {
+        self.cylinder
+    }
+
+    /// The notches of the last update (task `+0x60` / `+0x64`).
+    pub fn last_notches(&self) -> (u8, u8) {
+        (self.prev_power, self.prev_brake)
+    }
+
     fn new() -> Self {
         Self {
             speed: 0.0,
@@ -154,9 +164,16 @@ impl BonusTrain {
         }
     }
 
-    /// One update: traction on this tick's power notch (oracle: stages 6 and 11 played back;
-    /// stage 14 still differs, menus.md §12.1), the brake on last tick's.
-    fn step(&mut self, spec: &TrainSpec, power: u8, brake: u8, out: &mut Vec<BonusEvent>) {
+    /// One update with this tick's notches (the task applies last tick's; oracle: stages 6, 11
+    /// and 14 played back from replays, menus.md §12.1).
+    fn step(
+        &mut self,
+        spec: &TrainSpec,
+        power: u8,
+        brake: u8,
+        slippery: bool,
+        out: &mut Vec<BonusEvent>,
+    ) {
         // The task posts the release every still tick; only the first one is passed on.
         if self.moving == 1 {
             out.push(BonusEvent::Sound(snd::BRAKE_AIR));
@@ -171,7 +188,7 @@ impl BonusTrain {
         let kmh = f64::from(v) * KMH;
         let r = running_resistance(spec, kmh);
         let r2 = speed_resistance(spec, v);
-        let mut f = traction_force(spec, i32::from(power), kmh as f32, 1.0);
+        let mut f = traction_force(spec, i32::from(self.prev_power), kmh as f32, 1.0);
         let rate = f64::from(spec.brake_rate);
         let old = f64::from(self.cylinder);
         let mut c = old;
@@ -197,7 +214,7 @@ impl BonusTrain {
         } else {
             0
         };
-        let fb = brake_force(spec, self.cylinder, v, 0, false, false, 1.0);
+        let fb = brake_force(spec, self.cylinder, v, 0, slippery, false, 1.0);
         let a = (f - r - r2 - fb) * FORCE_TO_ACCEL;
         let mut nv = (f64::from(v) + a * TICK_S) as f32;
         if nv < 0.0 {
@@ -281,6 +298,11 @@ pub struct BonusGame {
 }
 
 impl BonusGame {
+    /// The task's counter `+0x38`.
+    pub fn count(&self) -> i32 {
+        self.count
+    }
+
     pub fn new(t: &BonusTables) -> Self {
         Self {
             keys: t.keys,
@@ -341,6 +363,8 @@ impl BonusGame {
         brake: u8,
         // (pressed, released) edges of the horn button.
         horn: (bool, bool),
+        // `0x857230 > 1`: the brake force routine 0x422750 reads the stage's weather here too.
+        slippery: bool,
     ) -> Vec<BonusEvent> {
         let mut out = Vec::new();
         if self.done {
@@ -351,7 +375,7 @@ impl BonusGame {
         } else if horn.0 {
             out.push(BonusEvent::Sound(snd::HORN));
         }
-        self.train.step(spec, power, brake, &mut out);
+        self.train.step(spec, power, brake, slippery, &mut out);
         self.update(&mut out);
         out
     }
@@ -522,7 +546,7 @@ mod tests {
         let mut all = Vec::new();
         for _ in 0..3000 {
             let (p, b) = drive(g);
-            all.extend(g.tick(&s, p, b, (false, false)));
+            all.extend(g.tick(&s, p, b, (false, false), false));
             if g.done() {
                 break;
             }
