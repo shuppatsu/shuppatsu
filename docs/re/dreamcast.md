@@ -502,6 +502,13 @@ palettes 128..255).
   continue (DC 0x39e10) read that table at `[stage][difficulty]` as the PC's 0x40d040 /
   0x40d930 do, so it is the Dreamcast's own tuning, kept; setting `pc_start_times` (off by
   default) gives the PC's times instead (docs/settings.md).
+  2026-12-03, every stage at every difficulty (`AUTOPILOT_DIFFICULTIES=all`, 80 runs a side):
+  difficulties 1–3 give the PC's outcomes exactly, difficulty 0 differs only by that table.
+- **Whole game, every stage** — confirmed (2026-12-03). The game binary (`shuppatsu play <s>
+  --difficulty 1 --inputs <whole-run script>`) on a fresh import and on the PC's data: all 20
+  stages end on the same tick on both, with the same station results, no error in the logs; the
+  driving screens at tick 3000 differ only in the Dreamcast's own sprites (the train picture in
+  its place, no plates in the original layout, the result monitor's frame).
 - **Play-through** — `AUTOPILOT_SCRIPT=<stage>/<difficulty>:<file>` writes the autopilot's
   inputs up to its first arrival as a `shuppatsu play --inputs` script; replayed on an import
   (stage 0, difficulty 0) it reaches the line's end ("Full line clear!") and the station
