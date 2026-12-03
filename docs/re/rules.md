@@ -1,3 +1,7 @@
+| stage1-replay-clear | 1 (difficulty 0) | replay playback with the bonus section, cleared | none |
+| stage4-replay-clear | 4 (difficulty 1) | replay playback with the bonus game and horn, cleared | the bonus physics sums f32 traction and resistances (0x424423) |
+| stage15-replay-clear | 15 (difficulty 1) | replay playback with the bonus game and horn, cleared | as stage 4 |
+| stage18-replay-clear | 18 (difficulty 1) | replay playback with the coupling and 8 horn presses, cleared | none |
 | stage14-replay-clear | 14 (difficulty 1) | replay playback with the bonus game in the rain, cleared; logs the bonus tasks | the bonus brake force × 0.8 on wet rail (menus.md §12.1) |
 | stage6-replay-clear | 6 (difficulty 0) | a port-recorded `REPLAY.DAT` played back in the original: weather passes, the bonus game with four marks and the extra section, cleared | hook rows dropped when playback wound the counter back; the HUD gate `0x856d1c` after the bonus; the extra-section switch one tick after the game (menus.md §12.1) |
 | stage7-replay-clear | 7 (difficulty 0) | replay playback, a weather start at a pass, cleared | the segment start after a sky-fade split (input.md §7) |

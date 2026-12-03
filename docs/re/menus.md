@@ -878,6 +878,9 @@ logged, and stage11-bonus.csv; 2026-12-03, **confirmed**):
   weather: × 0.8 while `0x857230 > 1` (stage 14's game runs in the rain). The task keeps its own
   copy of the speed (`+0x3c`), rounded apart from the global `0x84c43c` that moves the pair and
   that the game zeroes during the intro;
+* the physics sums traction (`+0x44`) and the two resistances as f32 values, then multiplies by
+  0.0324254215304799 and 0.2777777777777778 in turn (0x424423; stages 4 and 15 showed a
+  one-ulp speed difference before);
 * the physics task clears the brake load in its first update;
 * the player-train task 0x422c20 keeps running (brake cylinder, the notch copy at its end;
   motion zeroed while 0x200 is clear);
