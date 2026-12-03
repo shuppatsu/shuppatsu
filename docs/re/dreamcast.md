@@ -154,13 +154,30 @@ literal pools instead, so each of these needs its own Dreamcast source or a docu
 
 ## 4. Textures (`TEX*.ROM`) — confirmed
 
-Same header and rectangle table as the PC file, byte for byte; then one `PVRT` chunk per page
-(`shuppatsu_formats::pvr`): ARGB1555 or RGB565, twiddled (16² and 32² pages, lossless) or VQ
-(64² and up, lossy). Every page has the PC page's size except one 1024² page in `TEXR3.ROM`
-(512² on the PC). Rows are in the PC's order. Decoded pages match the PC's within VQ noise (mean
-error under 10 per texel over R+G+B; the colour key agrees on 99.9 % of texels).
-`dreamcast::tex::convert` writes the PC format: 565 as is, 1555 with alpha 0 → key `0x0000`
-and opaque black → `0x0020`, the 1024² page halved.
+The PC file's header and rectangle table, byte for byte except in `TEXR3.ROM`; then one `PVRT`
+chunk per page (`shuppatsu_formats::pvr`): ARGB1555 or RGB565, twiddled (16² and 32² pages,
+lossless) or VQ (64² and up, lossy). Rows are in the PC's order. Every page has the PC page's
+size except `TEXR3.ROM` page 0: 1024² (ARGB1555, VQ) where the PC's is 512², with the tiles
+repacked and the 48 rectangles of that page rewritten to match (rectangles are in 1/256 of the
+page, so each tile keeps the PC's pixel size: rect 200 is (0, 64, 64×64) on the PC's page and
+(0, 16, 32×32) on the Dreamcast's). The other pages decode to within VQ noise of the PC's (mean
+error under 10 per texel over R+G+B).
+
+`dreamcast::tex::convert` writes the PC format with the Dreamcast's tables and page sizes:
+
+- RGB565 pages: `0x0000` is the PC's colour key on every page, but a 565 page has no
+  transparency on the Dreamcast, so such texels become `0x0020` (opaque black). Needed: the
+  VQ pages decode dark blocks to `0x0000`, and some twiddled ones hold black; 441 pages had
+  949 k texels keyed that way (station roofs and platform skirts showed the sky). No PC page
+  that the Dreamcast stores as 565 uses the key.
+- ARGB1555 pages: alpha 0 → the key `0x0000`, opaque black → `0x0020`. The key agrees with the
+  PC's on 94 % of the PC's keyed texels (VQ blocks at the edges of keyed areas).
+- The 1024² page keeps its size (the renderer takes any page size).
+
+Checked 2026-12-03 by rendering every route every 1.5 km from the PC data and from an import
+(`shuppatsu shot`, 1215 frame pairs): mean RMSE 0.032, the largest 0.078 (VQ noise in trees
+and boards). The speed boards of `TEXR3.ROM` look rough (brown oranges, red specks in the
+digits) in the Dreamcast's own texels, so on the Dreamcast too.
 
 ## 5. 2D sprites — confirmed (loader DC 0x1d644)
 

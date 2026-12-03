@@ -1,18 +1,24 @@
 //! `TEX*.ROM` of the Dreamcast release → the PC layout ([`crate::tex`]).
 //!
-//! The Dreamcast file has the PC file's header and rectangle table byte for byte, then one
-//! `PVRT` chunk per page instead of raw RGB565 (docs/re/dreamcast.md §4). Rows are stored in the
-//! PC's order (bottom-up), so a page converts texel for texel:
+//! The Dreamcast file has the PC file's header and rectangle table (byte for byte, except in
+//! `TEXR3.ROM`, below), then one `PVRT` chunk per page instead of raw RGB565
+//! (docs/re/dreamcast.md §4). Rows are stored in the PC's order (bottom-up), so a page converts
+//! texel for texel:
 //!
-//! * RGB565 pages are copied as they are;
-//! * ARGB1555 pages become RGB565 with alpha 0 as the PC's colour key `0x0000`, and an opaque
-//!   texel that would come out as `0x0000` gets the nearest opaque value `0x0020`;
-//! * a page larger than [`PC_MAX_PAGE`] (one 1024² page in `TEXR3.ROM`, 512² on the PC) is
-//!   halved by a 2×2 box filter.
+//! * RGB565 pages have no transparency on the Dreamcast, but `0x0000` is the PC's colour key on
+//!   every page: such a texel (dark VQ blocks, and black in the twiddled pages) becomes the
+//!   nearest opaque value `0x0020`. No PC page that the Dreamcast stores as RGB565 uses the key;
+//! * ARGB1555 pages become RGB565 with alpha 0 as the colour key `0x0000`, and an opaque texel
+//!   that would come out as `0x0000` gets `0x0020` too;
+//! * pages keep their size. `TEXR3.ROM` page 0 is 1024² (512² on the PC) with its own packing and
+//!   its own rectangles for that page; rectangles are in 1/256 of the page, so the Dreamcast's
+//!   table addresses the full-size page as the Dreamcast draws it.
 //!
-//! Evidence: every page of all 15 files decodes to within VQ noise of the PC page (mean
-//! absolute error under 10 per texel, summed over R, G and B), and the colour key agrees on
-//! 99.9 % of 1555 texels (`shuppatsu-tools dreamcast compare-tex`). **confirmed**
+//! Evidence: every page of all 15 files except that one decodes to within VQ noise of the PC
+//! page (mean absolute error under 10 per texel, summed over R, G and B); the colour key agrees
+//! on 94 % of the PC's keyed texels of 1555 pages (VQ blocks at the edges of keyed areas), and
+//! no RGB565 texel is keyed after the conversion. **confirmed** (2026-12-03 measurement against
+//! the PC files; the route renders of the PC and Dreamcast data compared frame by frame)
 
 use crate::error::{FormatError, Result};
 use crate::pvr::{PixelFormat, Pvrt, rgba8};
@@ -21,9 +27,6 @@ const WHAT: &str = "Dreamcast TEX*.ROM";
 
 /// The opaque colour closest to the colour key (the lowest green bit).
 const OPAQUE_BLACK: u16 = 0x0020;
-
-/// The largest page of the PC files.
-pub const PC_MAX_PAGE: u16 = 512;
 
 /// Converts a Dreamcast `TEX*.ROM` into the PC file format.
 pub fn convert(dc: &[u8]) -> Result<Vec<u8>> {
@@ -41,27 +44,15 @@ pub fn convert(dc: &[u8]) -> Result<Vec<u8>> {
         ))?
         .to_vec();
     let mut pos = table;
-    for page in 0..pages {
+    for _ in 0..pages {
         let chunk = dc
             .get(pos..)
             .ok_or(FormatError::invalid(WHAT, "ends before its last page"))?;
         let t = Pvrt::parse(chunk)?;
         pos += t.size;
-        let texels = to_rgb565(&t);
-        let (size, texels) = if t.width > PC_MAX_PAGE {
-            if t.width != PC_MAX_PAGE * 2 {
-                return Err(FormatError::invalid(
-                    WHAT,
-                    format!("page {page}: {}² is over twice the PC's largest", t.width),
-                ));
-            }
-            (PC_MAX_PAGE, halve(&texels, usize::from(t.width)))
-        } else {
-            (t.width, texels)
-        };
-        out.extend_from_slice(&size.to_le_bytes());
-        out.extend_from_slice(&size.to_le_bytes());
-        for p in texels {
+        out.extend_from_slice(&t.width.to_le_bytes());
+        out.extend_from_slice(&t.height.to_le_bytes());
+        for p in to_rgb565(&t) {
             out.extend_from_slice(&p.to_le_bytes());
         }
     }
@@ -76,7 +67,10 @@ pub fn convert(dc: &[u8]) -> Result<Vec<u8>> {
 pub fn to_rgb565(t: &Pvrt) -> Vec<u16> {
     let texels = t.texels();
     match t.pixel {
-        PixelFormat::Rgb565 => texels,
+        PixelFormat::Rgb565 => texels
+            .into_iter()
+            .map(|p| if p == 0 { OPAQUE_BLACK } else { p })
+            .collect(),
         PixelFormat::Argb1555 | PixelFormat::Argb4444 => texels
             .into_iter()
             .map(|p| {
@@ -89,39 +83,6 @@ pub fn to_rgb565(t: &Pvrt) -> Vec<u16> {
             })
             .collect(),
     }
-}
-
-/// Halves an RGB565 page with a 2×2 box filter; a block with more keyed than opaque texels
-/// stays keyed.
-fn halve(texels: &[u16], size: usize) -> Vec<u16> {
-    let half = size / 2;
-    let mut out = Vec::with_capacity(half * half);
-    for y in 0..half {
-        for x in 0..half {
-            let block = [
-                texels[2 * y * size + 2 * x],
-                texels[2 * y * size + 2 * x + 1],
-                texels[(2 * y + 1) * size + 2 * x],
-                texels[(2 * y + 1) * size + 2 * x + 1],
-            ];
-            let opaque: Vec<u16> = block.into_iter().filter(|&p| p != 0).collect();
-            if opaque.len() < 2 {
-                out.push(0);
-                continue;
-            }
-            let n = opaque.len() as u32;
-            let sum = |shift: u16, mask: u16| -> u16 {
-                (opaque
-                    .iter()
-                    .map(|&p| u32::from((p >> shift) & mask))
-                    .sum::<u32>()
-                    / n) as u16
-            };
-            let v = (sum(11, 31) << 11) | (sum(5, 63) << 5) | sum(0, 31);
-            out.push(if v == 0 { OPAQUE_BLACK } else { v });
-        }
-    }
-    out
 }
 
 #[cfg(test)]
@@ -158,19 +119,22 @@ mod tests {
         assert_eq!(pc[..12], dc[..12]);
         let file = TexFile::parse(&pc).unwrap();
         assert_eq!(file.rects[0].page, 1);
-        assert_eq!(file.pages[0].pixels, (0..64).collect::<Vec<u16>>());
+        // 565: as they are, but black is not the colour key.
+        let mut ramp: Vec<u16> = (0..64).collect();
+        ramp[0] = OPAQUE_BLACK;
+        assert_eq!(file.pages[0].pixels, ramp);
         assert_eq!(file.pages[1].pixels[..3], [0, OPAQUE_BLACK, 0xffff]);
     }
 
     #[test]
-    fn halves_oversized_pages() {
+    fn keeps_large_pages() {
         let mut dc = vec![0, 0, 1, 0];
         // Left half white, right half keyed.
         dc.extend(page(0, 1024, |x, _| if x < 512 { 0xffff } else { 0 }));
         let pc = convert(&dc).unwrap();
         let file = TexFile::parse(&pc).unwrap();
-        assert_eq!(file.pages[0].width, PC_MAX_PAGE);
-        assert_eq!(file.pages[0].pixels[255..257], [0xffff, 0]);
+        assert_eq!((file.pages[0].width, file.pages[0].height), (1024, 1024));
+        assert_eq!(file.pages[0].pixels[511..513], [0xffff, 0]);
     }
 
     #[test]
