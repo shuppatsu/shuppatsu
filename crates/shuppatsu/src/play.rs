@@ -1391,18 +1391,20 @@ impl Play {
         }
         // Replays: a passed station ends its segment, sets the next one up and starts it
         // (0x40dad0: 0x407ab0, 0x40d620's 0x407b80, 0x407a00) before this tick's poll; so does
-        // the bonus game's (0x407a00(1)) when it was just created.
+        // the bonus game's (0x407a00(1)) when it was just created. The stage coroutine runs
+        // 0x40dad0 before the tick's tasks and its `0x84c494++`, so a pass stores and restores
+        // the global tick of before this tick: one less than the engine's now.
         let passed = out
             .events
             .iter()
             .any(|e| matches!(e, RuleEvent::StationPassed { .. }));
         if passed {
-            self.replay_station_setup();
-            self.replay_begin(self.drive.rules().station as i32);
+            self.replay_station_setup(1);
+            self.replay_begin(self.drive.rules().station as i32, 1);
         }
         let bonus = self.drive.bonus().is_some();
         if bonus && !self.bonus_running {
-            self.replay_begin(crate::replay::BONUS_STATION);
+            self.replay_begin(crate::replay::BONUS_STATION, 0);
         } else if !bonus && self.bonus_running {
             self.replay_end();
         }
@@ -1420,7 +1422,7 @@ impl Play {
         self.poll_with(true);
         if out.segment_started {
             // 0x407a00(0) follows the setup tick's `Task_Tick`.
-            self.replay_begin(self.drive.rules().station as i32);
+            self.replay_begin(self.drive.rules().station as i32, 0);
         }
         let obs = self.observation();
         if let Some(d) = self.record_prompt.as_mut() {
@@ -1680,10 +1682,11 @@ impl Play {
     }
 
     /// A station's set-up (0x407b80 in 0x40d340 / 0x40d620): the segment ends; recording
-    /// stores the global tick, playback restores it.
-    fn replay_station_setup(&mut self) {
+    /// stores the global tick, playback restores it. `ahead`: how many increments the engine's
+    /// counter is past the original's at this point (1 at a pass, see the caller).
+    fn replay_station_setup(&mut self, ahead: u32) {
         let station = self.drive.rules().station as i32;
-        let global = self.drive.global_tick();
+        let global = self.drive.global_tick().wrapping_sub(ahead);
         match &mut self.replay {
             Some(crate::replay::Session::Record(r)) => {
                 r.end();
@@ -1692,21 +1695,24 @@ impl Play {
             Some(crate::replay::Session::Play(p)) => {
                 p.end();
                 if let Some(t) = p.station_setup(station) {
-                    self.drive.set_global_tick(t);
+                    self.drive.set_global_tick(t.wrapping_add(ahead));
                 }
             }
             None => {}
         }
     }
 
-    /// A segment starts (0x407a00): its first event written, or applied.
-    fn replay_begin(&mut self, station: i32) {
+    /// A segment starts (0x407a00): its first event written, or applied. `ahead` as in
+    /// [`Self::replay_station_setup`].
+    fn replay_begin(&mut self, station: i32, ahead: u32) {
         let input = self.replay_input();
         let (global, dist, speed) = self.replay_readings();
+        let global = global.wrapping_sub(ahead);
         match &mut self.replay {
             Some(crate::replay::Session::Record(r)) => r.begin(station, input, global, dist, speed),
             Some(crate::replay::Session::Play(p)) => {
-                if let Some(a) = p.begin(station) {
+                if let Some(mut a) = p.begin(station) {
+                    a.global_tick = a.global_tick.map(|t| t.wrapping_add(ahead));
                     let real = ButtonState::from_word(self.last_word);
                     self.apply_replay(a, &real);
                 }
@@ -1808,7 +1814,7 @@ impl Play {
                 self.flow.station_finished(r.outcome, can_continue);
                 // 0x40d340's 0x407b80 for the next station; playback ends where the stored run
                 // has no segment (0x4080d0 after a station: 0x42e920).
-                self.replay_station_setup();
+                self.replay_station_setup(0);
                 if let Some(crate::replay::Session::Play(p)) = &self.replay {
                     let next = self.drive.rules().station as i32;
                     if r.outcome == shuppatsu_engine::rules::StationOutcome::Continue
