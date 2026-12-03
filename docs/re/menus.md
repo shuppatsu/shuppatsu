@@ -647,7 +647,12 @@ Created after the arrival wait (rules.md §7.3 gives the deductions). Timing and
   40 at tick 20. Without skipping the screen lasts 96 + 20 + 90 + 1 = **207 ticks** (lesson
   stages 197). A skip to 80 before the EB row has run is undone by that bump (the counter goes
   back to 30), so an early press only shortens the screen by a few ticks; a second press after 80
-  ends it. **confirmed** (code reading; unit-tested, not checked against the running game)
+  ends it. **confirmed** (code reading; oracle: `0x855ff8 & 0x40` is set for 206 rows, from the
+  first update to the one before the 207th, which clears it, at every station of the replay-clear
+  and hook traces). Counted in the drive's `Arrived` ticks (from the tick after the 100-tick
+  hold at the stop), the first update is the fifth and the station finishes after the 212th
+  (4 + 207 + 1; drive replays bit-exact across every station, hook runs on stage 12 driving
+  the same scripts as the port with no drift over 11 legs). **confirmed**
 * The result camera preset 0x419730 is not a simple camera change: it creates a task
   (update 0x41a010, destroy 0x41a470) that picks one of four scripted views from the timetable
   row field +0x40 (camera constants 0x84c100–0x84c144, curve tables 0x469454–0x469514, a

@@ -967,6 +967,8 @@ replay bit-exactly through `Drive`, the rules and the physics:
 | stage4-hook-continue | 4 (difficulty 1) | hook-driven (a replay cannot hold a continue): standing on leg 2 until the time-out, the continue confirmed, then cleared | none |
 | stage13-hook-obstacle | 13 (difficulty 1) | hook-driven, running early (`early`), horn presses by the hook: the obstacle hit, its time message on a HUD transfer tick; a game over at station 5 (the hook left the levers alone in the obstacle hold) | the scene's message comes after the HUD transfer (engine fix) |
 | stage12-hook-continues | 12 (difficulty 1) | hook-driven, running early; the hook left the levers alone in the obstacle hold, so the run differs from the script: obstacle hit, then three game overs, each continued | none (hook fixed: levers through the holds) |
+| stage12-hook-obstacle | 12 (difficulty 1) | hook-driven, running early, levers through the holds: obstacle hit, 11 stations; on leg 11 an ATS bell at a restrictive aspect the port's run never met, left unconfirmed, ATS EB and a time-out on that leg (the script had been written with a station result one tick longer than the original's) | the port's result flow one tick shorter (4 + 207 + 1 `Arrived` ticks, menus.md §9); hook scripts without the one-tick lag |
+| stage12-hook-obstacle-short | 12 (difficulty 1) | hook-driven, `dodge`: EB at the obstacle warning, the train stops short (+10 s, horn message); a later time-out | none |
 
 The hook's leg ticks count from the original's wait flag, which rises one tick after the port's
 `PreDeparture` (stage 11: 201 wait ticks against 202); with the scripts aligned that way the

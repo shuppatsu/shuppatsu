@@ -7,9 +7,10 @@
 //! `Drive`; a pause replaces simulation ticks by [`StageFlow::frozen_tick`].
 //!
 //! Tick gaps (from 0x4080d0, counted in ticks that end in the given phase):
-//! * Result: created after the fifth tick ending in `Arrived` (the arrival tick, the two
-//!   `Task_Tick`s before the odometer settles at 0x40869d, two more before 0x413d90); its first
-//!   update is the next tick. `finish_station` follows one tick after the tick it closed in.
+//! * Result: its first update is the fifth tick ending in `Arrived` (oracle: `0x40` is set on
+//!   the fifth `Arrived` row and cleared 206 rows later, in the result's 207th update).
+//!   `finish_station` follows one tick after the tick it closed in: 4 + 207 + 1 = 212 `Arrived`
+//!   ticks, as the bit-exact drive replays of every station measure.
 //! * Continue after a time-out while driving: 20 drain ticks (the game-over tick is the
 //!   first), the `Task_Tick`s at 0x408685 and after the arrival branch, then 0x415ab0: created
 //!   after 22 ticks. After a time-out at a station result: one tick after `finish_station`.
@@ -35,7 +36,10 @@ use shuppatsu_engine::drive::DrivePhase;
 use shuppatsu_engine::rules::StationOutcome;
 use shuppatsu_render::sprites::{Slot, SpriteLayer};
 
-const RESULT_AFTER_ARRIVED_TICKS: u32 = 5;
+/// Created after the fourth tick ending in `Arrived`, so its first update is the fifth: the
+/// oracle sets `0x855ff8 & 0x40` on the fifth `Arrived` row and the drive replays finish the
+/// station after the 212th (every station of the replay-clear and hook traces, 2026-12-03).
+const RESULT_AFTER_ARRIVED_TICKS: u32 = 4;
 /// `TaskList_KillAll(0x84c1bc)` runs after the third of them (0x4080d0).
 const DRIVE_KILLED_AFTER_ARRIVED_TICKS: u32 = 3;
 const CONTINUE_AFTER_GAME_OVER_TICKS: u32 = 22;
@@ -238,8 +242,8 @@ impl StageFlow {
     }
 
     /// What the 3D layer shows (scene.md §8). `Stage_Run` kills the drive's task list after
-    /// the third tick ending in `Arrived`, so the cab view is gone for the last two of them and
-    /// the result's first tick; the replay camera exists from countdown 94 until the tick the
+    /// the third tick ending in `Arrived`, so the cab view is gone for the fourth of them and
+    /// the result's first update (the fifth); the replay camera exists from countdown 94 until the tick the
     /// result closes, and the cab returns with the next segment. When the run is over
     /// `Stage_Run` kills the world, effect and HUD lists together (0x84c198, 0x84c1bc,
     /// 0x84c1a4, after the station loop of 0x4080d0), so the report card, the name entry, the
@@ -673,8 +677,8 @@ mod tests {
     fn station_result_then_finish() {
         let mut f = StageFlow::new(defs());
         let (n, a) = until_action(&mut f, &obs(DrivePhase::Arrived), |_| NONE);
-        // Created after 5 Arrived ticks, 207 result ticks, finish one tick later.
-        assert_eq!((n, a), (5 + 207 + 1, Action::FinishStation));
+        // Created after 4 Arrived ticks, 207 result ticks, finish one tick later.
+        assert_eq!((n, a), (4 + 207 + 1, Action::FinishStation));
         f.station_finished(StationOutcome::Continue, true);
         assert!(matches!(f.state, State::Run { arrived: 0, .. }));
     }
@@ -684,21 +688,18 @@ mod tests {
         let mut f = StageFlow::new(defs());
         let mut sfx = Vec::new();
         let o = obs(DrivePhase::Arrived);
-        let views: Vec<WorldView> = (0..5 + 207 + 1)
+        let views: Vec<WorldView> = (0..4 + 207 + 1)
             .map(|_| {
                 f.after_tick(&o, &NONE, &mut sfx);
                 f.world_view()
             })
             .collect();
         use WorldView::*;
-        // Cab for 3 Arrived ticks, hidden for 2 more and the result's first tick; the replay
-        // from countdown 94 until the tick the result closes.
-        assert_eq!(
-            views[..7],
-            [Cab, Cab, Cab, Hidden, Hidden, Hidden, ResultReplay]
-        );
-        assert_eq!(views[5 + 205], ResultReplay);
-        assert_eq!(views[5 + 206..], [Hidden, Hidden]);
+        // Cab for 3 Arrived ticks, hidden for the fourth and the result's first update (the
+        // fifth); the replay from countdown 94 until the tick the result closes.
+        assert_eq!(views[..6], [Cab, Cab, Cab, Hidden, Hidden, ResultReplay]);
+        assert_eq!(views[4 + 205], ResultReplay);
+        assert_eq!(views[4 + 206..], [Hidden, Hidden]);
     }
 
     #[test]

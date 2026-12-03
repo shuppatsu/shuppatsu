@@ -179,15 +179,16 @@ fn run_stage(data: &Data, stage: usize, difficulty: usize) -> RunReport {
             if let Some(start) = leg_start
                 && hook_notch != Some((input.power, input.brake))
             {
-                // The original's wait flag (0x855ff8 & 0x800) rises one tick after the port's
-                // PreDeparture: its leg tick 0 is the port's leg tick 1 (stage-11 trace,
-                // 2026-12-03: 201 wait ticks against 202).
-                let t = (tick - start).saturating_sub(1);
+                // Leg tick 0 is the first wait row (0x855ff8 & 0x800), the segment's setup
+                // tick: the input of this iteration, the first one in `PreDeparture`, is the
+                // one the original polls after that row. (Stage 12, 2026-12-03: with this
+                // alignment the script arrives a constant 301 ticks from the oracle on 11 legs.)
+                let t = tick - start;
                 let _ = writeln!(hook, "{t} {} {}", input.power, input.brake);
                 hook_notch = Some((input.power, input.brake));
             }
             if let Some(start) = leg_start {
-                let t = (tick - start).saturating_sub(1);
+                let t = tick - start;
                 if input.horn_held || input.horn_pressed {
                     let _ = writeln!(hook, "key {t} space");
                 }

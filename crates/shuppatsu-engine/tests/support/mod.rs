@@ -571,8 +571,8 @@ pub struct RunReport {
 }
 
 /// Ticks of the `Arrived` phase before the result screen closes and the station is finished
-/// (shuppatsu's flow: 5 + 207 result ticks, then one more).
-pub const FINISH_AFTER_ARRIVED_TICKS: u32 = 5 + 207 + 1;
+/// (shuppatsu's flow: 4 + 207 result ticks, then one more).
+pub const FINISH_AFTER_ARRIVED_TICKS: u32 = 4 + 207 + 1;
 /// Ticks of the `GameOver` phase before the continue screen is confirmed (22 + 8 + 30).
 pub const CONTINUE_AFTER_GAME_OVER_TICKS: u32 = 60;
 /// Continues the autopilot accepts before giving up.
