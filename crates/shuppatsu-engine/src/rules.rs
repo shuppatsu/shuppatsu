@@ -119,6 +119,9 @@ const PASSING_STANDSTILL_TICKS: u32 = 30;
 const OBSTACLE_SIGNAL_AT: u32 = 31;
 /// Extra standstill after stopping at the final station (0x40aaa5: 0x78 `Task_Tick`s).
 const FINAL_STATION_HOLD: u32 = 0x78;
+/// The stage-ending state changes when this many ticks of the stop wait are left (oracle:
+/// stage1-d0-clear.csv).
+const ENDING_APPLY_OFFSET: u32 = 1;
 /// Remaining time of the attract demo drives (0x40e4b0 / 0x40e6e0: `0x856fb0 = 0x1e`).
 const DEMO_REMAINING_S: i32 = 0x1e;
 /// Standstill after a successful coupling on stage 2 (0x40a0a0: 0x1e `Task_Tick`s).
@@ -1138,6 +1141,10 @@ pub struct Rules {
     /// `0x85708c` and `0x85722c` when the coupling minigame began (0x4093c0 keeps them and puts
     /// them back at its cleanup).
     coupling_saved_dist: (f32, i32),
+    /// The stage-ending decision at a stop (0x40a0a0 after its stop wait): `final_station`,
+    /// `bonus_section` and `coupling_partner` as decided, applied when this many hold ticks are
+    /// left (the 120-tick final-station caption, or 0).
+    pending_ending: Option<((bool, bool, u8), u32)>,
     /// The arrival that follows comes out of the coupling minigame: the original settles its
     /// odometer one `Task_Tick` later (oracle: stage18-coupling.csv).
     pub coupled_arrival: bool,
@@ -1297,6 +1304,7 @@ impl Rules {
             coupling_partner: 0,
             coupling: None,
             coupling_saved_dist: (0.0, 0),
+            pending_ending: None,
             coupled_arrival: false,
             vehicle_code: None,
             train_type: None,
@@ -3007,13 +3015,31 @@ impl Rules {
         if self.tables.stage_kind[self.stage] == 1 {
             self.eb_approach_ticks = 0;
         }
+        // The decision is made now, its state applied after the stop wait (0x40a0a0).
+        let before = (
+            self.final_station,
+            self.bonus_section,
+            self.coupling_partner,
+        );
         let then = self.stage_ending_at_stop();
+        let decided = (
+            self.final_station,
+            self.bonus_section,
+            self.coupling_partner,
+        );
+        (
+            self.final_station,
+            self.bonus_section,
+            self.coupling_partner,
+        ) = before;
         // 0x40aaa5: 120 more ticks (and the 運転終了 caption 0x20f) at the final station.
-        let hold = if self.final_station && then == AfterHold::Arrived {
-            hold + FINAL_STATION_HOLD
+        let caption = if decided.0 && then == AfterHold::Arrived {
+            FINAL_STATION_HOLD
         } else {
-            hold
+            0
         };
+        self.pending_ending = Some((decided, caption));
+        let hold = hold + caption;
         if let Some(a) = self.arrivals.get_mut(self.station) {
             *a = (self.clock, trunc(f64::from(self.dist_m) * 100.0));
         }
@@ -3440,6 +3466,16 @@ impl Rules {
         match self.phase {
             Phase::Driving => self.drive(&mut out, input, None),
             Phase::Holding { ticks, then } => {
+                if let Some((d, at)) = self.pending_ending
+                    && ticks <= at + ENDING_APPLY_OFFSET
+                {
+                    (
+                        self.final_station,
+                        self.bonus_section,
+                        self.coupling_partner,
+                    ) = d;
+                    self.pending_ending = None;
+                }
                 if then == AfterHold::Resume && ticks == RECOVERY_RELEASE_TICKS {
                     self.recovery_signal(&mut out);
                 }

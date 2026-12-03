@@ -930,6 +930,8 @@ replay bit-exactly through `Drive`, the rules and the physics:
 | stage18-coupling | 18 | cleared with the coupling minigame | the minigame's excuse and distance in the rules, the odometer one tick later (§ Coupling minigame) |
 | stage11-bonus | 11 | bonus game, time-out at the last leg | the bonus game clears the brake load (physics.md) |
 | stage1-gameover | 1 | overspeed penalty pending at the time-out | the pending time is discarded on the 21st tick (§ Game over) |
+| stage1-d0-clear | 1 (difficulty 0) | cleared through the bonus section | the stage-ending state (`final_station`, bonus section, coupling partner) changes after the stop wait, not at the arrival |
+| stage7-d0-timeout, stage2-d0-timeout | 7, 2 (difficulty 0) | time-outs at stations 11 and 18 | — |
 | stage6, 7, 9, 10, 14, 2 (-timeout / -gameover) | | time-outs on later legs | — |
 
 The hook's leg ticks count from the original's wait flag, which rises one tick after the port's
