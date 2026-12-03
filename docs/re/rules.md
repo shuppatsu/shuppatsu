@@ -935,6 +935,15 @@ with `oracle/full.schema`. The original stops where the inputs lead it, so some 
 time-out; each trace is cut where the run left for the title (the attract demos follow). All
 replay bit-exactly through `Drive`, the rules and the physics:
 
+A script and the port's own run part ways only where the global tick matters: weather may start
+at a station finish when the tick is a multiple of 4 (0x40d340) or at a pass when it is a multiple
+of 3 (0x40d620), and the original's counter at the stage start includes the boot and the menus.
+On stage 12 (hk4, 2026-12-03) the port's run (counter from 0) started rain at the leg-5 finish and
+the original did not; the engine driven by the same script with the original's counter (the
+trace's `global_tick` less one at the drive's creation, since the rules copy lags a tick) times
+out on leg 6 on the original's tick. **confirmed** Hook-script runs otherwise keep a constant
+offset to the port's on every leg (stages 12 and 15).
+
 | Trace | Stage | Run | Found and fixed |
 |---|---|---|---|
 | stage4-clear | 4 | cleared, 6 stops | a forced N / EB counts as an EB application (§ EB penalty) |
