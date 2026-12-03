@@ -248,6 +248,10 @@ pub struct Drive {
     /// message task, which adds them in the next tick (oracle: stages 11 and 14 played back from
     /// replays, 2026-12-03).
     bonus_points_due: Option<i32>,
+    /// Ticks until stage 6's switch to the extra section (traffic mask state 2 and
+    /// `0x855ff8 |= 0x2000000`): the game task ends in the tick after its last update, and
+    /// 0x4080d0 switches after that `Task_Tick` (oracle: stage 6 played back from a replay).
+    extra_section_in: Option<u8>,
     /// The brake load `0x857084` is 0 rather than the row's: the bonus game's physics task
     /// (0x4240d0) clears it, and only the next set-up (0x40d340, 0x40d620, 0x40d930) sets it
     /// again from the timetable row.
@@ -349,6 +353,7 @@ impl Drive {
             bonus_saved_vehicle: None,
             bonus_horn: false,
             bonus_points_due: None,
+            extra_section_in: None,
             brake_load_cleared: false,
             brake_load_clear_in: None,
             sky_fade: None,
@@ -698,6 +703,13 @@ impl Drive {
         if let Some(n) = self.brake_load_clear_in {
             self.brake_load_clear_in = n.checked_sub(1).filter(|&n| n > 0);
             self.brake_load_cleared |= n <= 1;
+        }
+        if let Some(n) = self.extra_section_in {
+            self.extra_section_in = n.checked_sub(1).filter(|&n| n > 0);
+            if n <= 1 {
+                self.traffic.set_state(2);
+                self.rules.extra_section = true;
+            }
         }
         self.rules.global_tick = Some(self.global_tick);
         self.prev_pos = self.walker.pos();
@@ -1150,8 +1162,7 @@ impl Drive {
                 .map(|&m| i32::from(m))
                 .sum();
             if stage == 6 && marks >= 4 {
-                self.traffic.set_state(2);
-                self.rules.extra_section = true;
+                self.extra_section_in = Some(2);
             }
         } else {
             self.bonus = Some(b);
@@ -1195,7 +1206,6 @@ impl Drive {
     /// The segment setup of 0x4080d0 (0x408010 → 0x41cb00 and 0x41c7b0, priming 0x40dad0)
     /// and its `Task_Tick`, in which the new camera task walks up to the stop.
     fn setup_tick(&mut self, input: DriverInput) -> DriveTick {
-        self.rules.hud_held = false;
         if let Some((com, route)) = self.next_route.take() {
             self.com = com;
             self.route = route;
@@ -1222,6 +1232,8 @@ impl Drive {
         self.prev_pos = self.walker.pos();
         self.traffic_task();
         self.rules.end_tick(&mut out, Some(&self.readout()));
+        // 0x4080d0 sets `0x856d1c = 1` after this tick's `Task_Tick`.
+        self.rules.hud_held = false;
         DriveTick {
             events: out.events,
             atc_tripped: atc,

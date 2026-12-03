@@ -6,7 +6,7 @@
 //!
 //! The locomotives run on their own physics task (0x4240d0 / 0x4241d0: train type 16, no
 //! gradient, curve or traction fade, a brake cylinder easing at 1.15 × its rate, no top-speed
-//! cap) on the player's notches of the previous tick. The bonus task then moves the pair by
+//! cap) on the player's notches (see `BonusTrain::step`). The bonus task then moves the pair by
 //! `v / 150` units per tick (1 unit = 5 m). Positions are the task's z values; the scene and
 //! the sprites are presentation and live in the game crate.
 
@@ -154,7 +154,8 @@ impl BonusTrain {
         }
     }
 
-    /// One update with this tick's notches (the task applies last tick's).
+    /// One update: traction on this tick's power notch (oracle: stages 6 and 11 played back;
+    /// stage 14 still differs, menus.md §12.1), the brake on last tick's.
     fn step(&mut self, spec: &TrainSpec, power: u8, brake: u8, out: &mut Vec<BonusEvent>) {
         // The task posts the release every still tick; only the first one is passed on.
         if self.moving == 1 {
@@ -170,7 +171,7 @@ impl BonusTrain {
         let kmh = f64::from(v) * KMH;
         let r = running_resistance(spec, kmh);
         let r2 = speed_resistance(spec, v);
-        let mut f = traction_force(spec, i32::from(self.prev_power), kmh as f32, 1.0);
+        let mut f = traction_force(spec, i32::from(power), kmh as f32, 1.0);
         let rate = f64::from(spec.brake_rate);
         let old = f64::from(self.cylinder);
         let mut c = old;
