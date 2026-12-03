@@ -494,7 +494,16 @@ fn replay_once(
         }
         if finish_at == Some(r) {
             finish_at = None;
+            // A jump of the counter here is the new station's stored tick (replay playback),
+            // which 0x40d340 restores before its weather test.
+            let stored = tick_before(t, r).filter(|&g| {
+                before(t, r)
+                    .and_then(|p| t.get(p, "global_tick").int())
+                    .is_some_and(|p| p as u32 != g)
+            });
+            drive.set_replay_station_ticks(stored.map(|g| vec![Some(g); 256]));
             drive.finish_station()?;
+            drive.set_replay_station_ticks(None);
             report.results += 1;
         }
         if continue_at == Some(r) {

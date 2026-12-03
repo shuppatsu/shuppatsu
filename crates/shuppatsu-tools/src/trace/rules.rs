@@ -275,7 +275,14 @@ pub fn print_report(report: &RulesReport) {
 }
 
 /// Paused rows repeat the global tick (only the render list runs); the rules don't step.
+///
+/// Traces with `game_flags` (0x855ffc) come from the hook that writes one row per unpaused
+/// `Task_Tick`; there a repeated tick is replay playback winding the counter back (input.md
+/// §7), and a pause is bit 4.
 pub(super) fn paused(t: &Trace, r: usize) -> bool {
+    if t.has("game_flags") {
+        return t.get(r, "game_flags").int().is_some_and(|f| f & 4 != 0);
+    }
     r > 0 && t.has("global_tick") && t.get(r, "global_tick") == t.get(r - 1, "global_tick")
 }
 
@@ -330,6 +337,8 @@ pub fn replay(
     }
     // HUD counter of the last stretch start (row, value), carried to stretches without a transfer.
     let mut hud_carry = None;
+    // Marks of the stations before the stretch (stage, marks): stage 10's ending reads them.
+    let mut marks_carry: Option<(usize, Vec<u8>)> = None;
     let mut r = 0;
     while r < t.rows.len() {
         let starts =
@@ -345,7 +354,8 @@ pub fn replay(
             bases,
             verbose,
         };
-        let (next, arrived) = replay_stretch(t, &cx, r, &mut hud_carry, &mut report)?;
+        let (next, arrived) =
+            replay_stretch(t, &cx, r, &mut hud_carry, &mut marks_carry, &mut report)?;
         r = next;
         if let Some(mut done) = arrived {
             check_result(t, r, &mut done, &mut report);
@@ -378,6 +388,7 @@ fn replay_stretch(
     cx: &Ctx<'_>,
     s: usize,
     hud_carry: &mut Option<(usize, u32)>,
+    marks_carry: &mut Option<(usize, Vec<u8>)>,
     report: &mut RulesReport,
 ) -> Result<(usize, Option<Rules>)> {
     let Ctx {
@@ -396,6 +407,15 @@ fn replay_stretch(
         return Ok((s + 1, None)); // e.g. the final station: nothing to drive
     };
     sync_from_row(&mut e, t, s, base);
+    if let Some((st, m)) = marks_carry.as_ref()
+        && *st == stage
+    {
+        for (i, &v) in m.iter().enumerate().take(station) {
+            if let Some(x) = e.marks.get_mut(i) {
+                *x = v;
+            }
+        }
+    }
     // The HUD counter steps once per unpaused row since the stage load, across stretches.
     let hud = hud_phase(t, s)
         .or_else(|| {
@@ -419,6 +439,7 @@ fn replay_stretch(
             continue;
         }
         if matches!(e.phase, Phase::Arrived | Phase::GameOver | Phase::Cleared) {
+            *marks_carry = Some((stage, e.marks.clone()));
             let arrived = (e.phase == Phase::Arrived).then_some(e);
             return Ok((r, arrived));
         }
@@ -597,6 +618,11 @@ fn sync_from_row(e: &mut Rules, t: &Trace, r: usize, base: (u32, u32)) {
     }
     if let Some(v) = i("continues") {
         e.continues = v as i32;
+    }
+    // Decided at the last stop, not by the timetable alone (stage 10's run past station 7
+    // depends on the marks).
+    if let Some(v) = i("final_station") {
+        e.final_station = v != 0;
     }
     if let Some(v) = i("obstacle_used") {
         e.obstacle_used = v != 0;
