@@ -147,7 +147,8 @@ sky_fade_frame     task@0x84c1d4:0x436ad0+0x34 i32   # palette-3 fade task (0x43
 wiper_dir          task@0x84c1bc:0x4248d0+0x44 i32   # wiper task (list 5): swing direction; ? = no wiper
 game_flags        0x855ffc u32   # bit 4 = paused (Task_Tick skips its increment); marks one-row-per-tick traces (input.md §7)
 # --- bonus game (menus.md §12.1): physics task 0x4240d0 (list 2, update 0x4241d0) and game task 0x41b540 (list 3, update 0x41b810) ---
-bonus_speed        task@0x84c198:0x4241d0+0x3c f32
+bonus_speed        0x84c43c f32   # the locomotives' speed, m/s (zeroed by the game during the intro)
+bonus_task_speed   task@0x84c198:0x4241d0+0x3c f32   # the physics task's own copy (rounded separately)
 bonus_last_power   task@0x84c198:0x4241d0+0x60 i32
 bonus_last_brake   task@0x84c198:0x4241d0+0x64 i32
 bonus_cyl          task@0x84c198:0x4241d0+0x4c f32

@@ -343,6 +343,18 @@ fn engine_values(d: &Drive, bases: (u32, u32)) -> Vec<(&'static str, Out)> {
         ("clock_speedup", I(r.clock_skew.into())),
         ("clock_freeze", I(r.obstacle.into())),
     ]);
+    // The bonus game's tasks (menus.md §12.1), compared while it runs.
+    if let Some(b) = d.bonus() {
+        v.extend([
+            ("bonus_speed", F(b.train.speed)),
+            ("bonus_pair_z", F(b.pair_z)),
+            ("bonus_shock", I(b.shock.into())),
+            ("bonus_count", I(b.count().into())),
+            ("bonus_cyl", F(b.train.cylinder())),
+            ("bonus_last_power", I(b.train.last_notches().0.into())),
+            ("bonus_last_brake", I(b.train.last_notches().1.into())),
+        ]);
+    }
     v
 }
 
