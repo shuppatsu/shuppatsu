@@ -113,6 +113,12 @@ pub enum Fault {
     CoupleHard,
     /// Never move in the bonus game (`bonusidle`): time up.
     BonusIdle,
+    /// Power during the door countdown (`falsestart`): the false-start ATS bell, confirmed.
+    FalseStart,
+    /// Ignore the timetable, but not the signals (`early`): arrive early (obstacle arming).
+    Early,
+    /// Stand still on the leg until the time runs out, once (`stall`): a game over, continued.
+    Stall,
 }
 
 impl Fault {
@@ -129,6 +135,9 @@ impl Fault {
             "bonushard" => Self::BonusHard,
             "couplehard" => Self::CoupleHard,
             "bonusidle" => Self::BonusIdle,
+            "falsestart" => Self::FalseStart,
+            "early" => Self::Early,
+            "stall" => Self::Stall,
             _ => Self::Overrun(s.strip_prefix("overrun")?.parse().ok()?),
         })
     }
@@ -314,6 +323,10 @@ impl Autopilot {
         if d.phase() != DrivePhase::Driving {
             return None;
         }
+        if self.fault(d, |f| f == Fault::Stall).is_some() && v.speed_kmh < 30.0 {
+            // Leave the station, then stand: the time runs out on the leg.
+            return Some(self.set(0, 8));
+        }
         if v.stops {
             if let Some(i) = self.fault(d, |f| matches!(f, Fault::Overrun(_))) {
                 let Fault::Overrun(m) = self.faults[i].fault else {
@@ -357,6 +370,18 @@ impl Autopilot {
         self.prev_speed_mps = mps;
         self.decel += (measured - self.decel) * 0.2;
 
+        // The false start: power inside the departure task's window (counter 0x21..200).
+        if d.waiting_for_departure()
+            && let Some(i) = self.fault(d, |f| f == Fault::FalseStart)
+        {
+            let c = d.rules().departure_counter;
+            if (0x40..0x48).contains(&c) {
+                return self.set(1, 0);
+            }
+            if c >= 0x48 {
+                self.finish_fault(i);
+            }
+        }
         match d.phase() {
             DrivePhase::Loading | DrivePhase::Arrived | DrivePhase::Cleared => {
                 self.stopping = false;
@@ -366,12 +391,17 @@ impl Autopilot {
                 self.stopping = false;
                 return self.set(0, 9);
             }
-            DrivePhase::Holding | DrivePhase::GameOver => return self.set(0, 8),
+            DrivePhase::Holding => return self.set(0, 8),
+            DrivePhase::GameOver => {
+                if let Some(i) = self.fault(d, |f| f == Fault::Stall) {
+                    self.faults[i].done = true;
+                }
+                return self.set(0, 8);
+            }
             DrivePhase::Coupling => return self.couple(d, mps),
             DrivePhase::Bonus => return self.bonus(d),
             DrivePhase::PreDeparture | DrivePhase::Driving => {}
         }
-
         // Learn the deceleration per notch from steady braking.
         if self.brake > 0 && self.brake < 9 && self.held > 20 && mps > 3.0 {
             let k = self.decel / f32::from(self.brake);
@@ -389,6 +419,7 @@ impl Autopilot {
             return i;
         }
         let reckless = self.fault(d, |f| f == Fault::Red).is_some();
+        let rush = reckless || self.fault(d, |f| f == Fault::Early).is_some();
 
         // An arcade player knows the difficulty's tolerance above the signs (rules.md §5).
         let mut cruise = v.top_kmh - CRUISE_MARGIN_KMH;
@@ -400,7 +431,7 @@ impl Autopilot {
         // Keep to the timetable: running early paints restrictive signals (rules.md §4.3).
         let atc_section = d.rules().derail_kmh < 999.0;
         if let Some(kmh) =
-            schedule_kmh(v.dist_m, v.time_left_s, v.stops).filter(|_| !atc_section && !reckless)
+            schedule_kmh(v.dist_m, v.time_left_s, v.stops).filter(|_| !atc_section && !rush)
         {
             cruise = cruise.min(kmh.max(SCHEDULE_MIN_KMH));
         }

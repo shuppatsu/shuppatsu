@@ -228,6 +228,12 @@ fn run_stage(data: &Data, stage: usize, difficulty: usize) -> RunReport {
                     rep.notes.push(format!("bonus {p} s"));
                 }
                 RuleEvent::AtsBell => rep.ats_trips += 1,
+                RuleEvent::AtsAcknowledged => rep
+                    .notes
+                    .push(format!("ATS acknowledged at t{}", rep.ticks)),
+                RuleEvent::ObstacleStop => {
+                    rep.notes.push(format!("obstacle stop at t{}", rep.ticks))
+                }
                 RuleEvent::Time {
                     reason: TimeReason::Overspeed,
                     ..
