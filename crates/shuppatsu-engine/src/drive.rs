@@ -244,6 +244,10 @@ pub struct Drive {
     bonus: Option<BonusGame>,
     bonus_saved_vehicle: Option<u32>,
     bonus_horn: bool,
+    /// Bonus seconds the game gave in the last tick: `TimeMsg_Show(0x103, P)` creates the time
+    /// message task, which adds them in the next tick (oracle: stages 11 and 14 played back from
+    /// replays, 2026-12-03).
+    bonus_points_due: Option<i32>,
     /// The brake load `0x857084` is 0 rather than the row's: the bonus game's physics task
     /// (0x4240d0) clears it, and only the next set-up (0x40d340, 0x40d620, 0x40d930) sets it
     /// again from the timetable row.
@@ -344,6 +348,7 @@ impl Drive {
             bonus: None,
             bonus_saved_vehicle: None,
             bonus_horn: false,
+            bonus_points_due: None,
             brake_load_cleared: false,
             brake_load_clear_in: None,
             sky_fade: None,
@@ -708,6 +713,7 @@ impl Drive {
                     self.bonus_saved_vehicle = self.rules.vehicle_code;
                     self.rules.vehicle_code = Some(bonus::VEHICLE);
                     self.bonus_horn = false;
+                    self.rules.hud_held = true;
                 }
                 match self.pending_continue {
                     Some(0) => {
@@ -751,6 +757,12 @@ impl Drive {
         self.rules.global_tick = Some(tick);
     }
 
+    /// Replay playback: the global tick stored for each station, which the move on (0x40d340)
+    /// restores before its weather test (see [`crate::rules::Rules::replay_station_ticks`]).
+    pub fn set_replay_station_ticks(&mut self, ticks: Option<Vec<Option<u32>>>) {
+        self.rules.replay_station_ticks = ticks;
+    }
+
     /// The station result (0x413d90's deductions) and the move on (0x40d340). Call once in
     /// [`DrivePhase::Arrived`], when the result screen has closed: the original then runs one
     /// more tick before 0x40d340, so call it after that tick. The next segment's setup tick
@@ -765,6 +777,10 @@ impl Drive {
         self.settle_odometer();
         self.rules.global_tick = Some(self.global_tick);
         let result = self.rules.finish_station();
+        // Replay playback may have restored the new station's stored tick.
+        if let Some(t) = self.rules.global_tick {
+            self.global_tick = t;
+        }
         if self.rules.bonus_jump {
             // 0x40d340 moved to the bonus section: the odometer and the AI-train cursor follow
             // (`0x856d90` skipped to station 24 like the course events).
@@ -1098,6 +1114,10 @@ impl Drive {
             .get(bonus::TRAIN_TYPE)
             .copied()
             .unwrap_or(self.spec);
+        // The train task 0x422c20 keeps running beside the game: not driving, so no motion,
+        // but the brake cylinder and the notch copies follow the notches (oracle: stage 11
+        // played back from a replay, whose bonus notches differ from the stop's).
+        self.physics(&input, false, false);
         let released = self.bonus_horn && !input.horn_held;
         self.bonus_horn = input.horn_held;
         let events = b.tick(
@@ -1108,9 +1128,12 @@ impl Drive {
         );
         let rin = self.rule_input(&input);
         let mut out = self.rules.idle_tick(&rin, None);
+        if let Some(p) = self.bonus_points_due.take() {
+            self.rules.award_bonus(&mut out, p);
+        }
         for e in events {
             if let BonusEvent::Points(p) = e {
-                self.rules.award_bonus(&mut out, p);
+                self.bonus_points_due = Some(p);
             }
             out.events.push(RuleEvent::Bonus(e));
         }
@@ -1172,6 +1195,7 @@ impl Drive {
     /// The segment setup of 0x4080d0 (0x408010 → 0x41cb00 and 0x41c7b0, priming 0x40dad0)
     /// and its `Task_Tick`, in which the new camera task walks up to the stop.
     fn setup_tick(&mut self, input: DriverInput) -> DriveTick {
+        self.rules.hud_held = false;
         if let Some((com, route)) = self.next_route.take() {
             self.com = com;
             self.route = route;

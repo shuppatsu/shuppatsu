@@ -955,6 +955,11 @@ pub struct Rules {
     pub pending_s: i32,
     /// HUD task tick counter (task +0x34 of the task created by 0x40f7e0).
     pub hud_counter: u32,
+    /// From the bonus game's creation to the next segment's setup the HUD counter runs but
+    /// moves no time (oracle: stages 11 and 14 played back from replays, where the bonus
+    /// seconds wait for the setup; stage11-bonus.csv, where the counter's phase after the game
+    /// shows it ran). Set by [`crate::drive::Drive`].
+    pub hud_held: bool,
     /// Extra clock ticks added once per game second (`0x856fac`).
     pub clock_skew: i32,
 
@@ -1089,6 +1094,10 @@ pub struct Rules {
     /// `Task_Tick` increments it); set by [`crate::drive::Drive`]. `None` = unknown: the
     /// station-based weather starts of 0x40d340 / 0x40d620, which test it, are skipped.
     pub global_tick: Option<u32>,
+    /// Replay playback (自動運転): the global tick stored for each station (index = station,
+    /// `None` = not stored). 0x40d340 restores the new station's (0x407b80) just before its
+    /// weather test reads the counter (input.md §7).
+    pub replay_station_ticks: Option<Vec<Option<u32>>>,
     /// The aspect the 3D signal models show (`0x85744c`, frame index of the animated signal
     /// parts): the last `Signal_Show` aspect, 5 for a green under display variant 1, 4 (red) once
     /// the approach to a stopping station reaches state 4 (0x40c4e0).
@@ -1216,6 +1225,7 @@ impl Rules {
             remaining_s: 0,
             pending_s: 0,
             hud_counter: 0,
+            hud_held: false,
             clock_skew: 0,
             speed_mps: 0.0,
             dist_m: 0.0,
@@ -1284,6 +1294,7 @@ impl Rules {
             departure_done: false,
             weather_flag: 0,
             global_tick: None,
+            replay_station_ticks: None,
             signal_model: 0,
             platform_red: false,
             weather_level: 0,
@@ -1664,7 +1675,7 @@ impl Rules {
     /// HUD task 0x40ff20 (transfer part, 0x4100b2): one second of the pending change is moved
     /// into the remaining time every third HUD tick.
     fn hud_tick(&mut self) {
-        if self.pending_s != 0 && self.hud_counter % 3 == 2 {
+        if self.pending_s != 0 && self.hud_counter % 3 == 2 && !self.hud_held {
             if self.pending_s > 0 {
                 self.remaining_s = (self.remaining_s + 1).min(MAX_REMAINING_S);
                 self.pending_s -= 1;
@@ -3721,6 +3732,14 @@ impl Rules {
         self.final_station = self.final_leg(true);
         self.reset_segment_state();
         self.clock += DWELL_TICKS;
+        // 0x407b80 (replay playback) restores the station's stored tick first.
+        if let Some(t) = self
+            .replay_station_ticks
+            .as_ref()
+            .and_then(|v| v.get(self.station).copied().flatten())
+        {
+            self.global_tick = Some(t);
+        }
         // 0x40d340: weather may start when the global tick counter is a multiple of 4.
         self.station_weather(4);
         self.signals_pending = true;
