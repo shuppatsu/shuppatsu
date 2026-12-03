@@ -2040,7 +2040,11 @@ mod tests {
             size: (640, 480),
             settings: crate::settings::Settings::default(),
             mute: true,
-            pad: PadOptions::default(),
+            pad: PadOptions {
+                // As the `--shot` loop: no real device, or its input reaches the harness.
+                no_pad: true,
+                ..PadOptions::default()
+            },
             inputs: None,
             save_file: None,
             replays_file: None,
