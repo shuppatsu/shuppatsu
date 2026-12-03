@@ -88,10 +88,12 @@ pub mod snd {
     pub const BRAKE_RELEASE: u16 = 0x13;
 }
 /// Physics (0x4241d0): brake easing 1.15 × rate (f64 0x4726e0), cylinder floor −0.4, force to
-/// m/s² (0.0324254215304799 × 0.2777777777777778), tick 0.03333333 s.
+/// m/s² (× 0.0324254215304799, then × 0.2777777777777778), tick 0.03333333 s.
 const BRAKE_EASE: f64 = 1.15;
 const CYL_RELEASED: f32 = -0.4;
-const FORCE_TO_ACCEL: f64 = 0.032_425_421_530_479_9 * 0.277_777_777_777_777_8;
+/// Applied one after the other, as 0x424436 / 0x42443c do (f64 0x4726d8, 0x459508).
+const FORCE_TO_KMH_PER_S: f64 = 0.032_425_421_530_479_9;
+const KMH_TO_MPS: f64 = 0.277_777_777_777_777_8;
 const TICK_S: f64 = 0.033_333_33;
 const KMH: f64 = 3.6;
 const CYL_EPSILON: f64 = 1e-5;
@@ -215,7 +217,9 @@ impl BonusTrain {
             0
         };
         let fb = brake_force(spec, self.cylinder, v, 0, slippery, false, 1.0);
-        let a = (f - r - r2 - fb) * FORCE_TO_ACCEL;
+        // Traction (+0x44) and both resistances (locals) are f32 when 0x424423 sums them.
+        let net = f64::from(f as f32) - f64::from(r as f32) - f64::from(r2 as f32) - fb;
+        let a = net * FORCE_TO_KMH_PER_S * KMH_TO_MPS;
         let mut nv = (f64::from(v) + a * TICK_S) as f32;
         if nv < 0.0 {
             nv = 0.0;
