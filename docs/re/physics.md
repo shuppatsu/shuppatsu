@@ -158,7 +158,7 @@ Brake force (0x422750), zero unless `c > 0`. `vl = top × 0.2777777f`, `v' = min
 fade  = 0.45 − 0.18·v'²/vl²          (0.45 at rest → 0.27 at top speed)
 low   = 1 + 0.8·x                     (1.8 at rest → 1 at top speed)
 shape = 0.9 + 0.12·x
-load  = 1 − 0.0018·N                  (N = 0x857084, timetable row field +0x10; 0 in the rows seen)
+load  = 1 − 0.0018·N                  (N = 0x857084, timetable row field +0x10, see below)
 Fb    = (gain1·gain0·c) · shape · (fade·low [·0.8 if 0x857230 > 1] · load) [·4 if 0x857206 ≥ 4] · 0x84c438
 ```
 For type 0 at B8 (c = 3.2) this gives ≈169 at rest (≈5.5 km/h/s) and ≈50 at top speed: braking
@@ -399,7 +399,12 @@ sequence, weather, the power-cut fade, the ATC trip.
 ## 9. Open questions
 
 * Precision on real Windows (§2): Wine runs in double precision.
-* 0x857084 (brake load) is 0 in the rows checked; are other values used anywhere?
+* 0x857084 (brake load): set from the timetable row (+0x10) only at a set-up (0x40d040 stage
+  start, 0x40d340 after a stop, 0x40d620 at a pass, 0x40d930 continue) and cleared by the bonus
+  game's physics task 0x4240d0 two ticks after the game is created, so the leg after a bonus
+  game runs with 0 until the next set-up. **confirmed** (stage 11 at difficulty 1, row 5 has
+  50: the trace `stage11-bonus.csv` (2026-12-03) replays bit-exactly through `Drive` only with
+  this; reading the row every tick put the train 2 m further at the next stop).
 * ~~Attract/demo mode 2 and the ending train~~: the replay mode (task+0x74 = 2, one input byte
   per update from 0x467b20 / 0x46857c) is `shuppatsu_engine::demo`; 0x4240d0 is the bonus game's
   physics task (`shuppatsu_engine::bonus`), not an ending train (menus.md §2.4, §12.1).

@@ -156,6 +156,10 @@ const LOAD_TICKS_AFTER_CONTINUE: u32 = 3;
 const CONTINUE_REWIND_DELAY: u32 = 2;
 /// The continue path that first moves on to the target station runs 10 extra ticks (0x4080d0).
 const CONTINUE_IN_APPROACH_EXTRA_TICKS: u32 = 10;
+/// The bonus game's physics task (0x4240d0) clears the brake load this many ticks after the bonus
+/// game is created (oracle: stage-11 trace, 2026-12-03).
+const BONUS_BRAKE_LOAD_CLEAR_TICKS: u8 = 2;
+
 /// After a game over the loop runs 20 `Task_Tick`s, then discards the pending time (0x4085d0).
 const GAME_OVER_DRAIN_TICKS: u32 = 0x14;
 /// The stop error is added to the odometer (0x40869d: `0x857004 += 0x85708c`) this many ticks
@@ -240,6 +244,12 @@ pub struct Drive {
     bonus: Option<BonusGame>,
     bonus_saved_vehicle: Option<u32>,
     bonus_horn: bool,
+    /// The brake load `0x857084` is 0 rather than the row's: the bonus game's physics task
+    /// (0x4240d0) clears it, and only the next set-up (0x40d340, 0x40d620, 0x40d930) sets it
+    /// again from the timetable row.
+    brake_load_cleared: bool,
+    /// Ticks until the bonus game's physics task first runs and clears the brake load.
+    brake_load_clear_in: Option<u8>,
     /// The sky fade 0x40f320 that ran in the last tick (that tick was its `Task_Tick`).
     sky_fade: Option<FadeSplit>,
     /// The levers are analog (joystick modes 5/6): `input_force_notches` leaves them alone.
@@ -334,6 +344,8 @@ impl Drive {
             bonus: None,
             bonus_saved_vehicle: None,
             bonus_horn: false,
+            brake_load_cleared: false,
+            brake_load_clear_in: None,
             sky_fade: None,
             analog_levers: false,
         })
@@ -678,6 +690,10 @@ impl Drive {
         }
         self.tick_count += 1;
         self.traffic.begin_tick();
+        if let Some(n) = self.brake_load_clear_in {
+            self.brake_load_clear_in = n.checked_sub(1).filter(|&n| n > 0);
+            self.brake_load_cleared |= n <= 1;
+        }
         self.rules.global_tick = Some(self.global_tick);
         self.prev_pos = self.walker.pos();
         let out = match self.step {
@@ -688,6 +704,7 @@ impl Drive {
                 if std::mem::take(&mut self.bonus_due) {
                     // After the `Task_Tick` at 0x4088ac: 0x40ee50(0x14), BonusGame_Create.
                     self.bonus = Some(BonusGame::new(&self.rules.tables().bonus));
+                    self.brake_load_clear_in = Some(BONUS_BRAKE_LOAD_CLEAR_TICKS);
                     self.bonus_saved_vehicle = self.rules.vehicle_code;
                     self.rules.vehicle_code = Some(bonus::VEHICLE);
                     self.bonus_horn = false;
@@ -808,6 +825,7 @@ impl Drive {
     /// Loads the route of the segment holding `station` if it differs and schedules its setup
     /// tick after `load_ticks` idle ticks.
     fn prepare_segment(&mut self, station: usize, load_ticks: u32) -> Result<(), DriveError> {
+        self.brake_load_cleared = false;
         let (seg, stop) = segment_for(&self.stage_data, self.rules.stage().0, station)?;
         if seg != self.com {
             let route = load_route(&mut *self.loader, &self.com_files, seg)?;
@@ -900,6 +918,7 @@ impl Drive {
 
     /// 0x41c820 + the leg-distance reset of 0x40d620, when the rules passed a station.
     fn pass_station(&mut self) {
+        self.brake_load_cleared = false;
         if let (Some(&a), Some(&b)) = (
             self.route.stops.get(self.stop_index + 1),
             self.route.stops.get(self.stop_index + 2),
@@ -934,7 +953,11 @@ impl Drive {
             gradient: self.gradient,
             heading: self.heading,
             track_effects: true,
-            brake_load: row.map_or(0, |row| row.params[0]),
+            brake_load: if self.brake_load_cleared {
+                0
+            } else {
+                row.map_or(0, |row| row.params[0])
+            },
         };
         let controls = Controls {
             power: input.power,
@@ -1116,6 +1139,16 @@ impl Drive {
             segment_started: false,
             notches_forced: false,
         }
+    }
+
+    /// The brake load `0x857084` the physics uses: the timetable row's, or 0 from the bonus
+    /// game until the next set-up.
+    pub fn brake_load(&self) -> i32 {
+        let r = &self.rules;
+        if self.brake_load_cleared {
+            return 0;
+        }
+        r.timetable().get(r.station).map_or(0, |row| row.params[0])
     }
 
     /// The bonus game while it runs.

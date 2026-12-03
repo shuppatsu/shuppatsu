@@ -325,13 +325,7 @@ fn engine_values(d: &Drive, bases: (u32, u32)) -> Vec<(&'static str, Out)> {
         ("power_cut", I(r.coasting.into())),
         ("slippery", I(r.weather_level.into())),
         ("atc_limit_kmh", F(r.derail_kmh)),
-        (
-            "brake_load",
-            I(r.timetable()
-                .get(r.station)
-                .map_or(0, |row| row.params[0])
-                .into()),
-        ),
+        ("brake_load", I(d.brake_load().into())),
         ("train_type", I(tr.train_type as i64)),
         ("grade_scale", F(tr.grade_scale)),
         ("curve_scale", F(tr.curve_scale)),
