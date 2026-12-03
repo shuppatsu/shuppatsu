@@ -307,6 +307,17 @@ read, 2026-12-01)
   therefore writes rows only from the pump's own call (0x42a130: no filter, `PM_NOREMOVE`);
   before that, playback traces had extra rows holding part of a tick. `trace-replay --drive`
   takes a jump of the logged counter as an input (the replay's stored tick). **confirmed**
+  A stored tick below the original's own count winds the counter back, so the next tick
+  repeats a logged value; since 2026-12-03 the hook writes one row per unpaused `Task_Tick`
+  (pause = `0x855ffc & 4`, logged as `game_flags`) instead of one per new counter value, which
+  had dropped that row (stage 6, station 5: stored 14190, own count 14191). **confirmed**
+- **Weather at a pass.** When the pass starts a sky fade (§ weather, `%3`), the fade splits the
+  tick with an extra `Task_Tick` mid-body, and the segment start 0x407a00 runs in the resumed
+  tick: event 0 stores the count after the split. At a stop (0x40d340, `%4`) the restore
+  0x407b80 runs before the weather test. **confirmed** (stages 7 and 9 played back, 2026-12-03)
+- **Bonus game.** `Stage_Run` creates the game and calls 0x407a00(1) between ticks, then loops
+  `Task_Tick`, then 0x407ab0 after the last `replay_tick`. **confirmed** (stage 11 played back,
+  bit-exact, 2026-12-03)
 - **Every unpaused frame** (`replay_tick` 0x407ac0 from `frame_yield`, while `+0xe0` and not
   stopped): recording (0x42e740) counts the tick and appends an event when the notches or any of
   the three words changed, the words reduced to bits **0x100100** (horn, A) and stored active low
