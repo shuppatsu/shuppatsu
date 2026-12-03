@@ -108,6 +108,10 @@ pub struct PlayOptions {
     /// Check aid (`--replays`): the run's replays are read from and kept in this file (also
     /// headless) instead of the save folder's `REPLAY.DAT`.
     pub replays_file: Option<std::path::PathBuf>,
+    /// Check aid (`--keep-failed-replay`): also keep the recording of a run that ends without a
+    /// clear (time over, derailment), which the original drops (0x42e590(0)), so that the
+    /// original can play the failure back for the oracle.
+    pub keep_failed_replay: bool,
 }
 
 /// The exe tables a (re)start needs.
@@ -1903,6 +1907,9 @@ impl Play {
                 eprintln!("ranking table {table} updated (packed into the save: {commit})");
             }
             Action::Quit | Action::RunOver => {
+                if self.opts.keep_failed_replay {
+                    self.keep_replay(true);
+                }
                 if let Some(s) = self.sound.as_mut() {
                     s.stop_all();
                 }
@@ -2540,6 +2547,7 @@ mod tests {
             intro: false,
             replay_mode: false,
             replays_file: None,
+            keep_failed_replay: false,
             locale,
         };
         let shared = Shared {

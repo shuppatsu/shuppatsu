@@ -681,6 +681,7 @@ impl App {
             intro: false,
             replay_mode: chosen.replay.is_some(),
             replays_file: None,
+            keep_failed_replay: false,
             locale: self.opts.locale.clone(),
         }
     }

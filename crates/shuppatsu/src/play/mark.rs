@@ -302,6 +302,7 @@ pub(crate) mod tests {
             intro: false,
             replay_mode: false,
             replays_file: None,
+            keep_failed_replay: false,
             locale,
         };
         let save = match save {

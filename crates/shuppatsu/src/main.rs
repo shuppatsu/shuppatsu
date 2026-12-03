@@ -257,6 +257,7 @@ fn parse_play_args() -> Result<play::PlayOptions> {
         intro: false,
         replay_mode: false,
         replays_file: None,
+        keep_failed_replay: false,
         locale,
     };
     let mut rest = args[1..].iter();
@@ -276,6 +277,7 @@ fn parse_play_args() -> Result<play::PlayOptions> {
             "--intro" => opts.intro = true,
             "--replay" => opts.replay_mode = true,
             "--replays" => opts.replays_file = Some(value("a file")?.into()),
+            "--keep-failed-replay" => opts.keep_failed_replay = true,
             "--keys" => opts.control_mode = value("a mode")?.parse()?,
             "--hint-device" => {
                 opts.pad.hint_device = Some(hint_device(&value("pad or keyboard")?)?)
