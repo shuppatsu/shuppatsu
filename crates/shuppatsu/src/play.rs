@@ -26,7 +26,7 @@ use anyhow::{Context, Result};
 use shuppatsu_engine::coupling::CouplingEvent;
 use shuppatsu_engine::drive::{Drive, DrivePhase, DriverInput, LoadError};
 use shuppatsu_engine::physics::TrainTables;
-use shuppatsu_engine::rules::{RuleEvent, RuleTables};
+use shuppatsu_engine::rules::{FadeSplit, RuleEvent, RuleTables};
 use shuppatsu_formats::exe::Exe;
 use shuppatsu_formats::result_camera::ResultTables;
 use shuppatsu_formats::route::UNITS_PER_POINT;
@@ -757,6 +757,7 @@ impl Play {
             replay,
             last_word: crate::input::ButtonWord::default(),
             bonus_running: false,
+            replay_begin_after_fade: false,
             record,
             record_prompt: None,
             opts,
@@ -1266,6 +1267,8 @@ pub struct Play {
     last_word: crate::input::ButtonWord,
     /// The bonus game ran after the last tick (its replay segment, 0x407a00(1)).
     bonus_running: bool,
+    /// A pass stopped for the sky fade (0x40f320): its segment starts in the resumed tick.
+    replay_begin_after_fade: bool,
     /// 運転を記録しますか? and its open dialog.
     record: RecordDialog,
     record_prompt: Option<crate::front::dialog::ExitConfirm>,
@@ -1390,25 +1393,27 @@ impl Play {
             eprintln!("[{}] {e:?}", self.drive.tick_count());
         }
         // Replays: a passed station ends its segment, sets the next one up and starts it
-        // (0x40dad0: 0x407ab0, 0x40d620's 0x407b80, 0x407a00) before this tick's poll; so does
-        // the bonus game's (0x407a00(1)) when it was just created. The stage coroutine runs
-        // 0x40dad0 before the tick's tasks and its `0x84c494++`, so a pass stores and restores
-        // the global tick of before this tick: one less than the engine's now.
+        // (0x40dad0: 0x407ab0, 0x40d620's 0x407b80, 0x407a00) before this tick's poll. The
+        // stage coroutine runs 0x40dad0 before the tick's tasks and its `0x84c494++`, so a
+        // pass stores and restores the global tick of before this tick: one less than the
+        // engine's now.
         let passed = out
             .events
             .iter()
             .any(|e| matches!(e, RuleEvent::StationPassed { .. }));
-        if passed {
-            self.replay_station_setup(1);
+        // When weather starts at the pass, 0x40d620 ends in the sky fade's own `Task_Tick`, and
+        // the rest of 0x40dad0 (0x407a00 with it) runs in the next tick.
+        if std::mem::take(&mut self.replay_begin_after_fade) {
             self.replay_begin(self.drive.rules().station as i32, 1);
         }
-        let bonus = self.drive.bonus().is_some();
-        if bonus && !self.bonus_running {
-            self.replay_begin(crate::replay::BONUS_STATION, 0);
-        } else if !bonus && self.bonus_running {
-            self.replay_end();
+        if passed {
+            self.replay_station_setup(1);
+            if self.drive.rules().fade_pending() == Some(FadeSplit::StationPassed) {
+                self.replay_begin_after_fade = true;
+            } else {
+                self.replay_begin(self.drive.rules().station as i32, 1);
+            }
         }
-        self.bonus_running = bonus;
         let hud_input = TickInput {
             segment_started: out.segment_started,
             horn_held: self.latched.horn_held,
@@ -1424,6 +1429,16 @@ impl Play {
             // 0x407a00(0) follows the setup tick's `Task_Tick`.
             self.replay_begin(self.drive.rules().station as i32, 0);
         }
+        // The bonus game's segment starts between two `Task_Tick`s (Stage_Run creates the game,
+        // then 0x407a00(1)) and ends after the last one's `replay_tick` (0x407ab0): both after
+        // this tick's poll.
+        let bonus = self.drive.bonus().is_some();
+        if bonus && !self.bonus_running {
+            self.replay_begin(crate::replay::BONUS_STATION, 0);
+        } else if !bonus && self.bonus_running {
+            self.replay_end();
+        }
+        self.bonus_running = bonus;
         let obs = self.observation();
         if let Some(d) = self.record_prompt.as_mut() {
             let answer = d.tick(&input, &self.record.text, &mut self.layer, &mut sfx);
@@ -1808,7 +1823,17 @@ impl Play {
     fn act(&mut self, action: Action) -> Result<()> {
         match action {
             Action::FinishStation => {
+                // Playback: 0x40d340 restores the new station's stored tick before its
+                // weather test.
+                let stored = match &self.replay {
+                    Some(crate::replay::Session::Play(p)) => {
+                        Some((0..256).map(|i| p.station_setup(i)).collect())
+                    }
+                    _ => None,
+                };
+                self.drive.set_replay_station_ticks(stored);
                 let r = self.drive.finish_station()?;
+                self.drive.set_replay_station_ticks(None);
                 eprintln!("station result: {r:?}");
                 let can_continue = self.drive.can_continue();
                 self.flow.station_finished(r.outcome, can_continue);
