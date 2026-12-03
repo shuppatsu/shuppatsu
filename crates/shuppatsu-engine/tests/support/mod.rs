@@ -88,6 +88,60 @@ impl View {
     }
 }
 
+/// A deliberate mistake for the failure-path oracle runs (`AUTOPILOT_FAULTS`, a comma list of
+/// `kind@leg` or `kind` for every leg; the leg is `rules().station`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Fault {
+    /// Aim this many metres past the stop marker (`overrunN`; `buffer` = 80 m).
+    Overrun(f32),
+    /// Stop 6 m short, wait, then creep up (`short`).
+    Short,
+    /// Emergency brake at speed for 40 ticks (`eb`).
+    Eb,
+    /// Power for 15 ticks while braking for the stop (`repower`).
+    Repower,
+    /// Stop inside a no-power section for 60 ticks (`deadstop`).
+    DeadStop,
+    /// Ignore the timetable and red signals (`red`); the ATS bell is still confirmed.
+    Red,
+    /// Never confirm the ATS bell (`noack`).
+    NoAck,
+    /// Ignore the ATC speed (`derail`).
+    Derail,
+    /// Hit the car fast in the bonus game (`bonushard`) or the coupling (`couplehard`).
+    BonusHard,
+    CoupleHard,
+    /// Never move in the bonus game (`bonusidle`): time up.
+    BonusIdle,
+}
+
+impl Fault {
+    fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "buffer" => Self::Overrun(80.0),
+            "short" => Self::Short,
+            "eb" => Self::Eb,
+            "repower" => Self::Repower,
+            "deadstop" => Self::DeadStop,
+            "red" => Self::Red,
+            "noack" => Self::NoAck,
+            "derail" => Self::Derail,
+            "bonushard" => Self::BonusHard,
+            "couplehard" => Self::CoupleHard,
+            "bonusidle" => Self::BonusIdle,
+            _ => Self::Overrun(s.strip_prefix("overrun")?.parse().ok()?),
+        })
+    }
+}
+
+/// One planned mistake: the fault, its leg (`None` = every leg) and whether it was done.
+#[derive(Debug, Clone)]
+struct Planned {
+    fault: Fault,
+    leg: Option<usize>,
+    done: bool,
+}
+
 /// A simple player: cruise below the limits, brake to the marker by the required deceleration
 /// (learning the train's deceleration per brake notch as it goes), acknowledge the ATS.
 #[derive(Debug, Clone)]
@@ -106,6 +160,9 @@ pub struct Autopilot {
     stopping: bool,
     /// ATC speed shown in the cab (course event 7 `a`), km/h.
     atc_shown_kmh: Option<f32>,
+    faults: Vec<Planned>,
+    /// Ticks the active fault has run.
+    fault_ticks: u32,
 }
 
 impl Autopilot {
@@ -119,7 +176,41 @@ impl Autopilot {
             per_notch: 0.12,
             stopping: false,
             atc_shown_kmh: None,
+            faults: Vec::new(),
+            fault_ticks: 0,
         }
+    }
+
+    /// Plans the mistakes of an `AUTOPILOT_FAULTS` list.
+    pub fn with_faults(mut self, spec: &str) -> Self {
+        for item in spec.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            let (kind, leg) = match item.split_once('@') {
+                Some((k, l)) => (k, Some(l.parse().expect("leg number"))),
+                None => (item, None),
+            };
+            let fault = Fault::parse(kind).unwrap_or_else(|| panic!("unknown fault {kind}"));
+            self.faults.push(Planned {
+                fault,
+                leg,
+                done: false,
+            });
+        }
+        self
+    }
+
+    /// The planned fault of this kind on the current leg, if not done yet.
+    fn fault(&self, d: &Drive, pick: impl Fn(Fault) -> bool) -> Option<usize> {
+        let leg = d.rules().station;
+        self.faults
+            .iter()
+            .position(|p| !p.done && pick(p.fault) && p.leg.is_none_or(|l| l == leg))
+    }
+
+    fn finish_fault(&mut self, i: usize) {
+        if self.faults[i].leg.is_some() {
+            self.faults[i].done = true;
+        }
+        self.fault_ticks = 0;
     }
 
     /// New segment / restart: forget the stop latch.
@@ -159,7 +250,9 @@ impl Autopilot {
             return self.set(0, 8);
         };
         let left = c.dist_m;
-        let target_kmh = if left > 10.0 {
+        let target_kmh = if self.fault(d, |f| f == Fault::CoupleHard).is_some() {
+            12.0
+        } else if left > 10.0 {
             5.0
         } else if left > 4.0 {
             2.5
@@ -183,8 +276,17 @@ impl Autopilot {
         let Some(b) = d.bonus() else {
             return self.set(0, 8);
         };
+        if self.fault(d, |f| f == Fault::BonusIdle).is_some() {
+            return self.set(0, 8);
+        }
         let gap_m = (b.pair_z + 0.4) * 5.0;
-        let target = if gap_m > 2.0 { 7.0 } else { 3.0 };
+        let target = if self.fault(d, |f| f == Fault::BonusHard).is_some() {
+            20.0
+        } else if gap_m > 2.0 {
+            7.0
+        } else {
+            3.0
+        };
         let kmh = b.train.speed * 3.6;
         if kmh < target - 0.5 {
             self.set(1, 0)
@@ -206,8 +308,50 @@ impl Autopilot {
         input
     }
 
+    /// The mistakes that take over the controls (EB, a stop in a dead section), and the shifted
+    /// stop marker of an overrun or a short stop.
+    fn fault_controls(&mut self, d: &Drive, v: &mut View, mps: f32) -> Option<DriverInput> {
+        if d.phase() != DrivePhase::Driving {
+            return None;
+        }
+        if v.stops {
+            if let Some(i) = self.fault(d, |f| matches!(f, Fault::Overrun(_))) {
+                let Fault::Overrun(m) = self.faults[i].fault else {
+                    unreachable!()
+                };
+                v.dist_m += m;
+            }
+            if self.fault(d, |f| f == Fault::Short).is_some() && self.fault_ticks == 0 {
+                v.dist_m -= 6.0;
+            }
+        }
+        if let Some(i) = self.fault(d, |f| f == Fault::Eb)
+            && (v.speed_kmh > 40.0 || self.fault_ticks > 0)
+        {
+            self.fault_ticks += 1;
+            if self.fault_ticks <= 40 {
+                return Some(self.set(0, 9));
+            }
+            self.finish_fault(i);
+        }
+        if let Some(i) = self.fault(d, |f| f == Fault::DeadStop)
+            && (d.rules().coasting == 1 || self.fault_ticks > 0)
+        {
+            if mps > 0.0 && self.fault_ticks == 0 {
+                // The sections are short: only the emergency brake stops inside one.
+                return Some(self.set(0, 9));
+            }
+            self.fault_ticks += 1;
+            if self.fault_ticks < 60 {
+                return Some(self.set(0, 8));
+            }
+            self.finish_fault(i);
+        }
+        None
+    }
+
     fn notches(&mut self, d: &Drive) -> DriverInput {
-        let v = View::read(d, self.margin_kmh);
+        let mut v = View::read(d, self.margin_kmh);
         let mps = v.speed_kmh / 3.6;
         let measured = (self.prev_speed_mps - mps) / TICK_S;
         self.prev_speed_mps = mps;
@@ -238,9 +382,13 @@ impl Autopilot {
 
         if v.ats_bell {
             let mut i = self.set(0, self.brake.max(1));
-            i.confirm_pressed = true;
+            i.confirm_pressed = self.fault(d, |f| f == Fault::NoAck).is_none();
             return i;
         }
+        if let Some(i) = self.fault_controls(d, &mut v, mps) {
+            return i;
+        }
+        let reckless = self.fault(d, |f| f == Fault::Red).is_some();
 
         // An arcade player knows the difficulty's tolerance above the signs (rules.md §5).
         let mut cruise = v.top_kmh - CRUISE_MARGIN_KMH;
@@ -251,17 +399,33 @@ impl Autopilot {
         }
         // Keep to the timetable: running early paints restrictive signals (rules.md §4.3).
         let atc_section = d.rules().derail_kmh < 999.0;
-        if let Some(kmh) = schedule_kmh(v.dist_m, v.time_left_s, v.stops).filter(|_| !atc_section) {
+        if let Some(kmh) =
+            schedule_kmh(v.dist_m, v.time_left_s, v.stops).filter(|_| !atc_section && !reckless)
+        {
             cruise = cruise.min(kmh.max(SCHEDULE_MIN_KMH));
         }
         // ATC section: the cab shows the coming ATC speed before it is enforced; above the
         // enforced speed + 3 km/h the run ends (physics.md §4.1).
         let atc = d.rules().derail_kmh;
-        if atc < 999.0 {
+        if atc < 999.0 && self.fault(d, |f| f == Fault::Derail).is_none() {
             let shown = self.atc_shown_kmh.unwrap_or(atc).min(atc);
             cruise = cruise.min(shown - CRUISE_MARGIN_KMH - 2.0);
         }
-        let red = v.signal_kmh == Some(0.0);
+        // A stop in a dead section: slow to 25 km/h over the leg's last 1200 m and coast (power
+        // in the section voids it, state 2), so the EB stops inside.
+        if v.stops
+            && v.dist_m < 1200.0
+            && self
+                .faults
+                .iter()
+                .any(|p| p.fault == Fault::DeadStop && !p.done && p.leg == Some(d.rules().station))
+        {
+            if v.speed_kmh > 27.0 {
+                return self.set(0, 6);
+            }
+            return self.set(u8::from(v.speed_kmh < 10.0), 0);
+        }
+        let red = v.signal_kmh == Some(0.0) && !reckless;
 
         if v.stops {
             if v.dist_m < 0.0 {
@@ -275,12 +439,28 @@ impl Autopilot {
             }
             if self.stopping {
                 if mps <= 0.0 {
+                    if let Some(i) = self.fault(d, |f| f == Fault::Short) {
+                        self.fault_ticks += 1;
+                        if self.fault_ticks < 300 {
+                            return self.set(0, 8);
+                        }
+                        self.finish_fault(i);
+                    }
                     if v.dist_m > 0.5 {
                         // Short: creep up.
                         self.stopping = false;
                         return self.set(1, 0);
                     }
                     return self.set(0, 8);
+                }
+                if v.speed_kmh > 20.0
+                    && let Some(i) = self.fault(d, |f| f == Fault::Repower)
+                {
+                    self.fault_ticks += 1;
+                    if self.fault_ticks <= 15 {
+                        return self.set(4, 0);
+                    }
+                    self.finish_fault(i);
                 }
                 let notch = (need / self.per_notch).round().clamp(1.0, 8.0) as u8;
                 // At the last metres keep at least what we have, so the train settles.

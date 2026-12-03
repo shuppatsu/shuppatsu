@@ -4,7 +4,8 @@
 //!
 //! `AUTOPILOT_TRACE=<stage>/<difficulty>:<n>` prints a run's cab state every n ticks;
 //! `AUTOPILOT_SCRIPT=<stage>/<difficulty>:<file>` writes its inputs as a `shuppatsu play
-//! --inputs` script (a headless run through the station results to the stage's end).
+//! --inputs` script (a headless run through the station results to the stage's end);
+//! `AUTOPILOT_FAULTS=<kind[@leg],...>` makes it commit deliberate mistakes (`support::Fault`).
 //!
 //! Needs `SHUPPATSU_DATA_DIR`; skips when unset. The full soak is `#[ignore]`d; run it in release:
 //!
@@ -67,6 +68,10 @@ fn run_stage(data: &Data, stage: usize, difficulty: usize) -> RunReport {
     .unwrap_or_else(|e| panic!("stage {stage} d{difficulty}: {e}"));
     let margin = data.rules.limit_margin_kmh.get(stage, difficulty) as f32;
     let mut ap = Autopilot::new(margin);
+    // AUTOPILOT_FAULTS=<kind[@leg],...>: deliberate mistakes for the failure-path oracle runs.
+    if let Ok(spec) = std::env::var("AUTOPILOT_FAULTS") {
+        ap = ap.with_faults(&spec);
+    }
     let mut rep = RunReport {
         stage,
         difficulty,
@@ -153,7 +158,8 @@ fn run_stage(data: &Data, stage: usize, difficulty: usize) -> RunReport {
                 let _ = writeln!(script, "{tick} {} {}", input.power, input.brake);
                 last_notch = Some((input.power, input.brake));
             }
-            if input.horn_held {
+            // A press in a horn bonus zone too: one tick down gives the port its press edge.
+            if input.horn_held || input.horn_pressed {
                 let _ = writeln!(script, "dkey {tick} space");
             }
             if input.confirm_pressed {
