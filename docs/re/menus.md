@@ -868,16 +868,24 @@ the EF63 horn (sound 3) on the horn button. The speed is `0x84c43c`.
   the prize picture (0x25d 玄米弁当 for 10, 0x25c 峠の釜めし for 1–9) at (0x46966c[r],
   0x46967c[r]), palette 15; 90 updates later the task ends.
 
-**Around the game** (oracle, stage 11 played back from a replay and stage11-bonus.csv,
-2026-12-03, **confirmed**): the player-train task 0x422c20 keeps running (brake cylinder, the
-notch copy at its end; motion zeroed while 0x200 is clear); `TimeMsg_Show`'s seconds reach the
-pending time the tick after the points; the HUD task's counter keeps counting but moves no time
-until the next segment's setup. The time moves again once 0x4080d0 sets `0x856d1c = 1`, after the
-segment setup's first `Task_Tick`. Stage 6 switches to its extra section (traffic mask state 2,
-`0x855ff8 |= 0x2000000`) after the `Task_Tick` in which the game task ends, one tick after its
-last update. The locomotives' traction uses the current tick's power notch: stages 6 and 11
-match with it. **Open:** stage 14's game then gives 4 points where the original gave 3 (the
-previous tick's notch gives 3 there but breaks stages 6 and 11).
+**Around the game** (oracle: stages 6, 11 and 14 played back from replays with the bonus tasks
+logged, and stage11-bonus.csv; 2026-12-03, **confirmed**):
+* creation: after 0x40d340 the stage coroutine runs two `Task_Tick`s (the one after 0x40d340
+  and the one at 0x4088ac), then 0x40ee50(0x14) and `BonusGame_Create`; the game's first update
+  is the next `Task_Tick`. Its 60 delay updates keep `+0x38` at 0;
+* the locomotives' physics (0x4241d0) applies the notches of the previous update (`+0x60` /
+  `+0x64`, so the first update gives 0) and the brake force routine 0x422750 with the stage's
+  weather: × 0.8 while `0x857230 > 1` (stage 14's game runs in the rain). The task keeps its own
+  copy of the speed (`+0x3c`), rounded apart from the global `0x84c43c` that moves the pair and
+  that the game zeroes during the intro;
+* the physics task clears the brake load in its first update;
+* the player-train task 0x422c20 keeps running (brake cylinder, the notch copy at its end;
+  motion zeroed while 0x200 is clear);
+* `TimeMsg_Show(0x103, P)` adds the seconds to the pending time in the same tick; the HUD task's
+  counter keeps counting, but `0x856d1c = 0` (set by the creation) stops the transfer until
+  0x4080d0 sets it to 1 after the next segment setup's first `Task_Tick`;
+* stage 6 switches to its extra section (traffic mask state 2, `0x855ff8 |= 0x2000000`) after the
+  `Task_Tick` in which the game task ends.
 
 Destroy 0x41c2e0: the stage's vehicle again, the slots cleared, flag 0x4000 cleared, FOV 30°.
 The derail pose table 0x4695f4, `0x8502e0` and 0x41c540's tables have no reader on PC.

@@ -1,9 +1,10 @@
+| stage14-replay-clear | 14 (difficulty 1) | replay playback with the bonus game in the rain, cleared; logs the bonus tasks | the bonus brake force × 0.8 on wet rail (menus.md §12.1) |
 | stage6-replay-clear | 6 (difficulty 0) | a port-recorded `REPLAY.DAT` played back in the original: weather passes, the bonus game with four marks and the extra section, cleared | hook rows dropped when playback wound the counter back; the HUD gate `0x856d1c` after the bonus; the extra-section switch one tick after the game (menus.md §12.1) |
 | stage7-replay-clear | 7 (difficulty 0) | replay playback, a weather start at a pass, cleared | the segment start after a sky-fade split (input.md §7) |
-| stage9-replay-clear | 9 (difficulty 0) | replay playback, cleared | a stop restores the stored station tick |
-| stage10-replay-clear | 10 (difficulty 0) | replay playback, cleared | `final_station` synced in the rules replay |
-| stage11-replay-clear | 11 (difficulty 0) | replay playback with the bonus game, cleared | the train task during the bonus, bonus seconds a tick late, no HUD transfer during the game |
-| stage17-replay-clear | 17 (difficulty 0) | replay playback with the coupling minigame, cleared | none |
+| stage9-replay-clear | 9 (difficulty 1) | replay playback, cleared | a stop restores the stored station tick |
+| stage10-replay-clear | 10 (difficulty 1) | replay playback, cleared | `final_station` synced in the rules replay |
+| stage11-replay-clear | 11 (difficulty 1) | replay playback with the bonus game, cleared | the bonus game created a tick later than modelled; the train task during the bonus; no HUD transfer during the game (menus.md §12.1); logs the bonus tasks |
+| stage17-replay-clear | 17 (difficulty 1) | replay playback with the coupling minigame, cleared | none |
 # Game rules: signals, speed limits, ATS, remaining time, stop evaluation, grades
 
 Scope: everything in the driving loop that is not train physics. Source: Ghidra decomp in
