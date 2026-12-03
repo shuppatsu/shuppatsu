@@ -965,6 +965,8 @@ replay bit-exactly through `Drive`, the rules and the physics:
 | stage10-fault-obstacle | 10 (difficulty 2) | replay playback of a port run made before the obstacle scene existed: running early arms the obstacle, the train runs into it, then the time-out | the obstacle scene (§ Obstacle scene): its length from the stop ring, the time message, the wipers and the free last tick |
 | stage10-fault-obstacle-ats | 10 (difficulty 2) | replay playback, running early: the obstacle stop (a hit) and an ATS bell at a restrictive signal acknowledged in time; cleared | the rules replay seeds the armed flag and the obstacle target from the stretch row |
 | stage4-hook-continue | 4 (difficulty 1) | hook-driven (a replay cannot hold a continue): standing on leg 2 until the time-out, the continue confirmed, then cleared | none |
+| stage13-hook-obstacle | 13 (difficulty 1) | hook-driven, running early (`early`), horn presses by the hook: the obstacle hit, its time message on a HUD transfer tick; a game over at station 5 (the hook left the levers alone in the obstacle hold) | the scene's message comes after the HUD transfer (engine fix) |
+| stage12-hook-continues | 12 (difficulty 1) | hook-driven, running early; the hook left the levers alone in the obstacle hold, so the run differs from the script: obstacle hit, then three game overs, each continued | none (hook fixed: levers through the holds) |
 
 The hook's leg ticks count from the original's wait flag, which rises one tick after the port's
 `PreDeparture` (stage 11: 201 wait ticks against 202); with the scripts aligned that way the
@@ -1003,3 +1005,8 @@ is put in order and not extended. The scene skips the samples before the first a
 
 Both tables hold 10 s on stages 10 and 12–15 and 0 elsewhere. Below −120 the scene clears 0x100,
 so it lasts `n + 122` ticks (260 in the trace).
+
+The scene task runs after the HUD task (0x40ff20) in the task list, so the message's seconds
+are added after that tick's transfer: on a transfer tick the first second moves three ticks
+later, not at once. **confirmed** (stage13-hook-obstacle: message at row 8755, a transfer tick,
+first transfer at 8758)

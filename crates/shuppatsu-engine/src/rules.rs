@@ -1079,6 +1079,10 @@ pub struct Rules {
     pub obstacle_odo: f32,
     /// The obstacle scene playing in the hold after the obstacle stop, and its length.
     obstacle_scene: Option<(ObstacleScene, u32)>,
+    /// The scene's time message, given after this tick's HUD transfer: the scene task
+    /// (0x41ac50) runs after the HUD task in the task list (stage13 obstacle trace, 2026-12-03:
+    /// a message on a transfer tick is first moved three ticks later).
+    obstacle_time: Option<(TimeReason, i32)>,
     /// A scripted signal painted a train ahead (`0x855ff8` bit 31): its passing-train spawn
     /// index (`0x857000`) and distance (`0x8570cc`). Cleared by the next red / ATS stop.
     pub passing_train: Option<(i16, i16)>,
@@ -1301,6 +1305,7 @@ impl Rules {
             obstacle_used: false,
             obstacle_odo: 0.0,
             obstacle_scene: None,
+            obstacle_time: None,
             passing_train: None,
             passing_spawn: None,
             waiting_set: None,
@@ -2380,13 +2385,7 @@ impl Rules {
     /// (0x41ac50, `runs` ticks, the time message when its counter reaches 0), then 0x40a0a0
     /// clears the ATS and the armed flag, and the wipers start (`0x84c2e0 = 1`) with the
     /// driving flag.
-    fn obstacle_scene_tick(
-        &mut self,
-        out: &mut TickOutput,
-        scene: ObstacleScene,
-        runs: u32,
-        done: u32,
-    ) {
+    fn obstacle_scene_tick(&mut self, scene: ObstacleScene, runs: u32, done: u32) {
         const BEFORE: u32 = 1;
         if let Some(run) = done.checked_sub(BEFORE).filter(|&r| r < runs)
             && i64::from(scene.samples) == i64::from(run)
@@ -2394,12 +2393,12 @@ impl Rules {
             if scene.outcome == ObstacleOutcome::StoppedShort {
                 let s = self.table(&self.tables.obstacle_clear_s);
                 // Message 3 (the horn bonus's), as 0x41ac50 shows it.
-                self.time(out, TimeReason::Horn, s);
+                self.obstacle_time = Some((TimeReason::Horn, s));
             } else {
                 self.stat(9, OBSTACLE_HIT_STAT);
                 let s = self.table(&self.tables.obstacle_hit_s);
                 // Message 8 (the dead-section stop's), as 0x41ac50 shows it.
-                self.time(out, TimeReason::StoppedInDeadSection, s);
+                self.obstacle_time = Some((TimeReason::StoppedInDeadSection, s));
             }
         }
         if done == BEFORE + runs + 1 {
@@ -3566,7 +3565,7 @@ impl Rules {
                 if then == AfterHold::ObstacleCleared
                     && let Some((scene, runs)) = self.obstacle_scene
                 {
-                    self.obstacle_scene_tick(&mut out, scene, runs, OBSTACLE_HOLD + runs - ticks);
+                    self.obstacle_scene_tick(scene, runs, OBSTACLE_HOLD + runs - ticks);
                 }
                 if then == AfterHold::ObstacleCleared && ticks == OBSTACLE_SIGNAL_AT {
                     // 0x40a0a0, obstacle branch: `Signal_Show(0, 0, 0, 5)`, a green block signal
@@ -3646,6 +3645,9 @@ impl Rules {
             self.departure_task(out, speed, brake);
         }
         self.hud_tick();
+        if let Some((reason, s)) = self.obstacle_time.take() {
+            self.time(out, reason, s);
+        }
         self.weather_tasks_tick();
         self.signal_hud_pending = true;
     }
