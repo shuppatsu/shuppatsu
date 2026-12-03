@@ -1,6 +1,9 @@
 //! The proxy DLL itself (Windows only). Loaded as `dinput.dll` from the game's BIN directory via
 //! `WINEDLLOVERRIDES=dinput=n,b`; forwards `DirectInputCreateA` to the system DirectInput.
 //!
+//! The DirectInput objects it hands out get `CreateDevice` and the devices `GetDeviceState`
+//! redirected, so input scripts can press keys (`key` lines, `script.rs`).
+//!
 //! On load it redirects the exe's import of `user32!PeekMessageA`. The game calls it once per
 //! tick from its message pump (0x42a130, inside Task_Tick 0x4253c0, after the global tick
 //! counter 0x84c494 has advanced), so the redirect sees every tick; rows come only from that call
@@ -48,6 +51,11 @@ const GAME_PAUSED: u32 = 4;
 const PHASE_DRIVING: u32 = 0x200;
 /// Phase flag bit set during the pre-departure wait (doors, countdown; main-loop.md §5).
 const PHASE_WAITING: u32 = 0x800;
+/// Phase flag bits: the stage loop runs, the station result, the continue screen (with the
+/// coast after a game over; rules.md §2).
+const PHASE_STAGE: u32 = 0x2;
+const PHASE_RESULT: u32 = 0x40;
+const PHASE_CONTINUE: u32 = 0x10;
 const POWER_NOTCH: u32 = 0x829d00;
 /// Task list 2 (head, tail, disabled; main-loop.md §2) and the physics task's update function.
 const TASK_LIST_2: u32 = 0x84c198;
@@ -55,6 +63,23 @@ const PHYSICS_UPDATE: u32 = 0x422c20;
 const BRAKE_NOTCH: u32 = 0x829d04;
 
 static ORIGINAL_PEEK: AtomicUsize = AtomicUsize::new(0);
+/// Keys the script holds down for the next keyboard poll ([`script::KEY_HORN`] etc. bits).
+static SCRIPT_KEYS: AtomicUsize = AtomicUsize::new(0);
+/// `IDirectInputA::CreateDevice` before the redirect.
+static ORIGINAL_CREATE_DEVICE: AtomicUsize = AtomicUsize::new(0);
+/// `GetDeviceState` before the redirect, per device vtable (keyboard, joystick, mouse).
+static ORIGINAL_GET_STATE: Mutex<Vec<(usize, usize)>> = Mutex::new(Vec::new());
+
+type CreateDeviceFn =
+    unsafe extern "system" fn(*mut c_void, *const c_void, *mut *mut c_void, *mut c_void) -> i32;
+type GetDeviceStateFn = unsafe extern "system" fn(*mut c_void, u32, *mut u8) -> i32;
+/// COM vtable slots: `IDirectInputA::CreateDevice`, `IDirectInputDeviceA::GetDeviceState`.
+const SLOT_CREATE_DEVICE: usize = 3;
+const SLOT_GET_DEVICE_STATE: usize = 9;
+/// The keyboard's `GetDeviceState` buffer (256 key bytes, 0x80 = down), DIK codes.
+const KEYBOARD_STATE_LEN: u32 = 256;
+const DIK_RETURN: usize = 0x1c;
+const DIK_SPACE: usize = 0x39;
 static STATE: Mutex<Option<HookState>> = Mutex::new(None);
 
 struct HookState {
@@ -177,14 +202,17 @@ impl HookState {
         let mut levers = driving;
         if from_wait {
             // Legs start with the pre-departure wait; the count runs on through the setup tick
-            // between the wait and driving, and the levers are only set while waiting or driving.
+            // between the wait and driving. The levers are set through the whole stage loop,
+            // holds included (an obstacle scene, a recovery, the stop wait), as the port records
+            // its inputs on every tick; not on the result and continue screens.
             if waiting && !self.was_waiting {
                 self.legs += 1;
                 self.driving_tick = Some(0);
             } else {
                 self.driving_tick = self.driving_tick.map(|t| t + 1);
             }
-            levers = waiting || driving;
+            let in_stage = flags & PHASE_STAGE != 0 && flags & (PHASE_RESULT | PHASE_CONTINUE) == 0;
+            levers = waiting || driving || in_stage;
         } else {
             if driving && self.driving_tick.is_none() {
                 self.legs += 1;
@@ -196,12 +224,17 @@ impl HookState {
             };
         }
         self.was_waiting = waiting;
-        if let (true, Some(dt), Some(script)) = (levers, self.driving_tick, &self.script)
-            && let Some((notch, brake)) = script.at(self.legs.saturating_sub(1), dt)
-        {
-            self.write_i32(POWER_NOTCH, notch);
-            self.write_i32(BRAKE_NOTCH, brake);
+        let mut keys = 0;
+        if let (true, Some(dt), Some(script)) = (levers, self.driving_tick, &self.script) {
+            let leg = self.legs.saturating_sub(1);
+            if let Some((notch, brake)) = script.at(leg, dt) {
+                self.write_i32(POWER_NOTCH, notch);
+                self.write_i32(BRAKE_NOTCH, brake);
+            }
+            keys = script.keys_at(leg, dt);
         }
+        // Read by the keyboard poll that follows, like the notches written above.
+        SCRIPT_KEYS.store(usize::from(keys), Ordering::Release);
         if self.trace.is_some() {
             let physics_task = self.find_physics_task();
             let mut row = String::new();
@@ -446,6 +479,102 @@ pub unsafe extern "system" fn DirectInputCreateA(
             return E_FAIL;
         }
         let f: DirectInputCreateFn = std::mem::transmute::<*mut c_void, DirectInputCreateFn>(proc);
-        f(instance, version, out, outer)
+        let hr = f(instance, version, out, outer);
+        if hr >= 0 && !out.is_null() && !(*out).is_null() {
+            // `*out` is the IDirectInputA just created: its first field is the vtable.
+            let vtable = (*out).cast::<usize>().read();
+            if let Some(orig) = patch_slot(
+                vtable,
+                SLOT_CREATE_DEVICE,
+                create_device_hook as *const () as usize,
+            ) {
+                ORIGINAL_CREATE_DEVICE.store(orig, Ordering::Release);
+            }
+        }
+        hr
+    }
+}
+
+/// Replaces COM vtable slot `slot` of `vtable` with `hook`; returns the previous entry, or
+/// `None` when it already is the hook (vtables are shared between objects) or cannot be written.
+///
+/// # Safety
+/// `vtable` must be a live COM vtable with more than `slot` entries.
+unsafe fn patch_slot(vtable: usize, slot: usize, hook: usize) -> Option<usize> {
+    // SAFETY: guaranteed by the caller; the page is made writable for the one store.
+    unsafe {
+        let p = (vtable + slot * 4) as *mut usize;
+        let original = p.read();
+        if original == hook {
+            return None;
+        }
+        let mut old = 0u32;
+        if VirtualProtect(p.cast(), 4, PAGE_READWRITE, &mut old) == 0 {
+            return None;
+        }
+        p.write(hook);
+        VirtualProtect(p.cast(), 4, old, &mut old);
+        Some(original)
+    }
+}
+
+/// `IDirectInputA::CreateDevice`: forwards, then redirects the new device's `GetDeviceState`.
+unsafe extern "system" fn create_device_hook(
+    this: *mut c_void,
+    guid: *const c_void,
+    out: *mut *mut c_void,
+    outer: *mut c_void,
+) -> i32 {
+    let original = ORIGINAL_CREATE_DEVICE.load(Ordering::Acquire);
+    if original == 0 {
+        return E_FAIL;
+    }
+    // SAFETY: `original` is the CreateDevice entry saved from this interface's vtable, with the
+    // documented signature; `out` is the caller's pointer, checked before use.
+    unsafe {
+        let f: CreateDeviceFn = std::mem::transmute::<usize, CreateDeviceFn>(original);
+        let hr = f(this, guid, out, outer);
+        if hr >= 0 && !out.is_null() && !(*out).is_null() {
+            let vtable = (*out).cast::<usize>().read();
+            if let Some(orig) = patch_slot(
+                vtable,
+                SLOT_GET_DEVICE_STATE,
+                get_device_state_hook as *const () as usize,
+            ) && let Ok(mut v) = ORIGINAL_GET_STATE.lock()
+            {
+                v.push((vtable, orig));
+            }
+        }
+        hr
+    }
+}
+
+/// `IDirectInputDeviceA::GetDeviceState`: forwards, then presses the script's keys in a
+/// keyboard state (the joystick's state passes unchanged).
+unsafe extern "system" fn get_device_state_hook(this: *mut c_void, len: u32, data: *mut u8) -> i32 {
+    // SAFETY: `this` is a device whose vtable we patched; its first field is that vtable.
+    let vtable = unsafe { this.cast::<usize>().read() };
+    let original = ORIGINAL_GET_STATE
+        .lock()
+        .ok()
+        .and_then(|v| v.iter().find(|&&(t, _)| t == vtable).map(|&(_, o)| o));
+    let Some(original) = original else {
+        return E_FAIL;
+    };
+    // SAFETY: the saved entry of this vtable, with the documented signature; for a keyboard
+    // `data` holds `len` = 256 bytes, written by the call before we touch it.
+    unsafe {
+        let f: GetDeviceStateFn = std::mem::transmute::<usize, GetDeviceStateFn>(original);
+        let hr = f(this, len, data);
+        if hr >= 0 && len == KEYBOARD_STATE_LEN && !data.is_null() {
+            let keys = SCRIPT_KEYS.load(Ordering::Acquire) as u8;
+            if keys & crate::script::KEY_HORN != 0 {
+                data.add(DIK_SPACE).write(0x80);
+            }
+            if keys & crate::script::KEY_CONFIRM != 0 {
+                data.add(DIK_RETURN).write(0x80);
+            }
+        }
+        hr
     }
 }

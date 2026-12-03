@@ -9,9 +9,18 @@
 //! has no inputs (the levers stay as they are).
 //!
 //! A line `from wait` (anywhere) counts each leg's ticks from the first tick of its
-//! pre-departure wait (`0x855ff8 & 0x800`) instead, and also sets the levers during the wait,
-//! so power can be applied while the doors close (false start, rules.md §8). The count runs on
-//! through the setup tick between the wait and driving.
+//! pre-departure wait (`0x855ff8 & 0x800`) instead, and sets the levers through the whole stage
+//! loop: the wait, so power can be applied while the doors close (false start, rules.md §8), and
+//! the holds (an obstacle scene, a recovery, the stop wait), as the port records its inputs on
+//! every tick. The count runs on through the setup tick between the wait and driving.
+//!
+//! A line `key <tick> space|enter` holds that key down for the one leg tick (horn, ATS or
+//! continue confirm); the hook sets it in the keyboard state the game polls.
+
+/// The horn key (Space).
+pub const KEY_HORN: u8 = 1;
+/// The confirm key (Enter): the ATS acknowledgement and the dialogs.
+pub const KEY_CONFIRM: u8 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Step {
@@ -28,11 +37,14 @@ pub struct Script {
     every_leg: bool,
     /// `from wait`: leg ticks start with the pre-departure wait.
     from_wait: bool,
+    /// Keys of each leg: `(tick, key bits)`, sorted.
+    keys: Vec<Vec<(u32, u8)>>,
 }
 
 impl Script {
     pub fn parse(text: &str) -> Result<Self, String> {
         let mut legs = vec![Vec::new()];
+        let mut keys: Vec<Vec<(u32, u8)>> = vec![Vec::new()];
         let mut from_wait = false;
         for (n, line) in text.lines().enumerate() {
             let line = line.split('#').next().unwrap_or("").trim();
@@ -41,6 +53,7 @@ impl Script {
             }
             if line == "leg" {
                 legs.push(Vec::new());
+                keys.push(Vec::new());
                 continue;
             }
             if line == "from wait" {
@@ -48,6 +61,18 @@ impl Script {
                 continue;
             }
             let v: Vec<&str> = line.split_whitespace().collect();
+            if let ["key", tick, name] = v[..] {
+                let tick = tick
+                    .parse::<u32>()
+                    .map_err(|e| format!("line {}: {tick}: {e}", n + 1))?;
+                let bit = match name {
+                    "space" => KEY_HORN,
+                    "enter" => KEY_CONFIRM,
+                    _ => return Err(format!("line {}: key space or enter", n + 1)),
+                };
+                keys.last_mut().expect("at least one leg").push((tick, bit));
+                continue;
+            }
             let [tick, notch, brake] = v[..] else {
                 return Err(format!(
                     "line {}: expected `tick notch brake` or `leg`",
@@ -73,16 +98,32 @@ impl Script {
             steps.push(step);
         }
         let every_leg = legs.len() == 1;
+        for k in &mut keys {
+            k.sort_unstable();
+        }
         Ok(Self {
             legs,
             every_leg,
             from_wait,
+            keys,
         })
     }
 
     /// Whether leg ticks count from the pre-departure wait (`from wait`).
     pub fn from_wait(&self) -> bool {
         self.from_wait
+    }
+
+    /// The keys down at leg tick `tick` of leg `leg` ([`KEY_HORN`] and [`KEY_CONFIRM`] bits).
+    pub fn keys_at(&self, leg: usize, tick: u32) -> u8 {
+        let Some(k) = self.keys.get(if self.every_leg { 0 } else { leg }) else {
+            return 0;
+        };
+        let i = k.partition_point(|&(t, _)| t < tick);
+        k[i..]
+            .iter()
+            .take_while(|&&(t, _)| t == tick)
+            .fold(0, |a, &(_, b)| a | b)
     }
 
     /// The inputs held at driving tick `tick` of leg `leg` (0 = the first leg the hook sees),
@@ -110,6 +151,20 @@ mod tests {
         assert_eq!(Script::parse("5 0 0").unwrap().at(0, 4), None);
         assert!(Script::parse("0 6 0").is_err());
         assert!(Script::parse("10 0 0\n5 0 0").is_err());
+    }
+
+    #[test]
+    fn keys_per_leg_tick() {
+        let s = Script::parse(
+            "0 0 8\nkey 5 space\nkey 5 enter\nkey 9 space\nleg\n0 0 9\nkey 2 enter\n",
+        )
+        .unwrap();
+        assert_eq!(s.keys_at(0, 5), KEY_HORN | KEY_CONFIRM);
+        assert_eq!(s.keys_at(0, 6), 0);
+        assert_eq!(s.keys_at(0, 9), KEY_HORN);
+        assert_eq!(s.keys_at(1, 2), KEY_CONFIRM);
+        assert_eq!(s.keys_at(2, 2), 0);
+        assert!(Script::parse("key 1 shift").is_err());
     }
 
     #[test]
