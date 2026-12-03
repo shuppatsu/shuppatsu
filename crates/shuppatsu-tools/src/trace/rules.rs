@@ -279,6 +279,15 @@ pub(super) fn paused(t: &Trace, r: usize) -> bool {
     r > 0 && t.has("global_tick") && t.get(r, "global_tick") == t.get(r - 1, "global_tick")
 }
 
+/// `0x84c494` as the tick of row `r` sees it: one less than the row's. That is the previous
+/// row's, except where replay playback (自動運転) wrote a stored tick: at a segment start, a
+/// passed station or an event out of step (input.md §7).
+pub(super) fn tick_before(t: &Trace, r: usize) -> Option<u32> {
+    t.get(r, "global_tick")
+        .int()
+        .map(|g| (g as u32).wrapping_sub(1))
+}
+
 pub(super) fn phase(t: &Trace, r: usize) -> i64 {
     t.get(r, "phase_flags").int().unwrap_or(0)
 }
@@ -415,9 +424,8 @@ fn replay_stretch(
         }
         let input = tick_input(t, prev, r, lag, report);
         let flags = phase(t, r);
-        // `0x84c494` as the loop body sees it: the previous row's (the station-based weather
-        // starts test it).
-        e.global_tick = t.get(prev, "global_tick").int().map(|g| g as u32);
+        // `0x84c494` as the loop body sees it (the station-based weather starts test it).
+        e.global_tick = tick_before(t, r);
         let mut out = e.step(&input);
         let readout = train_readout(t, r, train);
         if readout.is_none() {

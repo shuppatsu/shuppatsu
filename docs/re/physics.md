@@ -328,7 +328,8 @@ still holds the old value (depart13-*.csv, rails13.csv; the hook log names a sin
 all rows). The traces of 2026-10-15 (hilly, stops, yamate; run with `run-oracle.sh` on the
 desktop) show the new value in the same row instead. Why is **open** (which `PeekMessageA`
 caller saw the new tick first is the likely difference; the hook now logs the thread that
-writes rows). The replays read the timing from the trace (`Trace::notch_timing`: the first
+writes rows). Since 2026-12-03 the hook writes rows only from the pump's own call (input.md
+§7), so new captures all have the pump's alignment. The replays read the timing from the trace (`Trace::notch_timing`: the first
 driving row whose notch changed) and, for the later kind, take tick *k*'s notches from row
 *k−1*, except on a segment's setup row, where 0x4080d0 has forced N / EB (`0x4332c0(0, 9)`)
 before that tick. Buttons are read by the game in the pump after the hook (0x4333d0) and keep

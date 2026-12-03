@@ -16,6 +16,8 @@
 //!   closed with "continue" (`0x10` cleared, `2` set). The engine then runs the original's fixed
 //!   number of idle ticks, and the replay checks that its setup tick lands on the next `0x800`
 //!   row.
+//! * Replay playback (自動運転) writes stored ticks into the global tick counter: where the logged
+//!   counter does not follow on from the previous row, the replay sets the engine's from it.
 //! * The HUD transfer phase (counter of the HUD task since the stage load, which depends on the
 //!   stage intro) is inferred once from the first visible ±1 s transfer.
 //!
@@ -36,7 +38,9 @@ use shuppatsu_formats::exe::Exe;
 use shuppatsu_formats::stages::StageTables;
 use std::path::{Path, PathBuf};
 
-use super::rules::{FieldReport, ListBases, Out, engine_fields, list_bases, paused, phase};
+use super::rules::{
+    FieldReport, ListBases, Out, engine_fields, list_bases, paused, phase, tick_before,
+};
 use super::{NotchTiming, Trace, Value};
 
 const DRIVING: i64 = 0x200;
@@ -481,6 +485,7 @@ fn replay_once(
     let mut finish_at: Option<usize> = None;
     let mut continue_at: Option<usize> = None;
     let mut setup_seen = false;
+    let mut restored = 0;
     let mut r = start;
     while r < t.rows.len() {
         if paused(t, r) {
@@ -502,6 +507,15 @@ fn replay_once(
                 }
                 Err(e) => return Err(e.into()),
             }
+        }
+        // Replay playback wrote a stored tick (rules::tick_before): an input like the notches.
+        if let (Some(p), Some(g)) = (
+            before(t, r).and_then(|p| t.get(p, "global_tick").int()),
+            tick_before(t, r),
+        ) && p as u32 != g
+        {
+            drive.set_global_tick(g);
+            restored += 1;
         }
         let mut inp = input(t, r, lag);
         inp.horn_held |= horn.iter().any(|&(a, b)| (a..=b).contains(&r));
@@ -596,6 +610,11 @@ fn replay_once(
     }
     if report.segments == 0 {
         bail!("the engine never reached a segment setup");
+    }
+    if restored > 0 {
+        report.gaps.push(format!(
+            "global tick restored by replay playback {restored} times: taken from the trace"
+        ));
     }
     for f in &report.fields {
         if !t.has(f.name) && f.name != "phase" {

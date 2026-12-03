@@ -443,6 +443,10 @@ after running into the forced-stop point (`0x8570b4`), and on stage 2 when it cl
   and the saved ones come back at the cleanup; the odometer settles one tick later at the
   arrival that follows (the extra `Task_Tick` of the cleanup). Before this the port charged
   the re-power penalty (stat 3 += 5) and left the HUD's distance without the 40 m.
+* **Confirmed by oracle** (`stage2-replay-clear.csv`, 2026-12-03): 0x40a0a0 sets the vehicle
+  (`Vehicle_Set`, train type) and `0x40000000` after `Coupling_Run` has returned, so they show
+  from the tick after the minigame's last one, the first of the 30- or 120-tick hold. The port
+  set them inside the last minigame tick (`Rules::after_coupling` now defers them).
 
 Port: `shuppatsu_engine::coupling` (state machine), `Rules::stage_ending_at_stop`,
 `Rules::coupling_step`, `Rules::next_segment` / `enter_bonus_section`, `Phase::Coupling`
@@ -933,6 +937,7 @@ replay bit-exactly through `Drive`, the rules and the physics:
 | stage1-d0-clear | 1 (difficulty 0) | cleared through the bonus section | the stage-ending state (`final_station`, bonus section, coupling partner) changes after the stop wait, not at the arrival |
 | stage7-d0-timeout, stage2-d0-timeout | 7, 2 (difficulty 0) | time-outs at stations 11 and 18 | — |
 | stage6, 7, 9, 10, 14, 2 (-timeout / -gameover) | | time-outs on later legs | — |
+| stage2-replay-clear | 2 (difficulty 0) | a port-recorded `REPLAY.DAT` played back in the original's 自動運転 (horn included): 6 stops, 19 passes, the coupling minigame, cleared | after the minigame, the vehicle and `final_station` change in the next tick (§ Coupling minigame); the port stored a pass's tick one high and the hook logged extra rows during playback (input.md §7) |
 
 The hook's leg ticks count from the original's wait flag, which rises one tick after the port's
 `PreDeparture` (stage 11: 201 wait ticks against 202); with the scripts aligned that way the

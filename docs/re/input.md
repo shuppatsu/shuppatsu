@@ -295,6 +295,18 @@ read, 2026-12-01)
   (`(1)`, station 0xff). Unless stopped: a stored segment is played (0x42e950(st, 1); the first
   event applied with **its global tick** through 0x42ea50); else its event list is restarted
   with the current input as event 0 (0x42ea10). **confirmed**
+- **Which tick is stored.** After a stop and at a segment start the calls run in the stage
+  coroutine between two `Task_Tick`s, so they see the last tick's count. At a pass, the
+  coroutine runs 0x40dad0 *before* the tick's tasks and its `++`, so the station and its event 0
+  store the count before that tick: one less than the tick's own, and one less than the event
+  the next tick records (`t = station + counter`). **confirmed** (a port-recorded file stored
+  them one higher and the original's playback jumped the counter back at every pass, 2026-12-03)
+- **Trace rows during playback.** A stored tick written in the middle of a tick (at a pass, or
+  an event out of step with the counter) is seen as a new tick by any `PeekMessageA` later in
+  that tick: the window loop 0x430230 and 0x449540 peek too (with `PM_REMOVE`). The hook
+  therefore writes rows only from the pump's own call (0x42a130: no filter, `PM_NOREMOVE`);
+  before that, playback traces had extra rows holding part of a tick. `trace-replay --drive`
+  takes a jump of the logged counter as an input (the replay's stored tick). **confirmed**
 - **Every unpaused frame** (`replay_tick` 0x407ac0 from `frame_yield`, while `+0xe0` and not
   stopped): recording (0x42e740) counts the tick and appends an event when the notches or any of
   the three words changed, the words reduced to bits **0x100100** (horn, A) and stored active low
