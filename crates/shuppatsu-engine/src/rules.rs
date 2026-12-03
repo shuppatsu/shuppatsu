@@ -1145,6 +1145,10 @@ pub struct Rules {
     /// `bonus_section` and `coupling_partner` as decided, applied when this many hold ticks are
     /// left (the 120-tick final-station caption, or 0).
     pending_ending: Option<((bool, bool, u8), u32)>,
+    /// What 0x40a0a0 sets once the coupling minigame has returned, before the next `Task_Tick`:
+    /// the vehicle (code, train type) if coupled, and `final_station`. Applied in the first
+    /// tick of the following hold (oracle: stage 2, played back from a replay, 2026-12-03).
+    after_coupling: Option<(Option<(u32, usize)>, bool)>,
     /// The arrival that follows comes out of the coupling minigame: the original settles its
     /// odometer one `Task_Tick` later (oracle: stage18-coupling.csv).
     pub coupled_arrival: bool,
@@ -1305,6 +1309,7 @@ impl Rules {
             coupling: None,
             coupling_saved_dist: (0.0, 0),
             pending_ending: None,
+            after_coupling: None,
             coupled_arrival: false,
             vehicle_code: None,
             train_type: None,
@@ -3098,17 +3103,16 @@ impl Rules {
         let hold = if result == CouplingResult::Coupled && self.stage == 2 {
             // 0x410320(0x1000) with type 0xe when course event 12 chose the 0x8000000 partner,
             // else 0x410320(0x1001) with type 0xc; then a 30-tick wait.
-            let (code, train_type) = if self.coupling_partner == 2 {
+            let vehicle = if self.coupling_partner == 2 {
                 (0x1000, 0xe)
             } else {
                 (0x1001, 0xc)
             };
-            self.set_vehicle(code, train_type);
-            self.final_station = false;
+            self.after_coupling = Some((Some(vehicle), false));
             COUPLED_HOLD
         } else {
             self.plain_ending = true;
-            self.final_station = true;
+            self.after_coupling = Some((None, true));
             FINAL_STATION_HOLD
         };
         self.phase = Phase::Holding {
@@ -3466,6 +3470,12 @@ impl Rules {
         match self.phase {
             Phase::Driving => self.drive(&mut out, input, None),
             Phase::Holding { ticks, then } => {
+                if let Some((vehicle, final_station)) = self.after_coupling.take() {
+                    if let Some((code, train_type)) = vehicle {
+                        self.set_vehicle(code, train_type);
+                    }
+                    self.final_station = final_station;
+                }
                 if let Some((d, at)) = self.pending_ending
                     && ticks <= at + ENDING_APPLY_OFFSET
                 {
