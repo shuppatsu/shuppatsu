@@ -627,6 +627,14 @@ fn sync_from_row(e: &mut Rules, t: &Trace, r: usize, base: (u32, u32)) {
     if let Some(v) = i("obstacle_used") {
         e.obstacle_used = v != 0;
     }
+    // Armed by the segment's signal build (0x40b970), which ran before this row's early time.
+    if let Some(v) = i("obstacle_armed") {
+        e.obstacle_armed = v != 0;
+    }
+    // `0x856dac` keeps the last obstacle's target for the rest of the stage.
+    if let Some(v) = f("obstacle_target") {
+        e.obstacle_odo = v;
+    }
     if let Some(v) = f("odometer") {
         e.odometer_m = v;
     }
@@ -802,6 +810,8 @@ mod tests {
             late_drain_s: diff(1),
             limit_overspeed_s: diff(10),
             emergency_brake_s: diff(5),
+            obstacle_clear_s: diff(10),
+            obstacle_hit_s: diff(10),
             signal_overspeed_min_s: diff(-1),
             signal_overspeed_cap_s: diff(15),
             false_start_s: diff(2),
