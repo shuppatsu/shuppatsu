@@ -335,7 +335,10 @@ A `REPLAY.DAT` written by the original (2026-12-03: stage 0 at difficulty 1, dri
 oracle hook, the game quit through ゲーム終了) parses and writes back byte for byte (test
 `replay::tests::an_original_file_reads_and_writes_back_identically` with
 `SHUPPATSU_ORIGINAL_REPLAY`), and the port's playback of it stops 1.8479829 m short, the
-original's own trace value to the last bit. Its stations confirm the model: a passed station's
+original's own trace value to the last bit. The other way round (2026-12-03): a `REPLAY.DAT` the port
+recorded of stage 2 at difficulty 0 (six stops and the coupling minigame) plays back in the
+original's 自動運転 with every stopping distance the port's to the last digit and the same
+59 s left at the clear. Its stations confirm the model: a passed station's
 stored tick is its first event's, station 0 has none (−1), and the set-up after the last stop
 leaves an entry without a segment.
 Check aids: `--replays <file>` (both binaries) and `shuppatsu play --replay`.
