@@ -1135,6 +1135,12 @@ pub struct Rules {
     pub coupling_partner: u8,
     /// The coupling minigame while [`Phase::Coupling`] (and its result afterwards).
     pub coupling: Option<Coupling>,
+    /// `0x85708c` and `0x85722c` when the coupling minigame began (0x4093c0 keeps them and puts
+    /// them back at its cleanup).
+    coupling_saved_dist: (f32, i32),
+    /// The arrival that follows comes out of the coupling minigame: the original settles its
+    /// odometer one `Task_Tick` later (oracle: stage18-coupling.csv).
+    pub coupled_arrival: bool,
     /// The last `Vehicle_Set` code (0x410320), `None` = the stage's own vehicle.
     pub vehicle_code: Option<u32>,
     /// The train type `0x84c3fc` after a `Vehicle_Set` of the bonus section.
@@ -1290,6 +1296,8 @@ impl Rules {
             plain_ending: false,
             coupling_partner: 0,
             coupling: None,
+            coupling_saved_dist: (0.0, 0),
+            coupled_arrival: false,
             vehicle_code: None,
             train_type: None,
             select_variant: false,
@@ -3108,6 +3116,7 @@ impl Rules {
                 odometer_m: input.odometer_m,
             });
         }
+        let was_driving = c.driving();
         let t = c.step(&CouplingInput {
             speed_mps: speed,
             dist_to_stop_m: input.dist_to_stop_m,
@@ -3126,11 +3135,43 @@ impl Rules {
             self.speed_mps = 0.0;
             out.force_stop = true;
         }
+        if c.repower_excused() {
+            self.repower_excused = 1;
+        }
+        let dist = input.dist_to_stop_m;
+        if c.driving() {
+            // The driving loop leaves `0x85708c` 40 m past the stop and `0x85722c` its
+            // truncation, for the rules and the HUD (0x4093c0).
+            // From this tick's distance: the loop's first body runs on the tick the flag 0x200 is
+            // set, before the minigame's own copy is updated.
+            let d = f64::from(input.dist_to_stop_m) + crate::coupling::TARGET_OFFSET_M;
+            self.dist_round_m = d as i32;
+            self.dist_m = (d as f32).max(0.0);
+        }
         let done = c.result();
         self.coupling = Some(c);
+        self.coupling_distance(dist, was_driving);
         if let Some(r) = done {
+            (self.dist_m, self.dist_round_m) = self.coupling_saved_dist;
+            self.coupled_arrival = true;
             self.coupling_done(r);
         }
+    }
+
+    /// The coupling minigame's distance (0x4093c0's loop: `0x85708c = 0x8500c8 × 10 + 40`,
+    /// clamped at 0, and `0x85722c` its truncation), while it may drive.
+    /// Also on the tick the coupling ends the driving: its last loop body still ran.
+    fn coupling_distance(&mut self, dist_to_stop_m: f32, was_driving: bool) {
+        let driving = self
+            .coupling
+            .as_ref()
+            .is_some_and(crate::coupling::Coupling::driving);
+        if !(driving || was_driving) {
+            return;
+        }
+        let d = f64::from(dist_to_stop_m) + crate::coupling::TARGET_OFFSET_M;
+        self.dist_round_m = d as i32;
+        self.dist_m = (d as f32).max(0.0);
     }
 
     /// The bonus game's reward (0x41b810: `TimeMsg_Show(0x103, points, 0x3c)`): ボーナス and
@@ -3425,6 +3466,7 @@ impl Rules {
                         AfterHold::Arrived => Phase::Arrived,
                         AfterHold::Coupling => {
                             self.coupling = Some(Coupling::new());
+                            self.coupling_saved_dist = (self.dist_m, self.dist_round_m);
                             out.events.push(RuleEvent::CouplingStarted);
                             Phase::Coupling
                         }

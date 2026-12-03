@@ -437,6 +437,12 @@ after running into the forced-stop point (`0x8570b4`), and on stage 2 when it cl
   sounds 0x2b, 0x2f, jolt −0.004, 20 ticks, returns 0. Timer at 0 → `0x857244 = 1`, 20 ticks,
   returns 0. A final `Task_Tick` follows; `0x85708c` / `0x85722c` are restored.
 * Maximum bonus 3 + 5 + 2 + 10 = 20 s.
+* **Confirmed by oracle** (`stage18-coupling.csv`, 2026-12-03, replays bit-exactly through `Drive`):
+  the excuse `0x857238 = 1` makes a re-power while coupling free; the rules' distance and its
+  truncation are the minigame's (+40 m) from the tick `0x200` is set through the tick it ends,
+  and the saved ones come back at the cleanup; the odometer settles one tick later at the
+  arrival that follows (the extra `Task_Tick` of the cleanup). Before this the port charged
+  the re-power penalty (stat 3 += 5) and left the HUD's distance without the 40 m.
 
 Port: `shuppatsu_engine::coupling` (state machine), `Rules::stage_ending_at_stop`,
 `Rules::coupling_step`, `Rules::next_segment` / `enter_bonus_section`, `Phase::Coupling`

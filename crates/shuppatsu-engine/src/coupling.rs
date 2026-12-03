@@ -26,7 +26,7 @@ pub const MUSIC: u16 = 0x19a;
 pub const TIME_LIMIT_TICKS: i32 = 0x709;
 
 /// The coupling point lies this far past the stop marker (f64 40.0 at 0x4594b0).
-const TARGET_OFFSET_M: f64 = 40.0;
+pub const TARGET_OFFSET_M: f64 = 40.0;
 /// Distance calls (f64 at 0x458c48, 0x459490, 0x4594a0, 0x459478, 0x459470, 0x459468,
 /// 0x457718): 8, 7, 6.5, (miss the mark below) 4.3, 3, 2, 1 m.
 const CALL_8M: f64 = 8.0;
@@ -218,6 +218,12 @@ impl Coupling {
             CouplingPhase::Outro(r, _) => r != CouplingResult::TooWeak,
             CouplingPhase::Done(_) => false,
         }
+    }
+
+    /// The re-power excuse `0x857238 = 1`: set with the caption, before the 180-tick countdown
+    /// (0x4093c0).
+    pub fn repower_excused(&self) -> bool {
+        !matches!(self.phase, CouplingPhase::Intro(t) if t < CAPTION_TICK)
     }
 
     pub fn result(&self) -> Option<CouplingResult> {

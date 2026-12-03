@@ -1226,8 +1226,13 @@ impl Drive {
                 if self.arrived_ticks == 1 {
                     self.rules.leave_driving_loop();
                 }
-                if self.arrived_ticks == ARRIVAL_ODOMETER_TICK {
+                if self.arrived_ticks
+                    == ARRIVAL_ODOMETER_TICK + u32::from(self.rules.coupled_arrival)
+                {
                     self.settle_odometer();
+                    self.rules.coupled_arrival = false;
+                }
+                if self.arrived_ticks == ARRIVAL_ODOMETER_TICK {
                     // Task list 5 is cleared right after (0x4080d0).
                     self.traffic.clear();
                     self.rules.clear_overlay_tasks();
