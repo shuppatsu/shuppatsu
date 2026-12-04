@@ -531,8 +531,8 @@ same 13 marks and the same waiting set (`out/explain/coupling_panel/cap17_port_i
     skipped while `0x855ff8 & 0x410` (0x4234e3); the delta check is not, only its `NaviAnim`.
     **confirmed** (code; oracle stage15-hook-ats: the B8 forced at a game over at 3.8 m/s,
     flags 0x210, leaves stat 11 at 6).
-  * accelerating through 95 % of the spec top speed (+0x14) → stat 0 += 2. **confirmed** (code; not
-    exercised).
+  * accelerating through 95 % of the spec top speed (+0x14) → stat 0 += 2. **confirmed** (code;
+    oracle: stat 0 in depart3e/f, depart13-mark-d1 and weather8-pass).
   * EB applications also count the B9 the game forces at run start (input_force_notches(0, 9)):
     `0x8571e0` = 1 already on the first waiting row. **likely** (oracle)
 
@@ -807,14 +807,18 @@ Hook points for event-level traces: 0x415080 (every time message: kind, seconds)
 
 ## 13. Open questions
 
-* Oracle coverage so far: see §14. Still unexercised: clean-stop and on-time bonuses, the stop
-  streak, the exact-stop bonus, the EB penalty (`% 4` rule), the **horn bonus award and the
-  missed-horn penalty** (stops-drive.csv has one bonus zone, horn state 2 at odometer 850–879 m,
-  with no press inside it, and no required whistle sign), the **ATS confirmation** (no ATS
-  acknowledged in time in either trace), forced stop, obstacle, the 95 % check, clock skew,
-  the weather ending by its duration (with wet rails, for the wiper's destroy callback inside
-  the loop; only event 22 and the list clears are traced), the drain with pending ≠ 0 at
-  arrival, and the hold lengths.
+* Oracle coverage (audit 2026-12-04, 78 traces, all exact in their replays; the engine's
+  events in an exact replay are the original's). **Exercised**: clean stops (80) and on-time
+  stops (109), the stop streak (up to 6) and the pass streak, on-time passes (44), the horn
+  bonus (83) and the missed horn (46), the ATS bell (22), its emergency brake (18) and its
+  acknowledgement (4), the forced stop (stage4-fault-buffer), the obstacle (six traces, hit and
+  stopped short), the 95 % check (stat 0 in depart3e/f, depart13-mark-d1, weather8-pass), clock
+  skew, the weather ending by its duration (stage14-replay-clear and stage 7: 9000 ticks), the
+  drain with pending ≠ 0 at arrival (−1 s on six arrivals), the EB penalty after 40 ticks
+  (stage2-fault-deadstop), coasting through a dead section (9), the dead-section stop (6), false
+  starts (19), the overspeed (65) and the between-stations penalties. **Still unexercised**:
+  the exact-stop bonus (no traced stop within 1 cm), the EB penalty's first-tick `% 4` case,
+  and the final station's 120 extra hold ticks (the replay stops at a cleared final station).
 * The horn deadline `0x856d6a` is an i16: with an odometer above 32 767 m a whistle sign would
   expire immediately. No whistle sign lies that far in the shipped data (only the Akita bonus
   section beyond 32 km), so it is latent.

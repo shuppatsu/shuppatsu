@@ -583,6 +583,11 @@ Details (**confirmed**, 0x411f20 / 0x4121d0 / 0x412250 / 0x40c4e0 / 0x40b780 / 0
 * A new hint while one is current sets the old one's `+0x48 = 0`, `+0x34 = 5`: it stays 5 more
   updates while the new one waits its own 5, a seamless handover. The destructor hides both
   slots whatever task it ends.
+* A hint the departure task creates while it is list 3's last task (the lesson stage's and the
+  stage-1 bonus section's) first updates in the next tick, as its signal displays do (§3.9);
+  `RuleEvent::HintShown { deferred }`. The rules also track the hint tasks' lives
+  (`HintTasks`), because a live hint makes the departure task's next display update at once
+  (oracle: stage-1 traces, station 0x18).
 * Call sites and arguments: green-signal hint `(id, 0, 220 m)`; course event 9 `(a, b, c)`;
   lesson stage station 0 at departure counter `o + 0x14` `(0, 0x78, 0)`, `o + 0x8c`
   `(9, 0x50, 0)`, `o + 0xdc` `(0x13, 0, 5 m)`; stage 1 station 0x18 at `o + 0x14`

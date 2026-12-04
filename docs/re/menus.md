@@ -1172,10 +1172,10 @@ Evidence: unit tests `screens::ranking::tests::timeout_filters_and_commits`,
    and the records viewer (§11.2, §5).
 10. Whether the A-button/horn end of the ranking page and the confirm of the name entry can
     collide with a key still held from the report card (both read edges, so probably not).
-5. Attract, the opening, the demos, the bonus game and the ending are read from code (§2, §12);
-   none of it has been compared with the running game. Worth a trace: the opening's +150-unit
-   camera jump at the hand-off, the bonus game's timings (0x41b810 +0x20/+0x34/+0x38/+0x44,
-   `0x84c43c`) and one full ending (0x4042b0 +0x3c/+0x44/+0x74 and the mask words).
+5. Attract, the opening, the demos and the ending are read from code (§2, §12) and have not
+   been compared with the running game. Worth a trace: the opening's +150-unit camera jump at
+   the hand-off and one full ending (0x4042b0 +0x3c/+0x44/+0x74 and the mask words). The bonus
+   game is confirmed by the oracle (§12.1; stage4/11/14/15 replay traces log its tasks).
 6. Sound code meanings (0xd, 0x13, 0x16–0x18, 0x23, 0x2d, 0x195, 0xf7–0xfe, jingles 0x1000–0x1004,
    BGM 0x19d/0x19e) are from context only; map them with the audio notes.
 7. `ExitConfirm_Run` return value: Ghidra lost it; confirm that はい = 1.

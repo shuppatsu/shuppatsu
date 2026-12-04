@@ -353,7 +353,7 @@ against the string at 0x48be54). Load and save failures show the Japanese messag
 ## 8. Open questions / next experiments
 * Measure the real tick period under Wine with the oracle (expected 33.0 ms) and confirm that 30 ticks are
   treated as 1 game second.
-* Confirm the input-word semantics (`0x48c42c/430/428`: held / pressed edge / released edge?).
+* ~~Input-word semantics~~: resolved (input.md §6: `0x48c428` held, `0x48c42c` pressed edge, `0x48c430` released edge).
 * Map the remaining `DAT_00855ff8` / `DAT_00855ffc` bits by tracing with the hook.
-* Decode a real `REPLAY.DAT` (after the user plays) to validate §7 and to use it as an input script.
+* ~~Decode a real `REPLAY.DAT`~~: resolved; port-recorded replays play back in the original bit-exactly (rules.md §14, stage*-replay-clear).
 * Determine whether logo waits in `Game_Init` run before any pacer exists.

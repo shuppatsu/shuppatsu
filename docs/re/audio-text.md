@@ -728,9 +728,13 @@ request.
 13. The navigator animation table entry for the sound-bearing frame of each animation is fixed
     by code; whether every animation is still alive at its frame (so the sound plays) depends on
     the frame lists, which the port reads but has not cross-checked against a trace.
-14. Hold lengths around the obstacle recovery (0x41a7b0 waits on 0x100) and therefore the tick of
-    its 0x2c / 0x1a sounds and of the restarted train sounds.
-15. Whether a task created during the loop body gets its first update in the same `Task_Tick`
-    (assumed for 0x420470, 0x411240 and `NaviAnim`; it shifts their sounds by one tick).
+14. Obstacle recovery: the hold and the green signal's tick are confirmed (rules.md § Obstacle
+    scene, §12); the 0x2c / 0x1a requests and the restarted train sounds sit at their code
+    positions inside it (not traced).
+15. ~~Whether a task created during the loop body updates in the same `Task_Tick`~~: answered
+    (main-loop.md, 0x425320): yes when created before `Task_Tick` (the rules) or by a task with
+    a later task in its list, or by an earlier list; no when its creator is the last task of the
+    list or sits in a later list. `NaviAnim` from the rules updates the same tick (oracle,
+    hud.md §3.9); the departure task's signal and hints wait a tick.
 16. ~~Passing-train and AI-train sounds~~: modelled, see traffic.md §5 (codes 0x33, 0x1028, and
     8 / 1 + 4 for the scripted recovery's passing train).
