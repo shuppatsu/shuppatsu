@@ -609,8 +609,8 @@ notch slam, overrun ×2 (stage 0: 2, 1, 3, 3).
   those animations.
 * Obstacle recovery: stop all, `NaviAnim(−1)`, two ticks, then 0x41a7b0 (request 0x2c at pitch
   0x10, request 0x1a), rain if level > 1, running noise and motor restarted as at a segment
-  start, green signal, 30 ticks, request 0x97. Tick positions are **guesses** (the engine's
-  obstacle hold of 36 ticks is itself a guess).
+  start, green signal, 30 ticks, request 0x97. Tick positions: the hold and the green are **confirmed** (rules.md § Obstacle scene); the
+  sound requests within it are placed by the code (**likely**).
 * Rain (0x28, weather type 0x857210 < 3, i.e. stages 5–16 by the switch in 0x40d040):
   started by course event 21 (pitch 0), by 0x40d620 (not inside a tunnel) and at segment start /
   obstacle recovery (pitch = level / 2). Each 0x40c4e0: while on, pitch = level / 2; entering a

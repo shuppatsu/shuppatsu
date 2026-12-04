@@ -747,7 +747,7 @@ Hook points for event-level traces: 0x415080 (every time message: kind, seconds)
   `continue_run` (lazily on the first `step` for callers without a setup).
 * Red-signal / ATS recovery (`AfterHold::Resume`) keeps `0x200` set (`Rules::train_driving`)
   and forces the speed to 0 only outside the last 11 ticks; the obstacle hold
-  (`AfterHold::ObstacleCleared`) is still a guess. `continue_run` moves on to the target
+  (`AfterHold::ObstacleCleared`) is confirmed (§ Obstacle scene). `continue_run` moves on to the target
   station first when the time ran out inside the approach (0x4080d0, `0x856d9a ≥ 1`;
   yamate-drive.csv). A stop at the final station holds 120 ticks longer (0x40aaa5; not traced).
   All **confirmed** by the whole-run replay unless noted.
@@ -758,7 +758,7 @@ Hook points for event-level traces: 0x415080 (every time message: kind, seconds)
   stops-drive.csv (pending was 0 at arrival); the forced-stop hold is **confirmed** by
   stage4-fault-buffer.csv (2026-12-03): the 20 m error is added after the 80 wait ticks (0x4594d0),
   and that wait's last tick is also the one that finds pending 0. The drain with pending ≠ 0 and
-  the obstacle sequence are **likely/guess**.
+  the obstacle sequence is **confirmed** (§ Obstacle scene; six obstacle traces).
 * `finish_station` counts the remaining pending time in before the result deductions (the HUD
   keeps draining it during the result screen).
 * The signal HUD (`Signal_Show` 0x411500, hud.md §3.9) is modelled by `rules::SignalHud`, which
@@ -769,11 +769,16 @@ Hook points for event-level traces: 0x415080 (every time message: kind, seconds)
   `leave_driving_loop` runs it first. The earlier key `(aspect, mode, variant)`, which never
   expired, made a repeated restrictive aspect a no-op even after its sprite had gone (the original
   re-arms the limit), and it told the 3-lamp aspects 1–3 apart, which share a sprite.
-  **confirmed** (code); no trace logs the slot or `0x856d30` yet.
+  **confirmed** (oracle: slot 0x60's tilemap matches on every row of 56 traces, hud.md §3.9).
+  A display or hint that the departure task creates while it is list 3's last task first
+  updates in the next tick (`SignalHud::show`'s `deferred`, `Rules::departure_task_is_last`,
+  which tracks the hint tasks' lives for this). A game over hides the display before the tick
+  that sets `0x400` (`Rules::leave_driving_loop_after_game_over`).
 * `Signal_Show` calls raised (`RuleEvent::SignalShown` with ticks, distance, start odometer,
   forced bit and variant): sighting and repeater (0x40c010), departure red and aspect (0x413370),
   red-signal / ATS recovery green after the 60 standstill ticks (0x40a540), obstacle recovery
-  green `(0, 0, 0, 5)` (0x40a0a0, 31 hold ticks before the end; the hold length is a guess), and
+  green `(0, 0, 0, 5)` (0x40a22b, with 31 hold ticks left: after the `Task_Tick` that follows
+  setting 0x200 and before the 30 standstill ticks and the loop's own; **confirmed**, oracle), and
   hides (`SignalHidden`) for NaviAnim(0) at the obstacle start (0x40c4e0 → 0x410cb0) and at the
   stage-loop exit (0x4158b0 / 0x4085e0, via `leave_driving_loop`). The attract demo drive task
   0x40e860 (list 4, stage 5) has its own two calls; `Rules::demo_tick` makes them (menus.md §2.4).

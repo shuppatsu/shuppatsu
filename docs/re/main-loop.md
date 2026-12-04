@@ -21,7 +21,7 @@ copy protection and is deliberately not analysed here.
 | 004253c0 | `Task_Tick` (a.k.a. `WaitFrame`) | One game tick: runs every task's update, pumps messages, polls input, handles soft reset | confirmed |
 | 00425490 | `Task_WaitTicks(n)` | Calls `Task_Tick` n times | confirmed |
 | 00425260 | `Task_Alloc(list, extra)` | `malloc(extra+0x30)`, append to a task list | confirmed |
-| 00425320 | `TaskList_Update(list)` | Runs `update` of each task, honours sleep counter, frees finished tasks | confirmed |
+| 00425320 | `TaskList_Update(list)` | Runs `update` of each task, honours sleep counter, frees finished tasks. Reads a task's `next` **before** its update (0x425337) and again only when the task ends (0x425361): a task appended by the list's last task, or created by a later list, first updates in the next tick | confirmed (code; oracle: hud.md §3.9) |
 | 00425ac0 | `TaskList_Draw(list)` | Runs `draw` of each task | confirmed |
 | 004252a0 | `Task_Unlink` | Unlink+free a task | likely |
 | 00425380 | `TaskList_KillAll(list)` | Destroys every task of a list (used on scene change) | likely |

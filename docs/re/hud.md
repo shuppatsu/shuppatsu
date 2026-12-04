@@ -417,9 +417,29 @@ calls of the tick (main-loop.md §2). So:
   with no signal.
 * **Same sprite**: there is no restart, and the running task keeps its own expiry. Once that
   task has ended, the same sprite can be shown again.
+* **Created by a task**: `TaskList_Update` reads each task's `next` before its update
+  (0x425337, main-loop.md), so a task appended while the list's last task updates waits for
+  the next tick. The segment setup leaves the departure task (0x413370) last in list 3. Its
+  red signal at counter offset + 100 therefore draws on the 7th update, not the 6th, unless a
+  signal or hint task created after it is still alive: the stage-1 bonus section's hint (counter
+  offset + 0x14, 0xb4 ticks) makes the red draw on the 6th. The aspect at offset + 0xa0 follows
+  the live red task, so it is never deferred. The hints the departure task creates are deferred
+  the same way, and so are the attract demo task's calls (list 4, after list 3).
+* **Leaving the loop**: on a game over, 0x4158b0 / 0x4085e0 call `Signal_Show(−1)` before the
+  `Task_Tick` of the first `0x400` row, so the slot is already −1 on that row.
 
 `shuppatsu_engine::rules::SignalHud` implements this model. The rules use it for the return value
 (0x40c010 skips the limit set-up on 0), and `shuppatsu` popups use it for slot 0x60.
+**Confirmed by the oracle** (2026-12-04): the trace column `hud_signal_tbl` (slot 0x60's
+tilemap, logged since 2026-10-16) is compared on every row by the drive replay. All 56 traces
+that log it match on every row: 1.25 M ticks, all sightings, repeaters, departures, ATS and
+red-signal recoveries, the obstacle recovery's green, the game over, and both handover kinds.
+The comparison skips the emergency-stop signal's frames (0x44b–0x44f), which `shuppatsu`
+`navigator.rs` draws. Its timeline from stage10-fault-obstacle.csv is pinned by the test
+`navigator::tests::emergency_signal_matches_the_oracle`: first frame 5 updates after the call,
+a frame every 4 updates, and after `NaviAnim(−1)` the frame in progress runs to its end. Three
+fixes came out of the comparison: the deferred first update, the game-over hide before the tick,
+and the obstacle recovery's green one tick earlier (rules.md §12).
 
 **Call sites (`aspect, mode, ticks, distance`) — confirmed (code):**
 
@@ -1004,21 +1024,19 @@ sprite or a rect-layer fan; it is the first thing the drive task draws:
 6. Failure-cause codes `0x856d84` for the time-up advice (§3.16).
 7. Resolved: the float is `0x84c40c` itself; the +2.5 m bump when it reads 50 or 51 makes the
    late/early advice fire once per leg (`Train::leg_marker`, `Rules::advice_hints`).
-8. The signal display model (§3.9) comes from the code alone. No trace logs slot 0x60 or
-   `0x856d30` yet. Adding the slot-0x60 tilemap to the hook trace would let the replay check the
-   5-update delay, the forced handover and the expiry tick against the original.
+8. ~~The signal display model from the code alone~~: confirmed by the oracle on 56 traces
+   (§3.9, 2026-12-04). `0x856d30` itself is still not logged; the slot's tilemap is.
 9. `NaviAnim(0)` (which hides the signal at the obstacle start) does nothing when
    `0x84c0f8 == 1`. The flag is the 3D bottom band (§3.16: the coupling minigame, the
    opening's phase E, the endings), so neither the signal hide nor the navigator reactions
    (§3.17 creation) happen during the minigame. The port skips the reactions under the band
    (`Coupling::bottom_band`); the obstacle hide needs no gate, since 0x40c4e0 does not run
    inside Coupling_Run (nor the engine's drive step in that phase).
-   Separately, the obstacle-recovery hold length (and with it the tick of its `(0, 0, 0, 5)`
-   green) is a guess (rules.md §12).
-10. The continue screen: 0x4080d0 waits for the time-up popup to end (`0x855ff8 & 0x400`,
-    about 151 ticks) before `FUN_00415ab0`. The port's stage flow opens the continue screen 22
-    ticks after the game over, so it overlaps the sliding 時間切れ banner (seen in a headless
-    shot). The flow should wait for `CabHud`'s time-up to finish.
+   The obstacle-recovery hold and the tick of its `(0, 0, 0, 5)` green are confirmed (rules.md
+   §12; stage10-fault-obstacle.csv).
+10. ~~The continue screen overlapping the time-up banner~~: resolved (9324481): the stage flow
+    waits for `CabHud`'s time-up to finish (`time_up_running`), as 0x4080d0 waits for
+    `0x855ff8 & 0x400`.
 11. Phase flag `0x855ff8 & 0x100`, which also hides captions, banners and landmarks: its
     setter is not identified; the port ignores it.
 12. ~~`0x85744c` and the 3D signals~~: wired (`Rules::signal_model`, traffic.md §7).
