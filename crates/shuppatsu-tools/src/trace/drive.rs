@@ -53,6 +53,9 @@ const STAGE_ACTIVE: i64 = 0x2;
 const HORN: i64 = 0x100;
 const CONFIRM: i64 = 0x10_0000;
 
+/// The emergency-stop signal's frames in slot 0x60 (NaviAnim 0, 0x410cb0; hud.md §3.9).
+const EMERGENCY_SIGNAL: std::ops::RangeInclusive<i64> = 0x44b..=0x44f;
+
 /// Columns that hold the stage intro camera's values until the first setup tick.
 const INTRO_CAMERA: [&str; 5] = [
     "heading",
@@ -344,6 +347,10 @@ fn engine_values(d: &Drive, bases: (u32, u32)) -> Vec<(&'static str, Out)> {
         ("remaining_counter", I(r.remaining_s.into())),
         ("clock_speedup", I(r.clock_skew.into())),
         ("clock_freeze", I(r.obstacle.into())),
+        (
+            "hud_signal_tbl",
+            I(r.signal_slot_after_tick(tr.odometer).map_or(-1, i64::from)),
+        ),
     ]);
     // The bonus game's tasks (menus.md §12.1), compared while it runs.
     if let Some(b) = d.bonus() {
@@ -500,6 +507,7 @@ fn replay_once(
     let mut continue_at: Option<usize> = None;
     let mut setup_seen = false;
     let mut restored = 0;
+    let mut navi_rows = 0;
     let mut r = start;
     while r < t.rows.len() {
         if paused(t, r) {
@@ -608,10 +616,20 @@ fn replay_once(
         } else {
             Vec::new()
         };
+        // Slot 0x60 also shows the emergency-stop signal (NaviAnim 0, 0x44b..=0x44f), which the
+        // game's navigator draws (crates/shuppatsu/src/navigator.rs), not the engine.
+        let navi_signal = t
+            .get(r, "hud_signal_tbl")
+            .int()
+            .is_some_and(|v| EMERGENCY_SIGNAL.contains(&v));
+        if navi_signal {
+            navi_rows += 1;
+        }
         let skip = |name: &str| {
             (intro && INTRO_CAMERA.contains(&name))
                 || (intro_heading && name == "t_prev_heading")
                 || rule_cols.contains(&name)
+                || (navi_signal && name == "hud_signal_tbl")
         };
         // Replay playback cannot continue: from the continue screen it leaves the stage with
         // 0x10 still set; that row is the menu's.
@@ -642,6 +660,11 @@ fn replay_once(
     }
     if report.segments == 0 {
         bail!("the engine never reached a segment setup");
+    }
+    if navi_rows > 0 {
+        report.gaps.push(format!(
+            "hud_signal_tbl not compared on {navi_rows} rows of the emergency-stop signal (the game's navigator draws it)"
+        ));
     }
     if restored > 0 {
         report.gaps.push(format!(

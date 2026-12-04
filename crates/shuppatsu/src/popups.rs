@@ -273,6 +273,7 @@ impl Popups {
                 ticks,
                 distance_m,
                 start_m,
+                deferred,
             } => {
                 let sprite = signal_sprite(
                     i32::from(aspect),
@@ -281,7 +282,8 @@ impl Popups {
                     self.signal_sets,
                 );
                 if let Some(sprite) = sprite {
-                    self.signal.show(sprite, forced, ticks, distance_m, start_m);
+                    self.signal
+                        .show(sprite, forced, ticks, distance_m, start_m, deferred);
                 }
             }
             RuleEvent::SignalHidden => self.signal.hide(),
@@ -706,6 +708,7 @@ mod tests {
             ticks,
             distance_m,
             start_m,
+            deferred: false,
         }
     }
 

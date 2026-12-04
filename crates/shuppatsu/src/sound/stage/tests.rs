@@ -94,6 +94,7 @@ fn shown(aspect: i16, display: i16) -> RuleEvent {
         ticks: 0,
         distance_m: 300,
         start_m: 0,
+        deferred: false,
     }
 }
 
@@ -181,6 +182,7 @@ fn signal_sighting_calls() {
         ticks: 0,
         distance_m: 10,
         start_m: 0,
+        deferred: false,
     };
     assert!(r.drive(at(5, 0), &[forced]).is_empty());
     let waiting = Snap {

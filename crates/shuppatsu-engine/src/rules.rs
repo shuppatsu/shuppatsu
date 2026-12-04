@@ -114,9 +114,11 @@ pub const RECOVERY_RELEASE_TICKS: u32 = 11;
 const RECOVERY_STANDSTILL_TICKS: u32 = 60;
 /// A scripted stop first stands for 0x1e ticks, then for the passing train's hold (0x40a0a0).
 const PASSING_STANDSTILL_TICKS: u32 = 30;
-/// Hold ticks left when the obstacle recovery shows its green signal: it precedes the final
-/// 30 standstill `Task_Tick`s of 0x40a0a0's obstacle branch and the driving loop's own one.
-const OBSTACLE_SIGNAL_AT: u32 = 30;
+/// Hold ticks left when the obstacle recovery shows its green signal (0x40a22b): after the
+/// `Task_Tick` that follows setting 0x200 (0x40a221), before the 30 standstill `Task_Tick`s
+/// (0x40a242) and the driving loop's own one (oracle: stage10-fault-obstacle drew the green
+/// five updates after that 0x200 row + 1).
+const OBSTACLE_SIGNAL_AT: u32 = 31;
 /// 0x40a0a0's obstacle branch without the scene: two `Task_Tick`s before it, three after,
 /// then the signal and the standstill ([`OBSTACLE_SIGNAL_AT`]).
 const OBSTACLE_HOLD: u32 = 35;
@@ -477,6 +479,8 @@ struct SignalTask {
     enabled: bool,
     /// Odometer at which the display ends (`+0x48` = trunc(odometer) + distance), 0 = none.
     until_m: i32,
+    /// Not updated in the tick it was created in (see [`SignalHud::show`]'s `deferred`).
+    deferred: bool,
 }
 
 /// The signal sprite in HUD slot 0x60: `Signal_Show` 0x411500 creates a display task (0x411940)
@@ -499,6 +503,11 @@ impl SignalHud {
     /// already shows `sprite`. Otherwise the newest task is stopped, or, when `forced`, kept for
     /// five more updates without its distance, and a new task is created. `start_m` is the
     /// truncated odometer at the call; `distance_m` 0 means "for `ticks` updates".
+    ///
+    /// `deferred`: the new task skips this tick's update. `TaskList_Update` (0x425320) reads a
+    /// task's `next` before calling its update (0x425337) and again only when the task ends, so
+    /// a task appended by the list's last task, or by a task of a later list, first updates in
+    /// the next `Task_Tick`.
     pub fn show(
         &mut self,
         sprite: u16,
@@ -506,6 +515,7 @@ impl SignalHud {
         ticks: i32,
         distance_m: i32,
         start_m: i32,
+        deferred: bool,
     ) -> bool {
         if let Some(cur) = self.current.and_then(|i| self.tasks.get_mut(i)) {
             if cur.sprite == sprite {
@@ -528,6 +538,7 @@ impl SignalHud {
             } else {
                 start_m.wrapping_add(distance_m)
             },
+            deferred,
         });
         self.current = Some(self.tasks.len() - 1);
         true
@@ -545,6 +556,10 @@ impl SignalHud {
         let mut i = 0;
         while i < self.tasks.len() {
             let t = &mut self.tasks[i];
+            if std::mem::take(&mut t.deferred) {
+                i += 1;
+                continue;
+            }
             let alive = if t.delay > 0 {
                 t.delay -= 1;
                 true
@@ -590,9 +605,106 @@ impl SignalHud {
         self.slot
     }
 
+    /// Whether any display task is alive (they all sit in list 3, after the departure task).
+    pub fn any_live(&self) -> bool {
+        !self.tasks.is_empty()
+    }
+
     /// The sprite of the newest live task (`0x856d30 + 0x30`).
     pub fn current_sprite(&self) -> Option<u16> {
         self.current.map(|i| self.tasks[i].sprite)
+    }
+}
+
+/// One navigator hint task's life (0x411f20 creates it in list 3, 0x4121d0 updates it): only
+/// what decides when it ends. `shuppatsu` `hints.rs` draws the hints.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct HintTask {
+    /// Updates left before the first draw (`+0x38`).
+    delay: i32,
+    /// Tick counter (`+0x34`).
+    ticks: i32,
+    /// `+0x48`: truncated odometer + distance, 0 = none.
+    until_m: i32,
+    enabled: bool,
+    deferred: bool,
+}
+
+/// The live hint tasks, so the rules know whether list 3 holds a task after the departure task
+/// (the order decides whether a task that the departure task creates updates in the same tick,
+/// [`SignalHud::show`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct HintTasks {
+    tasks: Vec<HintTask>,
+    /// `0x856d44` points to the newest task.
+    current: bool,
+}
+
+impl HintTasks {
+    /// `Hint_Show(id ≥ 0, …)`: a forced-style handover (the newest task keeps 5 more updates
+    /// without its distance, hud.md §3.12), then a new task.
+    fn show(&mut self, ticks: i32, distance_m: i32, start_m: i32, deferred: bool) {
+        if self.current
+            && let Some(old) = self.tasks.last_mut()
+        {
+            old.until_m = 0;
+            old.ticks = SIGNAL_HANDOVER_TICKS;
+        }
+        self.tasks.push(HintTask {
+            delay: SIGNAL_DELAY_TICKS,
+            ticks,
+            until_m: if distance_m == 0 {
+                0
+            } else {
+                start_m.wrapping_add(distance_m)
+            },
+            enabled: true,
+            deferred,
+        });
+        self.current = true;
+    }
+
+    /// `Hint_Show(-1)`: the newest task ends at its next update.
+    fn hide(&mut self) {
+        if self.current
+            && let Some(t) = self.tasks.last_mut()
+        {
+            t.enabled = false;
+        }
+    }
+
+    /// One update of every task (0x4121d0).
+    fn tick(&mut self, odometer_m: f32) {
+        let n = self.tasks.len();
+        let mut kept = Vec::with_capacity(n);
+        for (i, mut t) in self.tasks.drain(..).enumerate() {
+            if std::mem::take(&mut t.deferred) {
+                kept.push(t);
+                continue;
+            }
+            if t.delay > 0 {
+                t.delay -= 1;
+                kept.push(t);
+                continue;
+            }
+            t.ticks -= 1;
+            let showing = if t.until_m == 0 {
+                t.ticks >= 0
+            } else {
+                t.until_m as f32 - odometer_m >= 0.0
+            };
+            if showing && t.enabled {
+                kept.push(t);
+            } else if i + 1 == n {
+                // Destructor 0x412250 clears the pointer when it was the newest.
+                self.current = false;
+            }
+        }
+        self.tasks = kept;
+    }
+
+    fn any_live(&self) -> bool {
+        !self.tasks.is_empty()
     }
 }
 
@@ -704,6 +816,8 @@ pub enum RuleEvent {
         distance_m: i32,
         /// Truncated odometer `0x857004` at the call.
         start_m: i32,
+        /// The display task skips its first update ([`SignalHud::show`]).
+        deferred: bool,
     },
     /// `Signal_Show(-1, …)`: the signal sprite stops at the next HUD update.
     SignalHidden,
@@ -721,6 +835,8 @@ pub enum RuleEvent {
         distance_m: i32,
         /// Truncated odometer `0x857004` at the call.
         start_m: i32,
+        /// The hint task skips its first update ([`SignalHud::show`]).
+        deferred: bool,
     },
     /// `Hint_Show(-1, …)`: the hint on screen ends at its next update.
     HintHidden,
@@ -1015,6 +1131,8 @@ pub struct Rules {
     /// A `Task_Tick` ran since the last signal-task update (the update needs the odometer after
     /// the physics step, which the next tick's input carries).
     signal_hud_pending: bool,
+    /// The navigator hint tasks' lives (list 3), updated with the signal tasks.
+    hint_tasks: HintTasks,
     /// The stage loop was left (0x4085e0): report its `Signal_Show(-1)` with the next step.
     signal_hide_pending: bool,
     /// Pending green-signal hint (`0x857224`, i16, −1 none): course event 20, shown by the next
@@ -1270,6 +1388,7 @@ impl Rules {
             signal_variant: 0,
             signal_hud: SignalHud::default(),
             signal_hud_pending: false,
+            hint_tasks: HintTasks::default(),
             signal_hide_pending: false,
             green_hint: -1,
             advice_shown: false,
@@ -1540,15 +1659,22 @@ impl Rules {
             self.stat(8, 2);
         }
         // Navigator hints of the lesson stage's first station and the stage-1 bonus section.
+        // A task this task creates updates in the same tick only if list 3 holds a task after
+        // it (`SignalHud::show`). The segment setup rebuilds the list with the departure task
+        // last, so only the signal and hint tasks it or the rules create later can follow it
+        // (oracle: stage 1's bonus-section hint, alive at the red signal, made that display
+        // update in the creation tick, where every other leg of every trace deferred it).
         let lesson = self.stage_rank() == 1 && self.station == 0;
         for (at, id, ticks, distance) in DEPART_LESSON_HINTS {
             if lesson && c == base + at {
-                self.hint(out, id, ticks, distance);
+                let deferred = self.departure_task_is_last();
+                self.hint_from(out, id, ticks, distance, deferred);
             }
         }
         let (at, id, ticks, distance) = DEPART_BONUS_HINT;
         if self.stage == 1 && self.station == 0x18 && c == base + at {
-            self.hint(out, id, ticks, distance);
+            let deferred = self.departure_task_is_last();
+            self.hint_from(out, id, ticks, distance, deferred);
         }
         if c == base + DEPART_CHECK_AT && self.departure_released > 0 {
             // Brake released during the last 40 ticks of the countdown (0x4136fd).
@@ -1557,13 +1683,15 @@ impl Rules {
         if c == base + DEPART_SIGNAL_RED_AT {
             // 0x41361a: the starting signal shows red for 100 ticks.
             let variant = self.signal_variant;
-            self.signal_show(out, 4, 2, DEPART_SIGNAL_RED_TICKS, 0, variant);
+            let deferred = self.departure_task_is_last();
+            self.signal_show_from(out, 4, 2, DEPART_SIGNAL_RED_TICKS, 0, variant, deferred);
         }
         if c == base + DEPART_SIGNAL_AT {
             // 0x413696: then the aspect in force, forced, until 10 m travelled, looked up with
             // `0x8570c2` set to 0 for the call.
             let aspect = i32::from(self.aspect) | SIGNAL_FORCED;
-            self.signal_show(out, aspect, 2, 0, DEPART_SIGNAL_DISTANCE_M, 0);
+            let deferred = self.departure_task_is_last();
+            self.signal_show_from(out, aspect, 2, 0, DEPART_SIGNAL_DISTANCE_M, 0, deferred);
         }
         if c >= base + DEPART_AT {
             self.departure_done = true;
@@ -1598,18 +1726,34 @@ impl Rules {
     /// `Hint_Show(id, ticks, distance)` 0x411f20: the whole call is skipped while the ATS
     /// awaits confirmation or brakes (`0x857206 < 2` test); id −1 cancels the hint on screen.
     fn hint(&mut self, out: &mut TickOutput, id: i16, ticks: i32, distance_m: i32) {
+        self.hint_from(out, id, ticks, distance_m, false);
+    }
+
+    /// [`Self::hint`] called from a task update, `deferred` as in [`SignalHud::show`].
+    fn hint_from(
+        &mut self,
+        out: &mut TickOutput,
+        id: i16,
+        ticks: i32,
+        distance_m: i32,
+        deferred: bool,
+    ) {
         if self.ats >= 2 {
             return;
         }
         if id < 0 {
+            self.hint_tasks.hide();
             out.events.push(RuleEvent::HintHidden);
             return;
         }
+        let start_m = trunc(f64::from(self.odometer_m));
+        self.hint_tasks.show(ticks, distance_m, start_m, deferred);
         out.events.push(RuleEvent::HintShown {
             id,
             ticks,
             distance_m,
-            start_m: trunc(f64::from(self.odometer_m)),
+            start_m,
+            deferred,
         });
     }
 
@@ -2073,6 +2217,21 @@ impl Rules {
         distance_m: i32,
         variant: i16,
     ) -> bool {
+        self.signal_show_from(out, aspect, mode, ticks, distance_m, variant, false)
+    }
+
+    /// [`Self::signal_show`] called from a task update, `deferred` as in [`SignalHud::show`].
+    #[allow(clippy::too_many_arguments)]
+    fn signal_show_from(
+        &mut self,
+        out: &mut TickOutput,
+        aspect: i32,
+        mode: i16,
+        ticks: i32,
+        distance_m: i32,
+        variant: i16,
+        deferred: bool,
+    ) -> bool {
         if aspect < 0 {
             if self.signal_hud.current_sprite().is_some() {
                 self.signal_hud.hide();
@@ -2093,7 +2252,8 @@ impl Rules {
         };
         // The hint goes out before the "already shown" test (0x411760).
         if aspect == 0 && self.green_hint != -1 {
-            self.hint(out, self.green_hint, 0, GREEN_HINT_DISTANCE_M);
+            // Created by the same caller as the display, so deferred alike.
+            self.hint_from(out, self.green_hint, 0, GREEN_HINT_DISTANCE_M, deferred);
             self.green_hint = -1;
         }
         let sets = self.tables.signal_sets[self.stage];
@@ -2103,7 +2263,7 @@ impl Rules {
         let start_m = trunc(f64::from(self.odometer_m));
         if !self
             .signal_hud
-            .show(sprite, forced, ticks, distance_m, start_m)
+            .show(sprite, forced, ticks, distance_m, start_m, deferred)
         {
             return false;
         }
@@ -2115,6 +2275,7 @@ impl Rules {
             ticks,
             distance_m,
             start_m,
+            deferred,
         });
         true
     }
@@ -2125,6 +2286,26 @@ impl Rules {
         if self.signal_hud_pending {
             self.signal_hud_pending = false;
             self.signal_hud.tick(odometer_m);
+            self.hint_tasks.tick(odometer_m);
+        }
+    }
+
+    /// The departure task (0x413370) is list 3's last task: no signal or hint task created
+    /// after it is alive.
+    fn departure_task_is_last(&self) -> bool {
+        !self.signal_hud.any_live() && !self.hint_tasks.any_live()
+    }
+
+    /// Slot 0x60's tilemap as it stands at the end of the last `Task_Tick`, `None` = hidden.
+    /// The rules run that tick's display-task update lazily, at the start of the next step,
+    /// because it needs the odometer the physics left; pass that odometer here.
+    pub fn signal_slot_after_tick(&self, odometer_m: f32) -> Option<u16> {
+        if self.signal_hud_pending {
+            let mut hud = self.signal_hud.clone();
+            hud.tick(odometer_m);
+            hud.slot()
+        } else {
+            self.signal_hud.slot()
         }
     }
 
@@ -3407,14 +3588,15 @@ impl Rules {
             let variant = self.signal_variant;
             match counter {
                 0x1e => {
-                    self.hint(&mut out, 0, 0xb4, 0);
-                    self.signal_show(&mut out, 4, 2, 0x96, 0, variant);
+                    self.hint_from(&mut out, 0, 0xb4, 0, true);
+                    // The demo drive task is in list 4: list 3's display tasks have run.
+                    self.signal_show_from(&mut out, 4, 2, 0x96, 0, variant, true);
                 }
                 0xa0 => {
                     let aspect = i32::from(self.aspect) | SIGNAL_FORCED;
-                    self.signal_show(&mut out, aspect, 2, 0, 10, variant);
+                    self.signal_show_from(&mut out, aspect, 2, 0, 10, variant, true);
                 }
-                200 => self.hint(&mut out, 9, 0x5a, 0),
+                200 => self.hint_from(&mut out, 9, 0x5a, 0, true),
                 _ => {}
             }
         }
@@ -3494,9 +3676,27 @@ impl Rules {
         // with the next step.
         let odometer = self.odometer_m;
         self.flush_signal_hud(odometer);
+        // The cab hides the hint at both exits too (0x4080d0, 0x4158b0).
+        self.hint_tasks.hide();
         if self.signal_hud.current_sprite().is_some() {
             self.signal_hud.hide();
             self.signal_hide_pending = true;
+        }
+    }
+
+    /// [`Self::leave_driving_loop`] for a game over, called after [`Self::end_tick`] of the
+    /// tick that sets `0x400`: 0x4158b0 and 0x4085e0 ran before that tick's `Task_Tick`, so the
+    /// signal display is hidden before the tick's display update and its slot is empty at the
+    /// end of the tick (oracle: hud_signal_tbl −1 on the first `0x400` row of every time-out
+    /// trace). The hide goes out in `out`.
+    pub fn leave_driving_loop_after_game_over(&mut self, out: &mut TickOutput) {
+        self.ats = 0;
+        self.ats_chime_from = -1;
+        // The cab hides the hint at both exits too (0x4080d0, 0x4158b0).
+        self.hint_tasks.hide();
+        if self.signal_hud.current_sprite().is_some() {
+            self.signal_hud.hide();
+            out.events.push(RuleEvent::SignalHidden);
         }
     }
 
@@ -3887,6 +4087,7 @@ impl Rules {
         self.seek_cursors();
         self.final_station = self.final_leg(true);
         self.signal_hud.clear();
+        self.hint_tasks = HintTasks::default();
         self.signal_hud_pending = false;
         self.signal_hide_pending = false;
         if self.stage == 0 {
@@ -4421,6 +4622,7 @@ mod tests {
                         ticks: 100,
                         distance_m: 0,
                         start_m: 0,
+                        deferred: true,
                     }
                 ),
                 (
@@ -4430,6 +4632,7 @@ mod tests {
                         ticks: 0,
                         distance_m: 220,
                         start_m: 0,
+                        deferred: false,
                     }
                 ),
                 (
@@ -4442,6 +4645,7 @@ mod tests {
                         ticks: 0,
                         distance_m: 10,
                         start_m: 0,
+                        deferred: false,
                     }
                 ),
             ]
@@ -4513,6 +4717,7 @@ mod tests {
                 ticks: 60,
                 distance_m: 0,
                 start_m: 120,
+                deferred: false,
             }]
         );
         r.ats = 2;

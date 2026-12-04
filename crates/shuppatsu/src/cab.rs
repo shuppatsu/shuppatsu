@@ -398,9 +398,10 @@ impl CabHud {
                     ticks,
                     distance_m,
                     start_m,
+                    deferred,
                 } => self
                     .hints
-                    .show(id, ticks, distance_m, start_m, s.stage_rank),
+                    .show(id, ticks, distance_m, start_m, s.stage_rank, deferred),
                 RuleEvent::HintHidden => self.hints.hide(),
                 RuleEvent::Script { kind, args } if kind == COURSE_ATC => {
                     self.atc_index = i32::from(args[0]);

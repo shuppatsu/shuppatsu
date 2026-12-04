@@ -797,6 +797,37 @@ mod tests {
         assert_eq!((sounds, hides), (vec![65], vec![]));
     }
 
+    /// The emergency-stop signal as stage10-fault-obstacle.csv logs slot 0x60: `NaviAnim(0)`
+    /// from the rules of row 8736 (update 0), the first frame on row 8741, a frame every 4
+    /// rows, `NaviAnim(-1)` from 0x40a0a0 before the `Task_Tick` of row 8958 (update 222), the
+    /// frame in progress (0x44f from row 8957) to its end, the slot hidden on row 8961.
+    #[test]
+    fn emergency_signal_matches_the_oracle() {
+        let t = tables();
+        let mut nav = Navigator::default();
+        nav.show(0, &t);
+        let mut slot: Vec<i16> = Vec::new();
+        let mut shown = -1;
+        for update in 0..230 {
+            if update == 222 {
+                nav.show(-1, &t);
+            }
+            nav.update(&t, &mut |e| match e {
+                Effect::Draw { slot, tbl, .. } if slot == SLOT_SIGNAL => shown = tbl,
+                Effect::Hide(SLOT_SIGNAL) => shown = -1,
+                _ => {}
+            });
+            slot.push(shown);
+        }
+        assert_eq!(slot[..5], [-1; 5]);
+        for (u, &tbl) in slot.iter().enumerate().take(225).skip(5) {
+            assert_eq!(tbl, 0x44b + ((u as i16 - 5) / 4) % 5, "update {u}");
+        }
+        assert_eq!(slot[221..225], [0x44f; 4]);
+        assert_eq!(slot[225..], [-1; 5]);
+        assert!(!nav.busy());
+    }
+
     #[test]
     fn coupling_ready_from_the_exe() {
         let Ok(data) = crate::scene::GameData::from_env() else {

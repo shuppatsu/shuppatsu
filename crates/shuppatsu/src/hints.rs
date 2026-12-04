@@ -49,6 +49,8 @@ struct Task {
     enabled: bool,
     portrait: i16,
     balloon: i16,
+    /// Skips its first update.
+    deferred: bool,
 }
 
 /// The hint tasks.
@@ -80,7 +82,17 @@ impl Hints {
 
     /// `Hint_Show(id, ticks, distance)` with the odometer at the call. `stage_rank` picks the
     /// portrait.
-    pub fn show(&mut self, id: i16, ticks: i32, distance_m: i32, start_m: i32, stage_rank: i32) {
+    /// `deferred`: the task skips its first update (created by list 3's last task, see
+    /// `shuppatsu_engine::rules::SignalHud::show`).
+    pub fn show(
+        &mut self,
+        id: i16,
+        ticks: i32,
+        distance_m: i32,
+        start_m: i32,
+        stage_rank: i32,
+        deferred: bool,
+    ) {
         if !(0..BALLOON_COUNT).contains(&id) {
             return;
         }
@@ -111,6 +123,7 @@ impl Hints {
             enabled: true,
             portrait,
             balloon,
+            deferred,
         });
         self.current = true;
     }
@@ -143,6 +156,10 @@ impl Hints {
             let newest = index + 1 == n;
             index += 1;
             let t = &mut self.tasks[i];
+            if std::mem::take(&mut t.deferred) {
+                i += 1;
+                continue;
+            }
             if t.delay > 0 {
                 t.delay -= 1;
                 i += 1;
@@ -204,7 +221,7 @@ mod tests {
     fn hint_waits_five_then_shows_ticks_updates() {
         let mut h = Hints::new(false);
         let mut layer = SpriteLayer::default();
-        h.show(3, 4, 0, 0, 2);
+        h.show(3, 4, 0, 0, 2, false);
         let seen: Vec<i16> = (0..12)
             .map(|_| {
                 h.update(&mut layer, 0.0);
@@ -222,7 +239,7 @@ mod tests {
     fn distance_hint_ends_past_its_target() {
         let mut h = Hints::new(false);
         let mut layer = SpriteLayer::default();
-        h.show(0x1e, 0, 120, 1000, 2);
+        h.show(0x1e, 0, 120, 1000, 2, false);
         for _ in 0..6 {
             h.update(&mut layer, 1000.0);
         }
@@ -237,11 +254,11 @@ mod tests {
     fn replacement_hands_over_after_five_updates() {
         let mut h = Hints::new(false);
         let mut layer = SpriteLayer::default();
-        h.show(1, 100, 0, 0, 2);
+        h.show(1, 100, 0, 0, 2, false);
         for _ in 0..10 {
             h.update(&mut layer, 0.0);
         }
-        h.show(2, 100, 0, 0, 2);
+        h.show(2, 100, 0, 0, 2, false);
         let seen: Vec<i16> = (0..7)
             .map(|_| {
                 h.update(&mut layer, 0.0);
@@ -258,7 +275,7 @@ mod tests {
     fn hide_ends_the_hint_after_one_more_draw() {
         let mut h = Hints::new(false);
         let mut layer = SpriteLayer::default();
-        h.show(1, 100, 0, 0, 2);
+        h.show(1, 100, 0, 0, 2, false);
         for _ in 0..7 {
             h.update(&mut layer, 0.0);
         }
@@ -273,7 +290,7 @@ mod tests {
         let mut layer = SpriteLayer::default();
         for (button, want) in [(false, 0x508), (true, 0x509)] {
             let mut h = Hints::new(button);
-            h.show(0xb, 1, 0, 0, 0);
+            h.show(0xb, 1, 0, 0, 0, false);
             for _ in 0..6 {
                 h.update(&mut layer, 0.0);
             }
