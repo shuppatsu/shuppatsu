@@ -12,7 +12,9 @@
 //! Everything here is pure: it reads [`Snap`]shots and posts through a [`SoundSystem`], so it
 //! is unit-tested with a recording sound system.
 
-use crate::{AmbientSound, Error, Result, SoundSystem, TrainSound, TurnoutClatter};
+use crate::{
+    AmbientSound, Error, HornEdge, Result, SoundSystem, TrainSound, TrainTick, TurnoutClatter,
+};
 use shuppatsu_engine::drive::{Drive, DrivePhase};
 use shuppatsu_engine::navigator::{Effect, NaviState, NaviTables, NaviTick, Navigator};
 use shuppatsu_engine::obstacle_scene::SceneSound;
@@ -1144,6 +1146,152 @@ fn is_from_stop_handler(e: &RuleEvent) -> bool {
             | RuleEvent::SignalsReset
             | RuleEvent::GameOver
     )
+}
+
+// ---------------------------------------------------------------------------------------------
+// Per-tick driver
+// ---------------------------------------------------------------------------------------------
+
+/// The stage's sounds for one run: the train task's sounds and [`StageSound`], fed once per
+/// tick in the original's order (audio-text.md §10). The game and `shuppatsu-tools trace-sound`
+/// both run it.
+pub struct StageDriver {
+    train: TrainSound,
+    stage: StageSound,
+    horn_was_held: bool,
+    /// Rule events of the current tick, from [`StageDriver::events`].
+    events: Vec<RuleEvent>,
+}
+
+impl StageDriver {
+    /// The train and stage sounds for `drive`'s stage on `snd`.
+    pub fn new(
+        tables: &crate::SoundTables,
+        stage_tables: StageTables,
+        drive: &Drive,
+        snd: &mut SoundSystem,
+    ) -> Self {
+        let train = TrainSound::new(
+            tables,
+            drive.rules().stage().0,
+            drive.train().train_type,
+            snd,
+        );
+        Self {
+            train,
+            stage: StageSound::new(stage_tables),
+            horn_was_held: false,
+            events: Vec::new(),
+        }
+    }
+
+    /// An attract demo drive's creator (0x40e4b0 / 0x40e6e0) starts the running noise and the
+    /// motor as a segment start does (0x4080d0); the demos have no segment start of their own.
+    pub fn start_demo(&self, snd: &mut SoundSystem) {
+        self.train.start_segment(snd);
+    }
+
+    /// Rail-joint clicks so far (0x422c20).
+    pub fn joint_clicks(&self) -> u32 {
+        self.train.clicks
+    }
+
+    /// The rule events of this tick ([`shuppatsu_engine::drive::DriveTick::events`]), before
+    /// [`StageDriver::after_tick`] of the same tick.
+    pub fn events(&mut self, events: &[RuleEvent]) {
+        self.events.extend_from_slice(events);
+    }
+
+    /// After one simulation tick: loop-body sounds, train sounds, task sounds and the AI
+    /// trains' sounds. Returns the rail-joint and turnout clicks of the tick (each starts a
+    /// force-feedback jolt, 0x434940). The caller runs the sequencer (`SoundSystem::frame`).
+    pub fn after_tick(
+        &mut self,
+        drive: &Drive,
+        before: Snap,
+        horn_held: bool,
+        segment_started: bool,
+        snd: &mut SoundSystem,
+    ) -> u32 {
+        let events = std::mem::take(&mut self.events);
+        let info = TickInfo {
+            before,
+            after: Snap::of(drive),
+            events: &events,
+            segment_started,
+            track_classes: drive.track_classes(),
+            turnout_entered: drive.turnout_entered(),
+            demo: drive.demo_counter().is_some(),
+        };
+        self.stage.loop_part(snd, &mut self.train, &info);
+
+        let t = drive.train();
+        let rules = drive.rules();
+        let horn = match (self.horn_was_held, horn_held) {
+            (false, true) => HornEdge::Pressed,
+            (true, false) => HornEdge::Released,
+            _ => HornEdge::None,
+        };
+        self.horn_was_held = horn_held;
+        let joints_before = self.train.clicks;
+        self.train.tick(
+            &TrainTick {
+                driving: drive.train_driving(),
+                horn_enabled: true,
+                horn,
+                train_type: t.train_type,
+                top_speed_kmh: drive.train_spec().max_speed_kmh(),
+                prev_speed: before.speed,
+                speed: t.speed,
+                traction_fade: t.traction_ramp,
+                prev_power: before.power,
+                prev_brake: before.brake,
+                brake: t.prev_brake,
+                brake_moving_ticks: t.brake_moving_ticks,
+                odometer: t.odometer,
+                curve_sharpness: t.curve_sharpness,
+                stage_tick: rules.clock,
+                joint_override: rules.signal_variant & 1 != 0,
+            },
+            snd,
+        );
+        self.stage.task_part(snd, &self.train, &info);
+        let clicks =
+            self.train.clicks.wrapping_sub(joints_before) + self.stage.take_turnout_clicks();
+        // The car tasks' draw step runs in the render list, after the task lists.
+        traffic_sounds(drive.traffic_sounds(), snd);
+        clicks
+    }
+}
+
+/// The sounds that rule events play directly, whether or not a stage's sounds run: the
+/// coupling minigame (0x4093c0) and the bonus game play their own.
+pub fn direct_event_sounds(events: &[RuleEvent], snd: &mut SoundSystem) {
+    use shuppatsu_engine::bonus::BonusEvent;
+    use shuppatsu_engine::coupling::CouplingEvent;
+    for e in events {
+        match *e {
+            RuleEvent::Coupling(CouplingEvent::Sound(code)) => snd.request(code),
+            RuleEvent::Coupling(CouplingEvent::Music(code)) => snd.play_ungated(code),
+            RuleEvent::Coupling(CouplingEvent::StopSounds) => snd.stop_all(),
+            RuleEvent::Bonus(BonusEvent::Sound(code)) => snd.request(code),
+            RuleEvent::Bonus(BonusEvent::Release(code)) => snd.release(code),
+            RuleEvent::Bonus(BonusEvent::Music(code)) => snd.play_ungated(code),
+            _ => {}
+        }
+    }
+}
+
+/// The AI-train sounds of a tick (`Drive::traffic_sounds`, docs/re/traffic.md §5): passing
+/// cars (0x33), row 0x43's sequence (0x1028) and the scripted stop's passing train (8, 1, 4).
+pub fn traffic_sounds(sounds: &[shuppatsu_engine::traffic::TrafficSound], snd: &mut SoundSystem) {
+    use shuppatsu_engine::traffic::TrafficSound;
+    for s in sounds {
+        match *s {
+            TrafficSound::Play(code) => snd.request(code),
+            TrafficSound::Release(code) => snd.release(code),
+        }
+    }
 }
 
 #[cfg(test)]

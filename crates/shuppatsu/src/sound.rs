@@ -3,7 +3,7 @@
 //!
 //! Per tick, in the original's order (docs/re/audio-text.md §10): the driving-loop body (track
 //! sounds 0x407c10, the rule functions' call-outs and announcements, the stopped-train handler,
-//! [`stage::StageSound::loop_part`]), the train task 0x422c20 ([`TrainSound`]), the task lists
+//! [`stage::StageSound::loop_part`]), the train task 0x422c20 ([`shuppatsu_audio::TrainSound`]), the task lists
 //! (departure task, HUD, navigator, time-up, [`stage::StageSound::task_part`]), then the phrase
 //! sequencer.
 //!
@@ -14,16 +14,13 @@ use shuppatsu_audio::stage;
 
 use anyhow::Result;
 use shuppatsu_audio::{
-    AudioOutput, HornEdge, Interpolation, MixerConfig, SoundBank, SoundSystem, SoundTables,
+    AudioOutput, Interpolation, MixerConfig, SoundBank, SoundSystem, SoundTables, VoiceEvent,
 };
-use shuppatsu_audio::{TrainSound, TrainTick, VoiceEvent};
-use shuppatsu_engine::bonus::BonusEvent;
-use shuppatsu_engine::coupling::CouplingEvent;
 use shuppatsu_engine::drive::Drive;
 use shuppatsu_engine::rules::RuleEvent;
 use shuppatsu_engine::traffic::TrafficSound;
 use shuppatsu_formats::exe::Exe;
-use stage::{Snap, StageSound, StageTables, TickInfo};
+use stage::{Snap, StageDriver, StageTables};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -42,7 +39,8 @@ pub struct Sound {
     /// Data from the Dreamcast release: the option's values are ステレオ / モノラル, not
     /// オン / オフ ([`Sound::set_option`]).
     stereo_mono: bool,
-    stage: Option<StageParts>,
+    /// The per-stage half: train sounds and the stage's sound mapping.
+    stage: Option<StageDriver>,
     /// Force-feedback jolts (0x434940) since the last [`Sound::take_jolts`].
     jolts: u32,
     /// Debug aid `SHUPPATSU_SOUND_LOG=<file>`: every mixer command, one line per tick
@@ -75,15 +73,6 @@ impl CommandLog {
 /// Whether `SHUPPATSU_SOUND_LOG` asks for a command log (a silent sound system runs for it).
 pub fn log_requested() -> bool {
     std::env::var_os("SHUPPATSU_SOUND_LOG").is_some()
-}
-
-/// The per-stage half: train sounds and the stage's sound mapping.
-struct StageParts {
-    train: TrainSound,
-    stage: StageSound,
-    horn_was_held: bool,
-    /// Rule events of the current tick, from [`Sound::events`].
-    events: Vec<RuleEvent>,
 }
 
 /// The port settings that shape the mix: `master_volume`, `audio_resampler` and
@@ -216,18 +205,12 @@ impl Sound {
         self.snd = SoundSystem::new(self.tables.clone());
         self.snd.set_enabled(self.enabled);
         self.snd.set_voice_log(self.voice_log);
-        let train = TrainSound::new(
+        self.stage = Some(StageDriver::new(
             &self.tables,
-            drive.rules().stage().0,
-            drive.train().train_type,
+            stage_tables,
+            drive,
             &mut self.snd,
-        );
-        self.stage = Some(StageParts {
-            train,
-            stage: StageSound::new(stage_tables),
-            horn_was_held: false,
-            events: Vec::new(),
-        });
+        ));
         Ok(())
     }
 
@@ -235,7 +218,7 @@ impl Sound {
     /// motor as a segment start does (0x4080d0); the demos have no segment start of their own.
     pub fn start_demo(&mut self) {
         if let Some(p) = self.stage.as_ref() {
-            p.train.start_segment(&mut self.snd);
+            p.start_demo(&mut self.snd);
         }
         self.flush();
     }
@@ -274,20 +257,9 @@ impl Sound {
     /// [`Sound::after_tick`] of the same tick; events given later are heard one tick late.
     pub fn events(&mut self, events: &[RuleEvent]) {
         if let Some(p) = self.stage.as_mut() {
-            p.events.extend_from_slice(events);
+            p.events(events);
         }
-        // The coupling minigame (0x4093c0) plays its sounds itself.
-        for e in events {
-            match *e {
-                RuleEvent::Coupling(CouplingEvent::Sound(code)) => self.snd.request(code),
-                RuleEvent::Coupling(CouplingEvent::Music(code)) => self.snd.play_ungated(code),
-                RuleEvent::Coupling(CouplingEvent::StopSounds) => self.snd.stop_all(),
-                RuleEvent::Bonus(BonusEvent::Sound(code)) => self.snd.request(code),
-                RuleEvent::Bonus(BonusEvent::Release(code)) => self.snd.release(code),
-                RuleEvent::Bonus(BonusEvent::Music(code)) => self.snd.play_ungated(code),
-                _ => {}
-            }
-        }
+        stage::direct_event_sounds(events, &mut self.snd);
     }
 
     /// After one simulation tick: loop-body sounds, train sounds, task sounds, sequencer, then
@@ -303,60 +275,14 @@ impl Sound {
             self.menu_frame();
             return;
         };
-        let events = std::mem::take(&mut p.events);
-        let info = TickInfo {
-            before,
-            after: Snap::of(drive),
-            events: &events,
-            segment_started,
-            track_classes: drive.track_classes(),
-            turnout_entered: drive.turnout_entered(),
-            demo: drive.demo_counter().is_some(),
-        };
-        p.stage.loop_part(&mut self.snd, &mut p.train, &info);
-
-        let t = drive.train();
-        let rules = drive.rules();
-        let horn = match (p.horn_was_held, horn_held) {
-            (false, true) => HornEdge::Pressed,
-            (true, false) => HornEdge::Released,
-            _ => HornEdge::None,
-        };
-        p.horn_was_held = horn_held;
-        let joints_before = p.train.clicks;
-        p.train.tick(
-            &TrainTick {
-                driving: drive.train_driving(),
-                horn_enabled: true,
-                horn,
-                train_type: t.train_type,
-                top_speed_kmh: drive.train_spec().max_speed_kmh(),
-                prev_speed: before.speed,
-                speed: t.speed,
-                traction_fade: t.traction_ramp,
-                prev_power: before.power,
-                prev_brake: before.brake,
-                brake: t.prev_brake,
-                brake_moving_ticks: t.brake_moving_ticks,
-                odometer: t.odometer,
-                curve_sharpness: t.curve_sharpness,
-                stage_tick: rules.clock,
-                joint_override: rules.signal_variant & 1 != 0,
-            },
-            &mut self.snd,
-        );
-
-        p.stage.task_part(&mut self.snd, &p.train, &info);
+        let clicks = p.after_tick(drive, before, horn_held, segment_started, &mut self.snd);
         // Each rail-joint click (0x422c20) and turnout click (0x4204d0) also starts the
         // force-feedback jolt, which 0x434940 lets through only while a stage runs and the
         // train is driving (`0x855ff8 & 2` and `& 0x200`): never in the attract demos
         // (input.md §11).
-        let jolts = p.train.clicks.wrapping_sub(joints_before) + p.stage.take_turnout_clicks();
-        if !info.demo && drive.train_driving() {
-            self.jolts = self.jolts.saturating_add(jolts);
+        if drive.demo_counter().is_none() && drive.train_driving() {
+            self.jolts = self.jolts.saturating_add(clicks);
         }
-        // The car tasks' draw step runs in the render list, after the task lists.
-        self.traffic(drive.traffic_sounds());
         self.snd.frame();
         self.flush();
     }
@@ -366,12 +292,7 @@ impl Sound {
     /// 4). [`Sound::after_tick`] plays the drive's own; for other sources call it before
     /// that tick's `after_tick`.
     pub fn traffic(&mut self, sounds: &[TrafficSound]) {
-        for s in sounds {
-            match *s {
-                TrafficSound::Play(code) => self.snd.request(code),
-                TrafficSound::Release(code) => self.snd.release(code),
-            }
-        }
+        stage::traffic_sounds(sounds, &mut self.snd);
         self.flush();
     }
 
@@ -415,7 +336,7 @@ impl Sound {
 
     /// The rail-joint clicks of the stage's train so far (`0x84c3dc`).
     pub fn joint_clicks(&self) -> Option<u32> {
-        self.stage.as_ref().map(|p| p.train.clicks)
+        self.stage.as_ref().map(StageDriver::joint_clicks)
     }
 
     pub fn set_paused(&mut self, on: bool) {
