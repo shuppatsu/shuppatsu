@@ -166,6 +166,7 @@ pub const ITEMS: &[Item] = {
         item("master_volume", Sound, Kind::Volume, Now),
         item("audio_resampler", Sound, Kind::Resampler, Now),
         switch("smooth_volume", Sound, Now),
+        switch("extra_sound_voices", Sound, Now),
         switch("save_on_change", Saves, Now),
         switch("save_timed_out_names", Saves, NextStage),
         switch("hybrid_input", Saves, Now),

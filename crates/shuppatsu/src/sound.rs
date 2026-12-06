@@ -75,13 +75,14 @@ pub fn log_requested() -> bool {
     std::env::var_os("SHUPPATSU_SOUND_LOG").is_some()
 }
 
-/// The port settings that shape the mix: `master_volume`, `audio_resampler` and
-/// `smooth_volume` (docs/settings.md). The Sound option's mono switch stays with the save.
+/// The port settings that shape the mix: `master_volume`, `audio_resampler`, `smooth_volume`
+/// and `extra_sound_voices` (docs/settings.md). The Sound option's mono switch stays with the save.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MixSettings {
     pub volume_percent: u16,
     pub resampler: Interpolation,
     pub smooth_volume: bool,
+    pub extra_voices: bool,
 }
 
 impl MixSettings {
@@ -90,6 +91,7 @@ impl MixSettings {
             volume_percent: s.master_volume,
             resampler: locale.audio_resampler,
             smooth_volume: s.smooth_volume,
+            extra_voices: s.extra_sound_voices,
         }
     }
 
@@ -99,6 +101,7 @@ impl MixSettings {
             master_volume: f32::from(self.volume_percent) / 100.0,
             interpolation: self.resampler,
             smooth_volume: self.smooth_volume,
+            extra_effect_voices: self.extra_voices,
             ..config
         }
     }

@@ -25,6 +25,9 @@ use std::sync::Arc;
 pub const VOICES: usize = 10;
 /// Effect voices are slots `0..SE_VOICES`, BGM voices the rest (0x430820).
 pub const SE_VOICES: usize = 8;
+/// Effect voices added after the BGM slots by [`MixerConfig::extra_effect_voices`].
+pub const EXTRA_SE_VOICES: usize = 24;
+const SLOTS: usize = VOICES + EXTRA_SE_VOICES;
 /// Streaming half-buffer length: effects 0x1000 u8 samples, BGM 0x8000 bytes = 0x2000 frames.
 const SE_HALF: u64 = 0x1000;
 const BGM_HALF: u64 = 0x2000;
@@ -108,6 +111,9 @@ pub struct MixerConfig {
     /// Both channels carry their sum: the Dreamcast release's Sound value モノラル
     /// (docs/re/dreamcast.md §12).
     pub mono: bool,
+    /// [`EXTRA_SE_VOICES`] more effect voices, so a sound that finds the original's eight
+    /// busy still plays (0x430820 drops it). Enhancement; off for arcade.
+    pub extra_effect_voices: bool,
 }
 
 impl Default for MixerConfig {
@@ -117,6 +123,7 @@ impl Default for MixerConfig {
             interpolation: Interpolation::Linear,
             smooth_volume: false,
             mono: false,
+            extra_effect_voices: false,
         }
     }
 }
@@ -343,7 +350,7 @@ fn data_len(bank: &SoundBank, source: Source) -> usize {
 pub struct Mixer {
     bank: Arc<SoundBank>,
     volumes: CodeVolumes,
-    voices: [Voice; VOICES],
+    voices: [Voice; SLOTS],
     paused: bool,
     out_rate: u32,
     config: MixerConfig,
@@ -428,7 +435,7 @@ impl Mixer {
         Self {
             bank,
             volumes,
-            voices: [Voice::FREE; VOICES],
+            voices: [Voice::FREE; SLOTS],
             paused: false,
             out_rate,
             config,
@@ -505,12 +512,17 @@ impl Mixer {
     }
 
     fn alloc(&self, code: u16) -> Option<usize> {
+        let extra = if self.config.extra_effect_voices && !crate::code::is_bgm(code) {
+            VOICES..SLOTS
+        } else {
+            0..0
+        };
         let range = if crate::code::is_bgm(code) {
             SE_VOICES..VOICES
         } else {
             0..SE_VOICES
         };
-        range.into_iter().find(|&i| self.voices[i].is_free())
+        range.chain(extra).find(|&i| self.voices[i].is_free())
     }
 
     fn native_rate(&self, source: Source) -> u32 {
@@ -528,7 +540,7 @@ impl Mixer {
         match cmd {
             Command::Play(code) => self.play(code),
             Command::Release(code) => self.release(code),
-            Command::StopAll => self.voices = [Voice::FREE; VOICES],
+            Command::StopAll => self.voices = [Voice::FREE; SLOTS],
             Command::SetPitch(code, p) => self.set_pitch(code, p),
             Command::SetVolume(code, v) => self.set_volume(code, v),
             Command::Pause(on) => {
@@ -899,6 +911,31 @@ mod tests {
         assert_eq!(bgm, [0x197, 0x198]);
         m.apply(Command::StopAll);
         assert_eq!(m.voices().count(), 0);
+    }
+
+    /// `extra_effect_voices`: 24 more effect voices after the BGM slots; BGM keeps its two.
+    #[test]
+    fn extra_effect_voices_take_more_sounds() {
+        let mut m = mixer();
+        m.set_config(MixerConfig {
+            extra_effect_voices: true,
+            ..MixerConfig::default()
+        });
+        for code in 5..0x30 {
+            m.apply(Command::Play(code));
+        }
+        let codes: Vec<u16> = m.voices().map(|v| v.code).collect();
+        assert_eq!(codes, (5..5 + 32).collect::<Vec<_>>());
+        assert!(m.voices().all(|v| !(SE_VOICES..VOICES).contains(&v.slot)));
+        for code in [0x197, 0x198, 0x199] {
+            m.apply(Command::Play(code));
+        }
+        let bgm: Vec<_> = m
+            .voices()
+            .filter(|v| (SE_VOICES..VOICES).contains(&v.slot))
+            .map(|v| v.code)
+            .collect();
+        assert_eq!(bgm, [0x197, 0x198]);
     }
 
     #[test]

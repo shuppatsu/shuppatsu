@@ -215,6 +215,10 @@ settings! {
     /// milliseconds in the mixer, so they do not step audibly (audio-text.md §10); off
     /// (default) = the original's steps, as DirectSound applied them.
     smooth_volume = false;
+    /// 24 more sound-effect voices in the mixer, so a sound still plays when the original's
+    /// eight are busy (`voice_alloc` 0x430820 drops it; audio-text.md open question 19); off
+    /// (default) = the eight.
+    extra_sound_voices = false;
 
     @levels {
         /// Samples per pixel of the 3D view, with alpha to coverage for the colour-keyed

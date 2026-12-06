@@ -133,6 +133,7 @@ options:
                            the level of all sound in per cent, in steps of 10 (env
                            SHUPPATSU_MASTER_VOLUME; --no-master-volume = 100) [100, the original's]
   --smooth-volume          volume changes ramped over a few ms instead of stepped [off]
+  --extra-sound-voices     24 more sound-effect voices, so no sound is dropped [off]
   --movie-scaling <smooth|sharp|nearest>
                            the Komachi movie's filter (env SHUPPATSU_MOVIE_SCALING): smooth =
                            bilinear (default), sharp = sharp bilinear like the UI, nearest

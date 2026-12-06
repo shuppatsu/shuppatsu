@@ -436,6 +436,7 @@ detail.
 | `master_volume` | 100 | The level of all sound, 10–100 % in steps of 10. 100 is the original's level. |
 | `audio_resampler` | `sinc` | How sounds are converted to your device's rate: `sinc` (band-limited, no aliasing), `linear` or `nearest` (the two candidates for what the original's DirectSound did). |
 | `smooth_volume` | off | Volume changes (engine and running noise, fades) ramp over 5 ms instead of stepping, so they don't click. Off: the original's steps. |
+| `extra_sound_voices` | off | Sound effects get 32 voices instead of 8, so none is dropped when many play at once. Off: the original's 8, which drops a sound when all are busy. |
 
 ### Saves and controls
 
