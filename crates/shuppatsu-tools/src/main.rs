@@ -38,6 +38,10 @@ commands:
                                   --rules, the game rules; with --drive, the whole engine from
                                   the logged notches and buttons only; with --demo, each attract
                                   demo drive from the exe's input tables) and compare
+  trace-sound <trace.csv> [--rows A-B] [-v]
+                                  replay a trace's drive with the stage sounds and compare the
+                                  sound starts with the original's voices (voice0..9 columns);
+                                  --rows prints both sides of those rows
   play-sound <code> [--wav FILE] [--rate HZ] [--seconds S] [--pitch P | --sweep FROM:TO]
                     [--volume V] [--release-after S] [--resampler linear|nearest|sinc]
                                   play a sound code (hex 0x31 / 31h or decimal; 0x1000|n =
@@ -118,6 +122,24 @@ fn main() -> Result<()> {
                 trace::replay_physics(&path(1)?, &exe, flag("-v"))?
             };
             if ok { Ok(()) } else { bail!("trace mismatch") }
+        }
+        "trace-sound" => {
+            let dirs = export::GameDirs::from_env()?;
+            let verbose = args.iter().skip(2).any(|a| a == "-v");
+            let exe = dirs.bin.join("dengo3k.exe");
+            let rows = match args.iter().position(|a| a == "--rows") {
+                Some(i) => {
+                    let r = args.get(i + 1).context("--rows needs A-B")?;
+                    let (a, b) = r.split_once('-').context("--rows needs A-B")?;
+                    Some((a.parse()?, b.parse()?))
+                }
+                None => None,
+            };
+            if trace::sound::run(&path(1)?, &exe, &dirs.data, rows, verbose)? {
+                Ok(())
+            } else {
+                bail!("sound mismatch")
+            }
         }
         "frame-report" => frame_report::run(&args[1..]),
         "dreamcast" => dreamcast::run(&args[1..]),

@@ -15,6 +15,7 @@ use std::path::Path;
 pub mod demo;
 pub mod drive;
 pub mod rules;
+pub mod sound;
 
 /// Whether `path` is a stage-run trace for the sweeping tests: a `.csv` that is not one of the
 /// scene traces (`demo-*`, the attract demos; `ending-*`, the endings; `opening-*`, the

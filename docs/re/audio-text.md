@@ -707,6 +707,31 @@ raise them):
 Every enhancement stays off: the mapping is the original's, including the doubled countdown
 request.
 
+### 10.11 Oracle comparison (`shuppatsu-tools trace-sound`)
+
+The hook logs the code each of the sound thread's 10 voices holds after every tick
+(`voice0..9`, 0x8169bc + 0x20·i, i16; 0 or −1 free). `trace-sound <trace.csv>` replays the
+trace's drive as `trace-replay --drive` does and feeds the stage sounds from it each tick the
+way the game does (`shuppatsu_audio::stage::StageDriver`, then the sequencer), recording the
+mixer commands per row. A start is a voice whose code changes to a sounding one; each must have
+a play command on the same row, and every play command must start a voice or restart a code
+that is still sounding. Ends are not compared (a voice frees itself on the sound thread's
+clock). `--rows A-B` prints both sides row by row. The test
+`trace::sound::tests::oracle_sounds_start_on_the_original_rows` runs every trace with voice
+columns.
+
+* **Row attribution — confirmed.** The first step of a sequence (and every direct request)
+  shows on the row of the tick that made it. Later steps show one row after the port's
+  sequencer tick: the original runs the sequencer from `PumpMessages` (0x42a130 → 0x430210) at
+  the start of the next frame, before that tick's logic and the hook, while the game runs it at
+  the end of the tick, the same instant between the two ticks. The harness files the
+  sequencer's commands under the next row; with that, all 26 later phrases of the hit run
+  (0xa7, 0xbd, 0x157–0x169) land exactly.
+* Result-screen sounds (0x2d, 0x23, 0x18, screens/result.rs) are the game's screens', not the
+  stage's, and are not compared.
+* Status 2026-12-06 (the three stage-12 obstacle traces): 1 496 of 1 512 compared starts on
+  the original's row. The rest are open questions 17–20.
+
 ## Open questions
 
 1. ~~Motor code source and the meaning of task+0x30~~: answered in §6.1/§6.3 (0x459e38; X = km/h ×
@@ -759,3 +784,16 @@ request.
     hud.md §3.9); the departure task's signal and hints wait a tick.
 16. ~~Passing-train and AI-train sounds~~: modelled, see traffic.md §5 (codes 0x33, 0x1028, and
     8 / 1 + 4 for the scripted recovery's passing train).
+17. A game over at a station's result (time ran out while the result counted down): the
+    original shows the time-up popup (flag 0x400) with the buzzer 0x11 36 rows and the advice
+    voice (0xf6 in the trace) 56 rows after it; the port's flow (`station_finished` →
+    continue wait) shows neither, since its time-up popup and sounds only follow a game over
+    while driving. Evidence: stage12-hook-obstacle-hit-cam rows 22942 / 22977 / 22997.
+18. The passing train after the obstacle scene: the original's first 0x33 is 6 rows before the
+    port's (hit-cam row 11389 vs 11395) though the drive replay is exact; the passing-sound
+    trigger (traffic.md §5) after the hold is off. Also one 0x33 missing at row 20893.
+19. The departure voice 0x97 (aspect 0) at hit-cam row 19950: the port plays it once the train
+    moves, the original does not (a forced stop signal was shown at row 19892).
+20. 0x32 and 0x2f one row later in the original than the port's request, at the same place in
+    both runs (short-cam rows 9716 → 9717, 9792 → 9793); other starts on such rows land
+    exactly. Cause unknown (sound-thread latency is a guess).

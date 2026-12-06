@@ -467,9 +467,99 @@ pub(super) fn compare(
 /// original then lost no time, which the logged remaining time shows); each such window is
 /// listed as a gap.
 pub fn replay(t: &Trace, tables: &Tables, data_dir: &Path, verbose: bool) -> Result<DriveReport> {
+    Ok(replay_full(t, tables, data_dir, verbose, None)?.0)
+}
+
+/// The stage's sounds, run beside a replay as the game runs them (`trace-sound`).
+pub struct SoundSetup {
+    pub tables: std::sync::Arc<shuppatsu_audio::SoundTables>,
+    pub stage: shuppatsu_audio::stage::StageTables,
+}
+
+/// The mixer commands of each ticked row.
+pub type RowCommands = Vec<(usize, Vec<shuppatsu_audio::Command>)>;
+
+/// [`replay`] with the stage's sounds fed from the engine each tick, as the game's `Sound`
+/// does (rule events, `StageDriver::after_tick`, the sequencer): the commands of every row.
+pub fn replay_with_sound(
+    t: &Trace,
+    tables: &Tables,
+    data_dir: &Path,
+    setup: &SoundSetup,
+) -> Result<(DriveReport, RowCommands)> {
+    replay_full(t, tables, data_dir, false, Some(setup))
+}
+
+/// The game's stage sounds beside the replayed drive.
+struct SoundTap {
+    snd: shuppatsu_audio::SoundSystem,
+    driver: shuppatsu_audio::stage::StageDriver,
+    rows: RowCommands,
+    /// The sequencer's commands of the last tick. The original runs the sequencer from
+    /// `PumpMessages` (0x42a130 → 0x430210) at the start of the next frame, before that tick's
+    /// logic and the hook's row, so they belong to the next row; the game runs it at the end
+    /// of the tick, which is the same instant between the two ticks.
+    carry: Vec<shuppatsu_audio::Command>,
+}
+
+impl SoundTap {
+    fn new(setup: &SoundSetup, drive: &Drive) -> Self {
+        let mut snd = shuppatsu_audio::SoundSystem::new(setup.tables.clone());
+        // `Sound::begin_stage`: every voice stopped, then the train's sounds set up.
+        snd.stop_all();
+        let driver = shuppatsu_audio::stage::StageDriver::new(
+            &setup.tables,
+            setup.stage.clone(),
+            drive,
+            &mut snd,
+        );
+        Self {
+            snd,
+            driver,
+            rows: Vec::new(),
+            carry: Vec::new(),
+        }
+    }
+
+    /// `Sound::events` and `Sound::after_tick` for the tick of row `r`.
+    fn tick(
+        &mut self,
+        r: usize,
+        drive: &Drive,
+        before: shuppatsu_audio::stage::Snap,
+        tick: &shuppatsu_engine::drive::DriveTick,
+        horn_held: bool,
+    ) {
+        self.driver.events(&tick.events);
+        shuppatsu_audio::stage::direct_event_sounds(&tick.events, &mut self.snd);
+        self.driver.after_tick(
+            drive,
+            before,
+            horn_held,
+            tick.segment_started,
+            &mut self.snd,
+        );
+        let mut cmds = std::mem::take(&mut self.carry);
+        cmds.extend(self.snd.take_commands());
+        self.snd.frame();
+        self.carry = self.snd.take_commands();
+        self.rows.push((r, cmds));
+    }
+}
+
+/// One replay attempt: the report, a missed horn window to retry with, the sound commands.
+type OnceResult = (DriveReport, Option<(usize, usize)>, RowCommands);
+
+fn replay_full(
+    t: &Trace,
+    tables: &Tables,
+    data_dir: &Path,
+    verbose: bool,
+    sound: Option<&SoundSetup>,
+) -> Result<(DriveReport, RowCommands)> {
     let mut horn: Vec<(usize, usize)> = Vec::new();
     loop {
-        let (mut report, missed) = replay_once(t, tables, data_dir, verbose, &horn)?;
+        let (mut report, missed, rows) = replay_once(t, tables, data_dir, verbose, &horn, sound)?;
         match missed {
             Some(w) if horn.len() < 64 && !horn.contains(&w) => horn.push(w),
             _ => {
@@ -478,7 +568,7 @@ pub fn replay(t: &Trace, tables: &Tables, data_dir: &Path, verbose: bool) -> Res
                         .gaps
                         .push(format!("horn held inferred for rows {a}..={b}"));
                 }
-                return Ok(report);
+                return Ok((report, rows));
             }
         }
     }
@@ -490,7 +580,8 @@ fn replay_once(
     data_dir: &Path,
     verbose: bool,
     horn: &[(usize, usize)],
-) -> Result<(DriveReport, Option<(usize, usize)>)> {
+    sound: Option<&SoundSetup>,
+) -> Result<OnceResult> {
     let mut report = DriveReport::default();
     let mut sign_row = None;
     for (col, gap) in [
@@ -538,6 +629,7 @@ fn replay_once(
     }
     let bases = tables.bases.get(stage).copied().unwrap_or((0, 0));
     let lag = t.notch_timing() == NotchTiming::NextRow;
+    let mut tap = sound.map(|s| SoundTap::new(s, &drive));
 
     let mut finish_at: Option<usize> = None;
     let mut continue_at: Option<usize> = None;
@@ -586,7 +678,13 @@ fn replay_once(
         }
         let mut inp = input(t, r, lag);
         inp.horn_held |= horn.iter().any(|&(a, b)| (a..=b).contains(&r));
+        let snap = tap
+            .is_some()
+            .then(|| shuppatsu_audio::stage::Snap::of(&drive));
         let tick = drive.tick(inp);
+        if let (Some(tap), Some(snap)) = (tap.as_mut(), snap) {
+            tap.tick(r, &drive, snap, &tick, inp.horn_held);
+        }
         if tick
             .events
             .iter()
@@ -606,7 +704,7 @@ fn replay_once(
                 )
             })
         {
-            return Ok((report, Some((s + 1, r))));
+            return Ok((report, Some((s + 1, r)), Vec::new()));
         }
         if verbose && !tick.events.is_empty() {
             println!("row {r}: events {:?}", tick.events);
@@ -716,7 +814,7 @@ fn replay_once(
         }
     }
     report.fields.retain(|f| logged(f.name));
-    Ok((report, None))
+    Ok((report, None, tap.map(|t| t.rows).unwrap_or_default()))
 }
 
 #[cfg(test)]
