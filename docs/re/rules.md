@@ -305,7 +305,8 @@ Deducted directly from `0x856fb0` (not through the pending counter) — **confir
 * **Re-power** in the approach: 0x45a8b0 s.
 * **EB** in the approach: 10 s (stat 4 += 2); not on lesson stages.
 * Sum capped at 999 (20 on lesson stages), then `+0x45a9f0` (**10 s**) if `trunc(|dist|·100) == 0`
-  (within 1 cm) and the station got a clean-stop mark. Clamped at 0.
+  (within 1 cm) and the station got a clean-stop mark. Clamped at 0. **Confirmed** (oracle:
+  stage4-fault-ebtap-exact, a stop 2.5 mm past the mark, +10 s at the result).
 
 So: the **合格範囲** is ±`tol` metres (short side: you must creep up; long side: costs 1–3 s
 per metre beyond it, by stage and difficulty), the bonus window is ±0.5 m, the perfect window ±1 cm.
@@ -491,7 +492,8 @@ same 13 marks and the same waiting set (`out/explain/coupling_panel/cap17_port_i
   (0x45a450 s, stat 4 += 6) fires when the EB has been held **40 ticks at ≥ 4 m/s**, unless the
   application count is a multiple of 4 — in which case it fires on the **first** tick instead. Not
   during the ATS or the obstacle event, and not when > 20 EB ticks were already counted in the
-  approach. **confirmed** (code); the intent of the `% 4` is unclear. A forced N / EB (`input_force_notches(0, 9)`
+  approach. **confirmed** (code; oracle: stage4-fault-ebtap-exact, the fourth of four 3-tick
+  applications costs 10 s on its first tick); the intent of the `% 4` is unclear. A forced N / EB (`input_force_notches(0, 9)`
   in the rules, e.g. the red-signal / ATS recovery 0x40a0a0) is an application too: the globals
   change at once, so the train task later in the same tick sees B9 before the next poll restores
   the lever. **confirmed** (oracle: `stage4-clear.csv`, 2026-12-03, a count of 2 at a stop the
@@ -749,7 +751,9 @@ Hook points for event-level traces: 0x415080 (every time message: kind, seconds)
   and forces the speed to 0 only outside the last 11 ticks; the obstacle hold
   (`AfterHold::ObstacleCleared`) is confirmed (§ Obstacle scene). `continue_run` moves on to the target
   station first when the time ran out inside the approach (0x4080d0, `0x856d9a ≥ 1`;
-  yamate-drive.csv). A stop at the final station holds 120 ticks longer (0x40aaa5; not traced).
+  yamate-drive.csv). A stop at the final station holds 120 ticks longer (0x40aaa5). **Confirmed**
+  (oracle, every `stage*-replay-clear` trace: the stop error settles into the odometer at the
+  hold's end, and with 119 or 121 ticks stage14-replay-clear differs on that row).
   All **confirmed** by the whole-run replay unless noted.
 * The blocking sequences are modelled as holds of the documented length. The arrival is split into
   `Holding`(80, forced stop only) → `Draining` (until pending = 0; the tick that finds it 0 is
@@ -816,9 +820,10 @@ Hook points for event-level traces: 0x415080 (every time message: kind, seconds)
   skew, the weather ending by its duration (stage14-replay-clear and stage 7: 9000 ticks), the
   drain with pending ≠ 0 at arrival (−1 s on six arrivals), the EB penalty after 40 ticks
   (stage2-fault-deadstop), coasting through a dead section (9), the dead-section stop (6), false
-  starts (19), the overspeed (65) and the between-stations penalties. **Still unexercised**:
-  the exact-stop bonus (no traced stop within 1 cm), the EB penalty's first-tick `% 4` case,
-  and the final station's 120 extra hold ticks (the replay stops at a cleared final station).
+  starts (19), the overspeed (65) and the between-stations penalties. Since 2026-12-06 also the
+  exact-stop bonus and the EB penalty's first-tick `% 4` case (stage4-fault-ebtap-exact), and
+  the final station's 120 extra hold ticks (every cleared replay; the audit had missed that
+  the odometer pins it, §12). No rule of this note is left without an oracle trace.
 * The horn deadline `0x856d6a` is an i16: with an odometer above 32 767 m a whistle sign would
   expire immediately. No whistle sign lies that far in the shipped data (only the Akita bonus
   section beyond 32 km), so it is latent.
@@ -984,6 +989,7 @@ offset to the port's on every leg (stages 12 and 15).
 | stage15-fault-ats | 15 (difficulty 1) | replay playback, a 60 m overrun that trips the ATS (state 4, forced EB, 25 ticks), then the time-out; playback leaves at the continue screen | none |
 | stage10-fault-obstacle | 10 (difficulty 2) | replay playback of a port run made before the obstacle scene existed: running early arms the obstacle, the train runs into it, then the time-out | the obstacle scene (§ Obstacle scene): its length from the stop ring, the time message, the wipers and the free last tick |
 | stage10-fault-obstacle-ats | 10 (difficulty 2) | replay playback, running early: the obstacle stop (a hit) and an ATS bell at a restrictive signal acknowledged in time; cleared | the rules replay seeds the armed flag and the obstacle target from the stretch row |
+| stage4-fault-ebtap-exact | 4 (difficulty 1) | replay playback (2026-12-06, `ebtap@2,overrun0.18@3`): four 3-tick EB applications at speed on leg 2, the fourth costing 10 s on its first tick; a stop 2.5 mm past the mark at station 4 (+10 s exact-stop bonus at the result); cleared | none |
 | stage4-hook-continue | 4 (difficulty 1) | hook-driven (a replay cannot hold a continue): standing on leg 2 until the time-out, the continue confirmed, then cleared | none |
 | stage13-hook-obstacle | 13 (difficulty 1) | hook-driven, running early (`early`), horn presses by the hook: the obstacle hit, its time message on a HUD transfer tick; a game over at station 5 (the hook left the levers alone in the obstacle hold) | the scene's message comes after the HUD transfer (engine fix) |
 | stage12-hook-continues | 12 (difficulty 1) | hook-driven, running early; the hook left the levers alone in the obstacle hold, so the run differs from the script: obstacle hit, then three game overs, each continued | none (hook fixed: levers through the holds) |
