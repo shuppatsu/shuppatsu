@@ -75,6 +75,8 @@ const JINGLE_ON_TIME: u16 = 0x199;
 const JINGLE_CLEAN: u16 = 0x198;
 const JINGLE_ALL_CLEAR: u16 = 0x19b;
 const CLEAN_STOP_HOLD: u32 = 100;
+/// Stage 2's coupling station waits 30 `Task_Tick`s before the all-round-clear check (0x40aa69).
+const STAGE2_ALL_CLEAR_WAIT: u32 = 0x1e;
 const PLAIN_STOP_HOLD: u32 = 30;
 /// Passing-time countdown, once per second for the last 5 s (Clock_Draw 0x417140, which
 /// `Hud_Update` calls twice per tick).
@@ -431,8 +433,12 @@ pub struct StageSound {
     depart_voice_pending: bool,
     /// Jingle the departure task started (task+0x48).
     jingle: u16,
-    /// Arrival jingle to release, and the all-round-clear flag, after the hold.
-    arrival: Option<(Option<u16>, bool, u32)>,
+    /// Arrival jingle to release, after the hold.
+    arrival: Option<(Option<u16>, u32)>,
+    /// The all-round-clear check waits for the coupling minigame.
+    all_clear_after_coupling: bool,
+    /// The minigame ended last tick: the check runs in this one.
+    all_clear_next: bool,
     timers: Vec<Timer>,
     turnouts: Vec<TurnoutClatter>,
     /// Turnout clicks since the last [`StageSound::take_turnout_clicks`] (each a jolt).
@@ -456,6 +462,8 @@ impl StageSound {
             depart_voice_pending: false,
             jingle: 0,
             arrival: None,
+            all_clear_after_coupling: false,
+            all_clear_next: false,
             timers: Vec::new(),
             turnouts: Vec::new(),
             turnout_clicks: 0,
@@ -608,7 +616,7 @@ impl StageSound {
                         PLAIN_STOP_HOLD
                     };
                     let jingle = self.arrival.and_then(|j| j.0);
-                    self.arrival = Some((jingle, a.final_station, hold));
+                    self.arrival = Some((jingle, hold));
                 }
                 _ => {}
             }
@@ -699,20 +707,39 @@ impl StageSound {
         self.navi.update(&self.tables.navi, &mut navi_sound);
         self.departure_task(snd, t);
         self.hud(snd, b, a);
-        if let Some((jingle, all_clear, hold)) = self.arrival {
+        if let Some((jingle, hold)) = self.arrival {
             if hold > 0 {
-                self.arrival = Some((jingle, all_clear, hold - 1));
+                self.arrival = Some((jingle, hold - 1));
             } else {
                 // 0x40a0a0 after the 100 / 30 `Task_Tick`s of the hold (the first is in the
-                // evaluation tick): release the jingle (0x420630), then the all-round clear at
-                // the final station (0x40aaa5).
+                // evaluation tick): release the jingle (0x420630).
                 if let Some(code) = jingle {
                     snd.release(code);
                 }
-                if all_clear {
+                self.arrival = None;
+                // Then the all-round clear (0x40aaa5) if `0x8570ae` is set, which the stop
+                // decided (stage 1's stop before its bonus section is not final; vs-s1). Where
+                // the coupling minigame follows, the check waits for it and its hold (vs-s18
+                // row 30433).
+                if a.phase == Phase::Coupling {
+                    self.all_clear_after_coupling = true;
+                } else if a.final_station {
                     snd.request(JINGLE_ALL_CLEAR);
                 }
-                self.arrival = None;
+            }
+        }
+        // After the minigame (`Coupling_Run` returned, flags set from the next tick): stage 2
+        // waits 30 `Task_Tick`s at station 0x17 first (0x40aa5e), then the check; the 120
+        // ticks after the jingle (0x40aaf4) are the rules' hold.
+        if self.all_clear_after_coupling && b.phase == Phase::Coupling && a.phase != Phase::Coupling
+        {
+            self.all_clear_after_coupling = false;
+            self.all_clear_next = true;
+        } else if std::mem::take(&mut self.all_clear_next) && a.final_station {
+            if self.tables.stage == 2 {
+                self.after(STAGE2_ALL_CLEAR_WAIT - 1, Timed::Request(JINGLE_ALL_CLEAR));
+            } else {
+                snd.request(JINGLE_ALL_CLEAR);
             }
         }
     }
@@ -773,7 +800,7 @@ impl StageSound {
                     JINGLE_CLEAN
                 };
                 snd.request(code);
-                self.arrival = Some((Some(code), false, CLEAN_STOP_HOLD));
+                self.arrival = Some((Some(code), CLEAN_STOP_HOLD));
             }
             _ => {}
         }

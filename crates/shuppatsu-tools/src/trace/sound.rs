@@ -339,8 +339,20 @@ mod tests {
         // the original; the slots then disagree for a few cars.
         ("missing", 0x33, 3),
         ("extra", 0x33, 4),
-        // A departure voice the original does not start (stage 12, after a forced stop signal).
+        // Departure voices the original does not start (questions 19 and 22).
         ("extra", 0x97, 1),
+        ("extra", 0xd2, 1),
+        ("extra", 0x167, 1),
+        // The main train's brake air at the bonus game's edges (question 21).
+        ("extra", 0x14, 2),
+        // The coupling minigame's sounds, a row late in the port (question 23).
+        ("displaced", 0x3f, 12),
+        ("displaced", 0x37, 10),
+        ("displaced", 0x11, 1),
+        ("displaced", 0x34, 1),
+        ("displaced", 0x36, 1),
+        ("displaced", 0x40, 1),
+        ("displaced", 0x19a, 1),
     ];
 
     /// Every stage trace with voice columns in `SHUPPATSU_TRACE_DIR`: the stage sounds start on

@@ -611,8 +611,11 @@ notch slam, overrun ×2 (stage 0: 2, 1, 3, 3).
   voices 0xdc / 0xd6 / 0xe2 / 0xe6 at loop ticks 0 / 15 / 40 / 50 of the 80-tick hold; after the
   pending time drained (0x407ff0) stop all again; clean stop on time / clean stop: play BGM-slot
   jingle 0x199 / 0x198 before the message, released after the 100-tick hold (0x420630); at the
-  final station 0x19b (with the 全区間走破 popup) after the 100 / 30-tick hold; then
-  `NaviAnim(−1)`.
+  final station 0x19b (with the 全区間走破 popup, 0x40aaa5, then 120 `Task_Tick`s) after the
+  100 / 30-tick hold, if `0x8570ae` is set by then: not at stage 1's stop before its bonus
+  section (oracle stage1-voices); at a coupling station after `Coupling_Run` returns, on the
+  next row (oracle stage18-voices row 30433), stage 2 at station 0x17 30 ticks later (0x40aa69,
+  code only); then `NaviAnim(−1)`.
 * Stage-loop exit (0x4085e0): release 0xb if the ATS is set, 0xd if the chime runs,
   `NaviAnim(−1)`, sequencer off (0x84faf8 = 0, so running announcements stop), and, after an
   arrival (stage still active), release 9. The sequencer stays off through the station result
@@ -729,8 +732,10 @@ columns.
   (0xa7, 0xbd, 0x157–0x169) land exactly.
 * Result-screen sounds (0x2d, 0x23, 0x18, screens/result.rs) are the game's screens', not the
   stage's, and are not compared.
-* Status 2026-12-06 (the three stage-12 obstacle traces): 1 500 of 1 512 compared starts on
-  the original's row. The rest are open questions 18–19.
+* Status 2026-12-06, eight traces (the three stage-12 obstacle runs and stages 1, 4, 7, 15
+  and 18 played back from replays, `stage<N>-voices`): 4 708 of 4 741 compared starts on the
+  original's row; stages 1, 4, 7 and 15 have every start right. The rest are open questions
+  18, 19 and 21–23, which the sweep test allows.
 
 ## Open questions
 
@@ -804,3 +809,10 @@ columns.
     found in 0x422c20 or 0x41fda0.
 22. Departure voices the original does not start: 0x97 (stage 12 hit-cam row 19950), 0xd2 (vs-s4
     row 5762) and 0x167 (vs-s15 row 30270); compare with question 19.
+23. The coupling minigame's sounds (BGM 0x19a, the warning pair 0x37 / 0x3f, the distance calls
+    0x34 / 0x36 / 0x40, the buzzer 0x11) start one row earlier in the original than the port's
+    `CouplingEvent`s (stage18-voices, all 27). Running the port's first step in the hold's last
+    tick moves them right but breaks the drive replay (the excuse and the minigame's end a tick
+    early), so the minigame's state is timed right and only its requests come a tick ahead:
+    0x4093c0's loop body likely requests them from the state before its `Task_Tick`, where the
+    port steps on the state after it.
