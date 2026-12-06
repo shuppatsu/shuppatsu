@@ -145,7 +145,7 @@ pub(super) struct CustomView {
 
 #[derive(Debug, Clone)]
 pub(super) struct Opening {
-    phase: usize,
+    pub(super) phase: usize,
     c: i32,
     /// The studio train's z (task+0x20) and phase F's z20 / z40.
     t: f32,
@@ -373,7 +373,12 @@ impl Play {
                     self.drive.ending_place(ROUTE_STAGE_STATION)?;
                     route_units = Some(ROUTE_JUMP);
                 }
-                4 => self.drive.ending_kill(),
+                4 => {
+                    // 0x4034ab: list 5 (the camera's mover) dies in this update, before it
+                    // runs, so the camera stops where the last update left it (oracle: idle1).
+                    self.drive.ending_kill();
+                    route_units = None;
+                }
                 5 => {
                     o.draw = false;
                     slots::clear(&mut self.layer, SLOT_PICTURE);

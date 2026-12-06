@@ -2579,6 +2579,74 @@ mod tests {
         Some(play)
     }
 
+    /// The cold-start opening's route phase (E) against the original's: every
+    /// `opening-*.csv` in `SHUPPATSU_TRACE_DIR` (an oracle trace around phase E). The camera's
+    /// track point is compared from the hand-off (the first row with a point) for as long as
+    /// the trace's point moves; the heading global stays at the boot value in the original
+    /// (render mode 0 does not write it), so it is not compared. Needs `SHUPPATSU_DATA_DIR` and
+    /// `SHUPPATSU_TRACE_DIR`.
+    #[test]
+    fn opening_matches_the_oracle() {
+        let Some(dir) = std::env::var_os("SHUPPATSU_TRACE_DIR") else {
+            eprintln!("skipped: SHUPPATSU_TRACE_DIR not set");
+            return;
+        };
+        let mut paths: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.starts_with("opening-") && n.ends_with(".csv"))
+            })
+            .collect();
+        paths.sort();
+        for path in paths {
+            let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+            let text = std::fs::read_to_string(&path).unwrap();
+            let mut lines = text.lines();
+            let header: Vec<&str> = lines.next().unwrap().split(',').collect();
+            let point = header.iter().position(|h| *h == "engine_index").unwrap();
+            let all: Vec<usize> = lines
+                .map(|l| l.split(',').nth(point).unwrap().parse().unwrap())
+                .collect();
+            let from = all.iter().position(|&p| p != 0).unwrap();
+            let mut moving: Vec<usize> = vec![all[from]];
+            for &p in &all[from + 1..] {
+                if p == *moving.last().unwrap() {
+                    break;
+                }
+                moving.push(p);
+            }
+            let Some(mut play) =
+                headless_stage(1, "en", crate::presentation::HudLayout::Original, vec![])
+            else {
+                return;
+            };
+            play.start_opening().unwrap();
+            let mut port = Vec::new();
+            for _ in 0..2000 {
+                if play.opening.is_none() || port.len() > moving.len() {
+                    break;
+                }
+                let placed = play.opening.as_ref().is_some_and(|o| o.phase >= 3);
+                play.opening_tick().unwrap();
+                let p = play.drive.pos().engine_index;
+                if placed && (!port.is_empty() || p != 0) {
+                    if port.last() == Some(&p) {
+                        break;
+                    }
+                    port.push(p);
+                }
+            }
+            assert_eq!(
+                port, moving,
+                "{name}: camera track points from the hand-off"
+            );
+            eprintln!("{name}: {} updates match", moving.len());
+        }
+    }
+
     /// The endings against the original's: every `ending-<full|plain>-s<stage>.csv` in
     /// `SHUPPATSU_TRACE_DIR` (an oracle trace cut from the ending's placement row to its last
     /// update) is replayed headless, comparing the camera's heading (`0x850288`, bit for bit)

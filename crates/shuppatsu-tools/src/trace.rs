@@ -17,11 +17,15 @@ pub mod drive;
 pub mod rules;
 
 /// Whether `path` is a stage-run trace for the sweeping tests: a `.csv` that is not one of the
-/// scene traces (`demo-*`, the attract demos; `ending-*`, the endings) with their own tests.
+/// scene traces (`demo-*`, the attract demos; `ending-*`, the endings; `opening-*`, the
+/// cold-start opening) with their own tests.
 #[cfg(test)]
 pub(crate) fn is_stage_trace(path: &std::path::Path) -> bool {
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    name.ends_with(".csv") && !name.starts_with("demo-") && !name.starts_with("ending-")
+    name.ends_with(".csv")
+        && !["demo-", "ending-", "opening-"]
+            .iter()
+            .any(|p| name.starts_with(p))
 }
 
 /// One logged value.
