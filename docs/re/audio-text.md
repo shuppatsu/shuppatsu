@@ -734,13 +734,33 @@ columns.
   sequencer's commands under the next row; with that, all 26 later phrases of the hit run
   (0xa7, 0xbd, 0x157–0x169) land exactly.
 * Result-screen sounds (0x2d, 0x23, 0x18, screens/result.rs) are the game's screens', not the
-  stage's, and are not compared.
+  stage's: the engine replay does not compare them, `--log` does (below).
+* **`--demo`** replays each attract demo found in the trace (`trace::demo`) with the stage
+  sounds, the horn from the demo's own controls.
+* **`--log <file>`** compares a whole run of the game instead of an engine replay: the game
+  writes every mixer command to `SHUPPATSU_SOUND_LOG` (`global_tick drive_tick` then the
+  commands), so the screens are compared too. Drive tick k is the k-th unpaused row from the
+  trace's drive start. Commands made between two ticks (the sequencer step and
+  `Sfx::PlayBetweenTicks`) carry a `q` and count on the next row, as the original's do.
+* **Station result timing — confirmed (oracle, `--log`).** `StationResult_Create` runs from
+  the stage coroutine before the next `Task_Tick`, so its opening sound 0x2d shows on the row
+  after the tick that created it. The result follows the fifth `Arrived` tick, plus one
+  `Task_Tick` when the arrival comes out of the coupling minigame (stage18-voices) and 40
+  (`0x425490(0x28)` at 0x4086ef) when stage 6's extra section ends there (0x4086d3: the stage's
+  parts sets again, then `0x855ff8 &= ~0x2000000`; stage6-voices: 164 rows from the all-clear
+  0x19b to 0x2d, 124 elsewhere).
+* **Initial levers — confirmed (oracle).** The drive's first tick sees the levers the route
+  select left (P0 and EB after `0x4332c0(0, 9)`), not (0, 0): with (0, 0) the brake release
+  0x14 came a row late (stage4-voices row 2696).
 * Not compared either: the AI cars' draw-step sounds (0x33, question 18) and port plays for
   which the original had no free voice (question 19).
 * Status 2026-12-06, twelve traces (the three stage-12 obstacle runs and stages 1, 2, 4, 6,
   7, 11, 14, 15 and 18 played back from replays, `stage<N>-voices`): every compared start lands
   on the original's row and the port plays nothing extra (`trace::sound::tests::KNOWN` is
   empty).
+  With `--log`, the game's whole runs of stages 1, 4, 6, 7, 11, 14, 15 and 18 match every
+  start, result screens included; the attract demo in vs-s2 matches 27 of 27; the plain
+  ending's 0x19f starts on its first row (`endings_match_the_oracle`).
 
 ## Open questions
 
