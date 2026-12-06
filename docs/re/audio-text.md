@@ -624,7 +624,7 @@ notch slam, overrun ×2 (stage 0: 2, 1, 3, 3).
 * Obstacle recovery: stop all, `NaviAnim(−1)`, two ticks, then 0x41a7b0 (request 0x2c at pitch
   0x10, request 0x1a), rain if level > 1, running noise and motor restarted as at a segment
   start, green signal, 30 ticks, request 0x97. Tick positions: the hold and the green are **confirmed** (rules.md § Obstacle scene); the
-  sound requests within it are placed by the code (**likely**).
+  scene's sound requests are **confirmed** by the oracle's voice columns (scene.md §10).
 * Rain (0x28, weather type 0x857210 < 3, i.e. stages 5–16 by the switch in 0x40d040):
   started by course event 21 (pitch 0), by 0x40d620 (not inside a tunnel) and at segment start /
   obstacle recovery (pitch = level / 2). Each 0x40c4e0: while on, pitch = level / 2; entering a
@@ -745,12 +745,13 @@ request.
     0x24, 0x26–0x28, 0x2c (unused, or callers outside the stage loop). Needed for subtitles keyed
     by sequence ID.
 12. ~~The code 0x28 condition~~: rain, answered in §10.8.
-13. The navigator animation table entry for the sound-bearing frame of each animation is fixed
-    by code; whether every animation is still alive at its frame (so the sound plays) depends on
-    the frame lists, which the port reads but has not cross-checked against a trace.
-14. Obstacle recovery: the hold and the green signal's tick are confirmed (rules.md § Obstacle
-    scene, §12); the 0x2c / 0x1a requests and the restarted train sounds sit at their code
-    positions inside it (not traced).
+13. ~~Navigator sounds and the frame lists~~: resolved from the exe data (hud.md §3.17 table):
+    every animation a stage can start (0–6, 8, 10, 11) requests its sound at counter ≤ 20,
+    inside a visible length of at least 28 updates, so the sound always plays unless another
+    `NaviAnim` replaces the animation first. The port reads the same lists.
+14. ~~Obstacle recovery sounds~~: resolved (oracle voice columns, 2026-12-06, the hit run):
+    0x2c and 0x1a start on the scene's first row, 0x1b on the shove (run 79), 0xf5 ten ticks after
+    the message; all three are gone a few rows after the scene's release (scene.md §10).
 15. ~~Whether a task created during the loop body updates in the same `Task_Tick`~~: answered
     (main-loop.md, 0x425320): yes when created before `Task_Tick` (the rules) or by a task with
     a later task in its list, or by an earlier list; no when its creator is the last task of the

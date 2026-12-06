@@ -860,7 +860,64 @@ Decisions:
 - **Translation**: the 13 caption cards (0x39b–0x3a7, the fly-by's and the chase's) are in
   `locales/en.toml`, one size per card, white as the title (the `ink` option, localisation.md).
 
-## 10. Open questions
+## 10. Obstacle scene (0x41a7b0 / 0x41ac50 / 0x41b260 / 0x41b520)
+
+After an obstacle stop the rules hold the train (rules.md § Obstacle scene) and create a task in
+list 3 that replays the approach next to the level-crossing set instead of the cab view. Code
+**confirmed**; camera, FOV, flag, popups' rows and sounds' rows **confirmed** by the oracle
+(`stage12-hook-obstacle-fov`, the hit run, and snd-short-s12, the stopped-short run with the
+`cam_*` columns; 2026-12-06).
+
+**Creation 0x41a7b0.** Sets `0x855ff8 |= 0x100` and `0x84c150 = 400.0` (40°); requests 0x2c,
+pitch 0x2c to 0x10, requests 0x1a. Popup 0x417de0 on slot 0x32: tbl 0x24c / 0x24e / 0x24f for
+outcome 0 / 1 / 2, at `origin + (0xd0 | 0xe0, 0x98)` (0xd0 for outcome 0, from 0x463d78 /
+0x463d88), palette 4, `samples + 0x3c` ticks, delay 10, blink 10 (the image shows while
+`(ticks / 10)` is odd, 0x417eb7). The obstacle starts at yaw π/2 (+0x6c), roll 0 (+0x70).
+
+**Update 0x41ac50**, every tick while the task lives; first writes `0x856d0c = 0` (the distance
+panel off; the HUD task ran earlier that tick, so the panel shows off from the second update).
+While samples are left, with `s` the next ring sample:
+
+* train z = `s × −0.1 − 0x4696cc[train type] + 2.3`;
+* camera: `s < 0` blends pose AT → PAST by `min(−s, 40) × 0.025`, else AT → FAR by
+  `min(s, 30) / 30` (eye, target): FAR (2.8, 0.8, 3.8) (−4, 0, −2.2), AT (2.9, 0.8, 2.2)
+  (−4, 0, 2.2), PAST (3.1, 0.8, 1.0) (−4, 0, 6.2). No reader of the split-view flag
+  0x8502e0: the scene is one full view;
+* the slide sound 0x1a is released when the next sample equals this one (|Δ| < 1e-5);
+* shove, when `obstacle z − (s × −0.1 + 2.4) < 0` and obstacle x > −0.4: with
+  `d = |s − previous|`, speed += d × 0.5; speed ≤ 0.16 requests 0x2a and keeps 0.8 of the
+  speed, more requests 0x1b (crash) with spin `d × 0.35` and lift `d × 0.23`; x −= d × 0.2,
+  yaw −= d × 0.5.
+
+Then the free motion: z += speed, y += lift, x −= speed × 0.1; roll += spin while roll < π/2;
+y floored at 0.15; lift −= 0.01; speed toward 0 by 0.016. Of the 8 debris pieces,
+`min(trunc(|z − 2.4| × 10/3), 8)` are loose: each leaves at angle `i × 0.785398163` (the exe's
+literal) at 0.02 a tick, falls by 0.01 a tick and bounces at y < 0 with 0.8 of its fall speed;
+the rest ride on the obstacle at their offsets.
+
+When the samples run out: stopped short shows message 3; a hit adds statistic 9 += 50, shows
+message 8 and a popup on slot 0x25 (tbl 0x3f7, at the time-up advice position
+0x466ee8 / 0x466ef8, 0x3c ticks after 10). Ten ticks later a hit requests 0xf5. Below −120 the
+update clears 0x100, releases 0x2c, 0x1b and 0x1a, clears slot 0x32 and ends the task; the
+destroy 0x41b520 sets `0x856d0c = 1` and `0x84c150 = 300.0`.
+
+**FOV quirk.** The cab then runs at 30° until the next segment start, where 0x41cb00 writes 450.0
+(oracle: `fov` 300 from the scene's end to the next station's departure). The port reproduces it
+(`Rules::fov_tenths`).
+
+**Draw 0x41b260.** Part 0x1f (the crossing set) at the identity; loose debris as part 0x24 at its
+position; the obstacle (part 0x25) at `T(pos) · Ry(yaw) · Rz(roll) · Rx(0)` (0x418080, 0x418100,
+0x418000), its riding debris at that matrix times `T(offset)`; the train: the stage's
+direction-1 car list (as §8) from the train z, each car advanced by its spacing (record +24),
+drawn with its LOD 0 part. The original shows no route, sky or ground behind it (Wine
+screenshots: black around the set).
+
+**Port.** `shuppatsu_engine::obstacle_scene::ObstacleSceneSim` (run inside the rules' hold;
+sounds and HUD changes as `RuleEvent::ObstacleSound` / `ObstacleScene`), drawn by
+`crates/shuppatsu/src/play/obstacle.rs` through the custom view, with the frame interpolated
+between the last two updates.
+
+## 11. Open questions
 
 - The winding/handedness conflict with models.md §6: verify in the viewer (one quad of a
   known part, front face CCW with `look_at_rh`).
