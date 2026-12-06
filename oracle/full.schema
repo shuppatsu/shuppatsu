@@ -192,3 +192,11 @@ voice6              0x816a7c i16
 voice7              0x816a9c i16
 voice8              0x816abc i16
 voice9              0x816adc i16
+# --- camera eye, target and roll (renderer.md §4) ---
+cam_eye_x          0x84c11c f32
+cam_eye_y          0x84c120 f32
+cam_eye_z          0x84c124 f32
+cam_target_x       0x84c10c f32
+cam_target_y       0x84c110 f32
+cam_target_z       0x84c114 f32
+cam_roll           0x84c118 f32
