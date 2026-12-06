@@ -72,6 +72,9 @@ pub struct Snap {
     /// The captions saw `0x855ff8 & 0x100` (the obstacle scene) this tick and hide as under a
     /// message.
     pub obstacle_scene: bool,
+    /// The HUD task saw the distance panel off (`0x856d0c = 0`, written by each obstacle-scene
+    /// update; the scene's destroy writes 1 again).
+    pub obstacle_panel_off: bool,
     pub stats: [i32; STAT_COUNT],
     pub continues: i32,
     pub early_ticks: i32,
@@ -123,6 +126,7 @@ impl Snap {
             leg_distance: t.leg_distance,
             train_driving: drive.train_driving(),
             obstacle_scene: r.obstacle_captions_hidden(),
+            obstacle_panel_off: r.obstacle_panel_off(),
             stats: r.stats,
             continues: r.continues,
             early_ticks: r.early_ticks,
@@ -554,7 +558,7 @@ impl CabHud {
                 && !self.coupling.hides_remaining(s.coupling.as_ref())
                 && !s.bonus,
             remaining_label_kept: self.coupling.hides_remaining(s.coupling.as_ref()),
-            panel_active: self.panel_active,
+            panel_active: self.panel_active && !s.obstacle_panel_off,
             panel_on: self.panel_on,
             next_is_stop: s.target_stops,
             dist_m: s.dist_m,

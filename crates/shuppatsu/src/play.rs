@@ -44,6 +44,7 @@ mod demo;
 mod ending;
 mod intro;
 pub(crate) mod mark;
+mod obstacle;
 mod opening;
 mod staff_roll;
 pub use intro::has_stage_intro;
@@ -949,7 +950,7 @@ impl Play {
                     r.texture_filtering = texture_filtering;
                     r.shading = self.opts.settings.shading();
                     r.fog.enabled = fog;
-                    r.projection.fov_tenths = (DRIVING_FOV_Y_DEG * 10.0) as u16;
+                    r.projection.fov_tenths = self.drive.rules().fov_tenths();
                     r.projection.stretch = if square { 1.0 } else { ORIGINAL_STRETCH };
                     self.scene.geometry().configure(r);
                     r.band_top = band;
@@ -2208,15 +2209,18 @@ impl Play {
         let custom = Self::custom_view(
             &self.drive,
             self.opening.as_ref(),
+            (&self.tables.result, &self.tables.stages.train_models),
             &self.scene.library,
             &mut self.frame,
             &mut gpu.renderer.effects,
             width as f32 / height.max(1) as f32,
+            alpha,
         );
         gpu.renderer.projection.fov_tenths = match &custom {
             Some(v) => v.fov_tenths,
+            // 45°, or 30° from an obstacle scene to the next segment start (0x41b534).
             None => Self::opening_route_fov(self.opening.as_ref())
-                .unwrap_or((DRIVING_FOV_Y_DEG * 10.0) as u16),
+                .unwrap_or(self.drive.rules().fov_tenths()),
         };
         let window = custom.as_ref().and_then(|v| {
             let win = v.window?;

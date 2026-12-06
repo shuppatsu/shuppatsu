@@ -16,6 +16,7 @@ use crate::navigator::{Effect, NaviState, NaviTables, NaviTick, Navigator};
 use anyhow::{Context, Result};
 use shuppatsu_audio::{AmbientSound, SoundSystem, TrainSound, TurnoutClatter};
 use shuppatsu_engine::drive::{Drive, DrivePhase};
+use shuppatsu_engine::obstacle_scene::SceneSound;
 use shuppatsu_engine::rules::{
     AfterHold, FadeSplit, Phase, RuleEvent, STAT_COUNT, TimeReason, weather_kind,
 };
@@ -84,10 +85,6 @@ const TIME_UP_CLICK: u16 = 0x26;
 const TIME_DOWN_CLICK: u16 = 0x27;
 /// Running noise, released when the stage loop is left after an arrival (0x4085e0).
 const RUNNING_NOISE: u16 = 9;
-/// Obstacle scene 0x41a7b0 at its creation: 0x2c at pitch 0x10, then 0x1a.
-const OBSTACLE_ANIM_POINT: u16 = 0x2c;
-const OBSTACLE_ANIM_PITCH: i16 = 0x10;
-const OBSTACLE_ANIM_SOUND: u16 = 0x1a;
 /// E3 coupling animation (course event 23, 0x411240 → 0x411300): sequence 0x29 when the
 /// animation counter reaches 0x3c, after a 6-update delay, i.e. on update 65.
 const E3_COUPLING: u16 = 0x1029;
@@ -132,8 +129,7 @@ const TIME_UP_BUZZER_UPDATE: u32 = 0x24;
 const TIME_UP_VOICE_UPDATE: u32 = 0x38;
 /// Holding ticks left (rules) at which the obstacle recovery's steps after the scene fall:
 /// rain, then the train-sound restart one `Task_Tick` before the green signal (which the
-/// rules show at 31). The scene's own sounds come with its creation (the rising edge of
-/// [`Snap::obstacle_scene`]).
+/// rules show at 31). The scene's own sounds arrive as [`RuleEvent::ObstacleSound`].
 const OBSTACLE_RAIN_AT: u32 = 33;
 const OBSTACLE_RESTART_AT: u32 = 32;
 
@@ -221,8 +217,6 @@ pub struct Snap {
     pub eb_ticks: i32,
     pub eb_approach_ticks: i32,
     pub obstacle: i16,
-    /// `0x855ff8 & 0x100`: the obstacle scene (0x41a7b0) is up.
-    pub obstacle_scene: bool,
     pub weather_on: bool,
     pub weather_level: i32,
     /// A sky fade split the loop body ([`shuppatsu_engine::rules::Rules::fade_pending`]).
@@ -271,7 +265,6 @@ impl Default for Snap {
             eb_ticks: 0,
             eb_approach_ticks: 0,
             obstacle: 0,
-            obstacle_scene: false,
             weather_on: false,
             weather_level: 0,
             fade_pending: None,
@@ -319,7 +312,6 @@ impl Snap {
             eb_ticks: r.eb_ticks,
             eb_approach_ticks: r.eb_approach_ticks,
             obstacle: r.obstacle,
-            obstacle_scene: r.obstacle_scene_up(),
             weather_on: r.weather_on(),
             weather_level: r.weather_level,
             fade_pending: r.fade_pending(),
@@ -548,6 +540,14 @@ impl StageSound {
                     self.clock_freeze = CLOCK_FREEZE_TICKS;
                 }
                 RuleEvent::Time { reason, .. } => self.time_message(snd, reason),
+                RuleEvent::ObstacleSound(s) => match s {
+                    SceneSound::Request(code) => snd.request(code),
+                    SceneSound::RequestPitched(code, pitch) => {
+                        snd.request(code);
+                        snd.set_pitch(code, pitch);
+                    }
+                    SceneSound::Release(code) => snd.release(code),
+                },
                 RuleEvent::Script { kind, args } => self.course_event(snd, train, a, kind, args),
                 RuleEvent::SpeedLimit { kmh, .. } => {
                     // 0x40acd0 / 0x40b4a0: kind 4 applies with no limit in force, kind 5 with
@@ -964,13 +964,6 @@ impl StageSound {
         if let Some((ticks, then)) = b.holding() {
             let recovery = matches!(then, AfterHold::Resume | AfterHold::ObstacleCleared);
             if then == AfterHold::ObstacleCleared {
-                if a.obstacle_scene && !b.obstacle_scene {
-                    // 0x41a7b0 (0x41ac10): the scene's creation, after the hold's first
-                    // `Task_Tick`.
-                    snd.request(OBSTACLE_ANIM_POINT);
-                    snd.set_pitch(OBSTACLE_ANIM_POINT, OBSTACLE_ANIM_PITCH);
-                    snd.request(OBSTACLE_ANIM_SOUND);
-                }
                 match ticks {
                     OBSTACLE_RAIN_AT if a.weather_level > 1 && self.rain() => {
                         snd.request(RAIN);

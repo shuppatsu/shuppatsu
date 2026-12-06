@@ -6,7 +6,9 @@
 
 use crate::slots;
 use anyhow::Result;
+use shuppatsu_engine::obstacle_scene::SceneEvent;
 use shuppatsu_engine::rules::{RuleEvent, SignalHud, TimeReason, signal_sprite};
+use shuppatsu_engine::stop_replay::ObstacleOutcome;
 use shuppatsu_formats::exe::Exe;
 use shuppatsu_render::sprites::{Slot, SpriteLayer};
 
@@ -21,6 +23,20 @@ const SLOT_MESSAGE_DIGITS: usize = 0x2a;
 const SLOT_MESSAGE_SECONDS: usize = 0x2d;
 const SLOT_ATS: usize = 0x32;
 const SLOT_POPUP: usize = 0x33;
+/// The obstacle scene's popups (0x41a7b0, 0x41ac50): the outcome caption on slot 0x32 at
+/// `origin + (0xd0 | 0xe0, 0x98)`, blinking every 10 updates, for `samples + 0x3c` ticks after a
+/// 10-update delay: 0x24c (stopped short, x 0xd0), 0x24e (hit), 0x24f (hit fast). After a hit,
+/// tbl 0x3f7 on slot 0x25 at the time-up advice position for 0x3c ticks after 10.
+const SLOT_SCENE: usize = 0x32;
+const SCENE_TBL: [i16; 3] = [0x24c, 0x24e, 0x24f];
+const SCENE_X: [i16; 3] = [0xd0, 0xe0, 0xe0];
+const SCENE_Y: i16 = 0x98;
+const SCENE_EXTRA: i32 = 0x3c;
+const SCENE_DELAY: i32 = 10;
+const SCENE_BLINK: i32 = 10;
+const SLOT_SCENE_HIT: usize = 0x25;
+const TBL_SCENE_HIT: i16 = 0x3f7;
+const SCENE_HIT_TICKS: i32 = 0x3c;
 const SLOT_CHIBI: usize = 0x62;
 const SLOT_TIME_UP: usize = 0x39;
 const SLOT_TIME_UP_ADVICE: usize = 0x3a;
@@ -162,9 +178,12 @@ struct Message {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Popup {
+    slot: usize,
     tbl: i16,
     delay: i32,
     ticks: i32,
+    /// `+0x50`: with a period, the image shows while `(ticks / period)` is odd.
+    blink: i32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -312,6 +331,7 @@ impl Popups {
             RuleEvent::AtsEmergency => self.ats_lamp = 0,
             RuleEvent::SignalsReset => self.ats_lamp = -1,
             RuleEvent::ObstacleStop => self.popup(layer, POPUP_OBSTACLE),
+            RuleEvent::ObstacleScene(e) => self.obstacle_scene(layer, e),
             _ => {}
         }
     }
@@ -336,16 +356,70 @@ impl Popups {
         layer: &mut SpriteLayer,
         (tbl, (dx, dy), ticks, delay): (i16, (i16, i16), i32, i32),
     ) {
-        slots::clear(layer, SLOT_POPUP);
-        slots::place(
-            layer,
-            SLOT_POPUP,
-            self.origin.0 + dx,
-            self.origin.1 + dy,
-            3,
-            4,
-        );
-        self.popups.push(Popup { tbl, delay, ticks });
+        let at = (self.origin.0 + dx, self.origin.1 + dy);
+        self.popup_at(layer, SLOT_POPUP, tbl, at, ticks, delay, 0);
+    }
+
+    /// `Popup(slot, tbl, x, y, pal 4, ticks, delay, blink)` 0x417de0: the slot cleared and
+    /// placed (layer 3, palette 4), the task appended to list 3.
+    #[allow(clippy::too_many_arguments)]
+    fn popup_at(
+        &mut self,
+        layer: &mut SpriteLayer,
+        slot: usize,
+        tbl: i16,
+        (x, y): (i16, i16),
+        ticks: i32,
+        delay: i32,
+        blink: i32,
+    ) {
+        slots::clear(layer, slot);
+        slots::place(layer, slot, x, y, 3, 4);
+        self.popups.push(Popup {
+            slot,
+            tbl,
+            delay,
+            ticks,
+            blink,
+        });
+    }
+
+    /// The obstacle scene's HUD (0x41a7b0, 0x41ac50).
+    fn obstacle_scene(&mut self, layer: &mut SpriteLayer, e: SceneEvent) {
+        match e {
+            SceneEvent::Started { outcome, samples } => {
+                let k = match outcome {
+                    ObstacleOutcome::StoppedShort => 0,
+                    ObstacleOutcome::Hit => 1,
+                    ObstacleOutcome::HitFast => 2,
+                };
+                let at = (self.origin.0 + SCENE_X[k], self.origin.1 + SCENE_Y);
+                let ticks = samples + SCENE_EXTRA;
+                self.popup_at(
+                    layer,
+                    SLOT_SCENE,
+                    SCENE_TBL[k],
+                    at,
+                    ticks,
+                    SCENE_DELAY,
+                    SCENE_BLINK,
+                );
+            }
+            SceneEvent::HitShown => {
+                let at = self.advice_pos;
+                self.popup_at(
+                    layer,
+                    SLOT_SCENE_HIT,
+                    TBL_SCENE_HIT,
+                    at,
+                    SCENE_HIT_TICKS,
+                    SCENE_DELAY,
+                    0,
+                );
+            }
+            // 0x431790(0x32).
+            SceneEvent::Ended => slots::clear(layer, SLOT_SCENE),
+        }
     }
 
     /// `Sign_Show(kind, ticks, distance, blink_distance)` 0x411a00.
@@ -618,13 +692,18 @@ impl Popups {
                 p.delay -= 1;
             } else if p.delay == 0 {
                 p.delay = -1;
-                slots::image(layer, SLOT_POPUP, p.tbl);
-            } else if p.ticks < 0 {
-                // Destructor 0x417f00.
-                slots::clear(layer, SLOT_POPUP);
-                self.popups.remove(i);
-                continue;
+                slots::image(layer, p.slot, p.tbl);
             } else {
+                if p.blink != 0 {
+                    let shown = (p.ticks / p.blink) & 1 != 0;
+                    slots::image(layer, p.slot, if shown { p.tbl } else { -1 });
+                }
+                if p.ticks < 0 {
+                    // Destructor 0x417f00.
+                    slots::clear(layer, p.slot);
+                    self.popups.remove(i);
+                    continue;
+                }
                 p.ticks -= 1;
             }
             i += 1;

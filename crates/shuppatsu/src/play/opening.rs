@@ -642,14 +642,31 @@ fn flash_frame(f: &[i16], c: i32) -> (i16, u8) {
 
 impl Play {
     /// A 3D view of its own (the bonus game's set, the opening's studio), if one is up.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn custom_view(
         drive: &shuppatsu_engine::drive::Drive,
         opening: Option<&Opening>,
+        scene_tables: (
+            &shuppatsu_formats::result_camera::ResultTables,
+            &shuppatsu_formats::traffic::TrainModels,
+        ),
         library: &PartLibrary,
         frame: &mut FrameGeometry,
         fx: &mut EffectGeometry,
         aspect: f32,
+        alpha: f32,
     ) -> Option<CustomView> {
+        let (tables, models) = scene_tables;
+        if let Some(camera) =
+            Self::obstacle_compose(drive, tables, models, library, frame, fx, alpha)
+        {
+            return Some(CustomView {
+                camera,
+                fov_tenths: shuppatsu_engine::obstacle_scene::FOV_TENTHS,
+                full_screen: false,
+                window: None,
+            });
+        }
         if let Some(camera) = Self::bonus_compose(drive, library, frame, fx) {
             return Some(CustomView {
                 camera,
@@ -679,10 +696,12 @@ impl Play {
                 let custom = Self::custom_view(
                     &self.drive,
                     self.opening.as_ref(),
+                    (&self.tables.result, &self.tables.stages.train_models),
                     &self.scene.library,
                     &mut frame,
                     &mut fx,
                     w as f32 / h as f32,
+                    1.0,
                 );
                 let sub = custom.as_ref().and_then(|v| {
                     let win = v.window?;
