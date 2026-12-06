@@ -424,7 +424,7 @@ impl App {
         for &c in sfx {
             match c {
                 Sfx::Play(code) if ungated => s.request_ungated(code),
-                Sfx::Play(code) => s.request(code),
+                Sfx::Play(code) | Sfx::PlayBetweenTicks(code) => s.request(code),
                 Sfx::Stop(code) => s.release(code),
             }
         }

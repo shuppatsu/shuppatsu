@@ -46,12 +46,19 @@ pub struct Sound {
     /// Debug aid `SHUPPATSU_SOUND_LOG=<file>`: every mixer command, one line per tick
     /// ([`Sound::log_tick`]; compared with an oracle trace by `shuppatsu-tools trace-sound`).
     log: Option<CommandLog>,
+    /// Every mixer command since the last [`Sound::take_recorded`], when
+    /// [`Sound::record_commands`] asked for it (the oracle tests compare them with traces).
+    recorded: Option<Vec<shuppatsu_audio::mixer::Command>>,
+    /// [`Sound::flush`] is sending commands between two ticks: the sequencer's step
+    /// ([`Sound::frame`]) or [`Sound::request_between_ticks`].
+    sequencer_flush: bool,
 }
 
 /// The commands sent since the last [`Sound::log_tick`], and the file they go to.
 struct CommandLog {
     out: std::io::BufWriter<std::fs::File>,
-    pending: Vec<shuppatsu_audio::mixer::Command>,
+    /// The commands, each with whether the sequencer's step sent it.
+    pending: Vec<(shuppatsu_audio::mixer::Command, bool)>,
 }
 
 impl CommandLog {
@@ -131,6 +138,8 @@ impl Sound {
             stage: None,
             jolts: 0,
             log: CommandLog::from_env(),
+            recorded: None,
+            sequencer_flush: false,
         }))
     }
 
@@ -148,6 +157,8 @@ impl Sound {
             stage: None,
             jolts: 0,
             log: CommandLog::from_env(),
+            recorded: None,
+            sequencer_flush: false,
         })
     }
 
@@ -252,8 +263,17 @@ impl Sound {
 
     /// A menu tick: the sequencer runs (jingles), then flush.
     pub fn menu_frame(&mut self) {
-        self.snd.frame();
+        self.frame();
+    }
+
+    /// The sequencer's step at the end of a tick, flushed apart from the tick's other commands
+    /// so the command log can mark it (the original runs it at the start of the next frame).
+    fn frame(&mut self) {
         self.flush();
+        self.snd.frame();
+        self.sequencer_flush = true;
+        self.flush();
+        self.sequencer_flush = false;
     }
 
     /// The rule events of this tick ([`shuppatsu_engine::drive::DriveTick::events`]). Call before
@@ -286,8 +306,7 @@ impl Sound {
         if drive.demo_counter().is_none() && drive.train_driving() {
             self.jolts = self.jolts.saturating_add(clicks);
         }
-        self.snd.frame();
-        self.flush();
+        self.frame();
     }
 
     /// `Drive::finish_station` returned a game over (0x40d340 creates the time-up popup).
@@ -317,6 +336,15 @@ impl Sound {
         if let Some(out) = &self.out {
             out.set_stream(stream);
         }
+    }
+
+    /// [`Sound::request`] for a sound the original posts between two `Task_Tick`s (from the
+    /// stage coroutine): the same instant, marked like the sequencer's step in the command log.
+    pub fn request_between_ticks(&mut self, code: u16) {
+        self.snd.request(code);
+        self.sequencer_flush = true;
+        self.flush();
+        self.sequencer_flush = false;
     }
 
     /// Releases a looping sound code.
@@ -356,7 +384,9 @@ impl Sound {
 
     /// Writes the commands of the tick that ended as one line of the command log: the global
     /// tick after it, the drive's tick count, then `P<code>` play, `R<code>` release, `S<code>=<p>`
-    /// pitch, `V<code>=<v>` volume, `X` stop all, `H`/`U` pause and resume (codes in hex).
+    /// pitch, `V<code>=<v>` volume, `X` stop all, `H`/`U` pause and resume (codes in hex); a
+    /// leading `q` marks a command posted between this tick and the next (the sequencer's step,
+    /// [`Sound::request_between_ticks`]), which the oracle logs with the next row.
     pub fn log_tick(&mut self, global_tick: u32, drive_tick: u64) {
         use shuppatsu_audio::mixer::Command as C;
         use std::fmt::Write as _;
@@ -365,23 +395,47 @@ impl Sound {
             return;
         };
         let mut line = format!("{global_tick} {drive_tick}");
-        for c in log.pending.drain(..) {
+        for (c, seq) in log.pending.drain(..) {
+            if seq {
+                line.push_str(" q");
+            } else {
+                line.push(' ');
+            }
             let _ = match c {
-                C::Play(k) => write!(line, " P{k:x}"),
-                C::Release(k) => write!(line, " R{k:x}"),
-                C::StopAll => write!(line, " X"),
-                C::SetPitch(k, p) => write!(line, " S{k:x}={p}"),
-                C::SetVolume(k, v) => write!(line, " V{k:x}={v}"),
-                C::Pause(on) => write!(line, " {}", if on { "H" } else { "U" }),
+                C::Play(k) => write!(line, "P{k:x}"),
+                C::Release(k) => write!(line, "R{k:x}"),
+                C::StopAll => write!(line, "X"),
+                C::SetPitch(k, p) => write!(line, "S{k:x}={p}"),
+                C::SetVolume(k, v) => write!(line, "V{k:x}={v}"),
+                C::Pause(on) => write!(line, "{}", if on { "H" } else { "U" }),
             };
         }
         let _ = writeln!(log.out, "{line}");
     }
 
+    /// From now on, keep every mixer command for [`Sound::take_recorded`].
+    #[cfg(test)]
+    pub fn record_commands(&mut self) {
+        self.recorded = Some(Vec::new());
+    }
+
+    /// The commands kept since the last call ([`Sound::record_commands`]).
+    #[cfg(test)]
+    pub fn take_recorded(&mut self) -> Vec<shuppatsu_audio::mixer::Command> {
+        self.recorded
+            .as_mut()
+            .map(std::mem::take)
+            .unwrap_or_default()
+    }
+
     fn flush(&mut self) {
         let commands = self.snd.take_commands();
         if let Some(log) = self.log.as_mut() {
-            log.pending.extend(commands.iter().copied());
+            let seq = self.sequencer_flush;
+            log.pending.extend(commands.iter().map(|&c| (c, seq)));
+        }
+        if let Some(r) = self.recorded.as_mut() {
+            r.extend(commands.iter().copied());
         }
         let Some(out) = self.out.as_mut() else {
             return;

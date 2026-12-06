@@ -184,7 +184,9 @@ impl StationResultScreen {
         } else {
             SND_RESULT
         };
-        sfx.push(Sfx::Play(opening_sound));
+        // The stage coroutine creates the screen before the next `Task_Tick` (oracle
+        // stage4-voices: 0x2d on the row where 0x855ff8 gains 0x40).
+        sfx.push(Sfx::PlayBetweenTicks(opening_sound));
         Self {
             defs,
             countdown: COUNTDOWN,
@@ -557,7 +559,7 @@ mod tests {
     fn opening_and_counting_sounds() {
         let mut sfx = Vec::new();
         let mut s = StationResultScreen::new(defs(), base(), &mut sfx);
-        assert_eq!(sfx, [Sfx::Play(SND_RESULT)]);
+        assert_eq!(sfx, [Sfx::PlayBetweenTicks(SND_RESULT)]);
         sfx.clear();
         for _ in 0..6 {
             s.tick(&NONE, 50, &mut sfx);
@@ -586,7 +588,7 @@ mod tests {
         };
         let mut sfx = Vec::new();
         let mut s = StationResultScreen::new(defs(), input, &mut sfx);
-        assert_eq!(sfx, [Sfx::Play(SND_PERFECT)]);
+        assert_eq!(sfx, [Sfx::PlayBetweenTicks(SND_PERFECT)]);
         for _ in 0..97 {
             s.tick(&NONE, 50, &mut sfx);
         }

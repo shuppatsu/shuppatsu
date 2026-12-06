@@ -107,6 +107,10 @@ impl MenuInput {
 pub enum Sfx {
     Play(u16),
     Stop(u16),
+    /// Played by a screen the stage coroutine creates before the next `Task_Tick` (the
+    /// station result, 0x413d90): heard at the same instant as [`Sfx::Play`] after this tick,
+    /// but the oracle logs it with the next tick's row, so the command log marks it so.
+    PlayBetweenTicks(u16),
 }
 
 /// The sprite slots one screen owns, set through the original's slot calls; drawn every tick.

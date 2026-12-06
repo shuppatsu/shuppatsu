@@ -2038,6 +2038,7 @@ impl Play {
                 // Dialog clicks bypass the pause gate (menus.md §1.4).
                 Sfx::Play(code) if paused => s.request_ungated(code),
                 Sfx::Play(code) => s.request(code),
+                Sfx::PlayBetweenTicks(code) => s.request_between_ticks(code),
                 Sfx::Stop(code) => s.release(code),
             }
         }
@@ -2690,6 +2691,67 @@ mod tests {
     /// them also compare the letterbox mask edges (`0x486166`, `0x486ec6`) and the first credit
     /// slot's tilemap (slot 0x6e), with the credits as sprites (Japanese, so no one-line roll).
     /// Needs `SHUPPATSU_DATA_DIR` and `SHUPPATSU_TRACE_DIR`.
+    /// The voices of a scene trace (`voice0..9`, the sound thread's voices after each row),
+    /// if logged.
+    fn trace_voices(header: &[&str], rows: &[Vec<&str>]) -> Option<Vec<[u16; 10]>> {
+        let cols: Vec<usize> = (0..10)
+            .map(|i| header.iter().position(|h| *h == format!("voice{i}")))
+            .collect::<Option<_>>()?;
+        Some(
+            rows.iter()
+                .map(|v| std::array::from_fn(|i| v[cols[i]].parse().unwrap_or(0)))
+                .collect(),
+        )
+    }
+
+    /// The sound starts of a scene against the original's voices, as `shuppatsu-tools
+    /// trace-sound` compares a stage: every code that newly sounds on a row (the row before
+    /// the first: `before`) must be played by the port on that row, and every other play of
+    /// the port must restart a code that sounds. A play the same row releases is none; the AI
+    /// cars' draw-step sound 0x33 is left out (the original skips late frames). Returns the
+    /// differences.
+    fn voice_differences(
+        before: [u16; 10],
+        oracle: &[[u16; 10]],
+        port: &[Vec<shuppatsu_audio::mixer::Command>],
+    ) -> Vec<String> {
+        use shuppatsu_audio::mixer::Command;
+        const DRAW_STEP: u16 = 0x33;
+        let mut out = Vec::new();
+        let mut prev = before;
+        for (i, (v, cmds)) in oracle.iter().zip(port).enumerate() {
+            let mut plays: Vec<u16> = Vec::new();
+            for c in cmds {
+                match *c {
+                    Command::Play(k) => plays.push(k),
+                    Command::Release(k) => plays.retain(|&p| p != k),
+                    _ => {}
+                }
+            }
+            let sounding = |c: u16| prev.contains(&c) || v.contains(&c);
+            for (k, &code) in v.iter().enumerate() {
+                if code == 0 || code == prev[k] || code == DRAW_STEP {
+                    continue;
+                }
+                match plays.iter().position(|&p| p == code) {
+                    Some(at) => {
+                        plays.remove(at);
+                    }
+                    None => out.push(format!("row {i}: {code:#x} started, not played")),
+                }
+            }
+            for p in plays {
+                if p != DRAW_STEP && !sounding(p) {
+                    out.push(format!("row {i}: {p:#x} played, starts nothing"));
+                }
+            }
+            prev = *v;
+        }
+        out
+    }
+
+    /// The endings' camera, masks and credits, and their sound starts where the trace logs
+    /// the voices (the rows before the ending are silent: the results end with a stop-all).
     #[test]
     fn endings_match_the_oracle() {
         /// Heading bits, track point, and (mask top, mask bottom, credit tilemap) if logged.
@@ -2715,6 +2777,8 @@ mod tests {
             let text = std::fs::read_to_string(&path).unwrap();
             let mut lines = text.lines();
             let header: Vec<&str> = lines.next().unwrap().split(',').collect();
+            let fields: Vec<Vec<&str>> = lines.clone().map(|l| l.split(',').collect()).collect();
+            let voices = trace_voices(&header, &fields);
             let col = |n: &str| header.iter().position(|h| *h == n);
             let (heading, point) = (col("heading").unwrap(), col("engine_index").unwrap());
             let screen = col("mask_top")
@@ -2745,10 +2809,24 @@ mod tests {
             ) else {
                 return;
             };
+            if voices.is_some() {
+                let exe_bytes = play.data.exe().unwrap();
+                let exe = Exe::parse(&exe_bytes).unwrap();
+                let mut sound = crate::sound::Sound::silent(&exe).unwrap();
+                sound.record_commands();
+                play.sound = Some(sound);
+            }
             play.start_ending(Some(full)).unwrap();
+            let mut port = Vec::new();
             for (i, &(h, p, s)) in rows.iter().enumerate() {
                 assert!(!play.ending.as_ref().unwrap().done, "{name}: ended at {i}");
                 play.ending_tick().unwrap();
+                port.push(
+                    play.sound
+                        .as_mut()
+                        .map(|s| s.take_recorded())
+                        .unwrap_or_default(),
+                );
                 let d = &play.drive;
                 assert_eq!(
                     (d.heading().to_bits(), d.pos().engine_index),
@@ -2771,10 +2849,17 @@ mod tests {
                 "{name}: still running after {} updates",
                 rows.len()
             );
-            let what = if rows.first().is_some_and(|r| r.2.is_some()) {
-                "camera, masks and credits"
-            } else {
-                "camera"
+            if let Some(v) = &voices {
+                let d = voice_differences([0; 10], v, &port);
+                assert!(d.is_empty(), "{name}: sound starts differ: {d:#?}");
+            }
+            let what = match (
+                rows.first().is_some_and(|r| r.2.is_some()),
+                voices.is_some(),
+            ) {
+                (true, true) => "camera, masks, credits and sound starts",
+                (true, false) => "camera, masks and credits",
+                _ => "camera",
             };
             eprintln!("{name}: {} updates match ({what})", rows.len());
         }
