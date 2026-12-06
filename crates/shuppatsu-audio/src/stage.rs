@@ -241,6 +241,8 @@ pub struct Snap {
     pub decel_prev_tick: f32,
     pub early_ticks: i32,
     pub stats: [i32; STAT_COUNT],
+    /// `Rules::slam_reactions`.
+    pub slam_reactions: u32,
     pub continues: i32,
     pub remaining_s: i32,
     /// The coupling minigame's `0x84c0f8 = 1` ([`shuppatsu_engine::coupling::Coupling::bottom_band`]).
@@ -285,6 +287,7 @@ impl Default for Snap {
             decel_prev_tick: 0.0,
             early_ticks: 0,
             stats: [0; STAT_COUNT],
+            slam_reactions: 0,
             continues: 0,
             remaining_s: 60,
             bottom_band: false,
@@ -335,6 +338,7 @@ impl Snap {
             decel_prev_tick: t.decel_prev_tick,
             early_ticks: r.early_ticks,
             stats: r.stats,
+            slam_reactions: r.slam_reactions,
             continues: r.continues,
             remaining_s: r.remaining_s,
             bottom_band: r
@@ -356,7 +360,7 @@ impl Snap {
             eb_ticks: self.eb_ticks,
             eb_approach_ticks: self.eb_approach_ticks,
             obstacle: self.obstacle,
-            slams: self.stats[11],
+            slams: self.slam_reactions,
             final_station: self.final_station,
         }
     }

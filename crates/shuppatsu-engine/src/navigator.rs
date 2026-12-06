@@ -74,8 +74,6 @@ const EB_HELD_TICKS: i32 = 0x28;
 const EB_APPROACH_TICKS: i32 = 0x14;
 /// Approach state `0x856d9a` 4: the stop is overrun (0x40c4e0).
 const APPROACH_OVERRUN: i16 = 4;
-/// Statistic 11 counts notch slams (0x422c20, `0x40dd60(0xb, 2)`).
-const STAT_SLAM: usize = 11;
 
 /// One frame: the tilemap and how many updates it stays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -439,7 +437,7 @@ pub struct NaviState {
     pub eb_ticks: i32,
     pub eb_approach_ticks: i32,
     pub obstacle: i16,
-    pub slams: i32,
+    pub slams: u32,
     pub final_station: bool,
 }
 
@@ -474,7 +472,7 @@ impl NaviState {
             eb_ticks: r.eb_ticks,
             eb_approach_ticks: r.eb_approach_ticks,
             obstacle: r.obstacle,
-            slams: r.stats[STAT_SLAM],
+            slams: r.slam_reactions,
             final_station: r.final_station,
         }
     }

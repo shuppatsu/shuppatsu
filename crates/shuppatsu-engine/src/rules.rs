@@ -1298,6 +1298,10 @@ pub struct Rules {
     /// Statistics since the last continue (`0x857020`) and for the run (`0x857050`).
     pub stats: [i32; STAT_COUNT],
     pub stats_total: [i32; STAT_COUNT],
+    /// Notch slams that start the navigator's reaction (`NaviAnim(0x45adde[stage])`, 0x4234d0
+    /// and 0x42352e). Counted apart from statistic 11: 0x40dd60 skips the statistics on
+    /// stage 2's leg 0x18, the animation still plays (oracle stage2-coupled-voices).
+    pub slam_reactions: u32,
     /// Continues used (`0x8570b8`).
     pub continues: i32,
     /// The signal blocks still have to be built for the segment (0x40b970 runs in the segment
@@ -1490,6 +1494,7 @@ impl Rules {
             stops: 0,
             stats: [0; STAT_COUNT],
             stats_total: [0; STAT_COUNT],
+            slam_reactions: 0,
             continues: 0,
             marks: vec![0; stations],
             arrivals: vec![(0, 999_999); stations],
@@ -1966,6 +1971,9 @@ impl Rules {
             {
                 self.jolt_cooldown = 0;
                 self.stat(11, 2);
+                if !t.coasting {
+                    self.slam_reactions += 1;
+                }
             }
             if !t.coasting
                 && t.brake_applied == 8
@@ -1975,6 +1983,7 @@ impl Rules {
             {
                 self.jolt_cooldown = 0;
                 self.stat(11, 2);
+                self.slam_reactions += 1;
             }
         }
         // Accelerating through 95 % of the top speed.
