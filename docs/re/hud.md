@@ -1052,7 +1052,7 @@ sprite or a rect-layer fan; it is the first thing the drive task draws:
    late/early advice fire once per leg (`Train::leg_marker`, `Rules::advice_hints`).
 8. ~~The signal display model from the code alone~~: confirmed by the oracle on 56 traces
    (§3.9, 2026-12-04). `0x856d30` itself is still not logged; the slot's tilemap is.
-9. `NaviAnim(0)` (which hides the signal at the obstacle start) does nothing when
+9. ~~`NaviAnim(0)` under the bottom band~~: resolved. `NaviAnim(0)` (which hides the signal at the obstacle start) does nothing when
    `0x84c0f8 == 1`. The flag is the 3D bottom band (§3.16: the coupling minigame, the
    opening's phase E, the endings), so neither the signal hide nor the navigator reactions
    (§3.17 creation) happen during the minigame. The port skips the reactions under the band

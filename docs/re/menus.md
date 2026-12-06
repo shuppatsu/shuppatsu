@@ -1233,8 +1233,10 @@ Evidence: unit tests `screens::ranking::tests::timeout_filters_and_commits`,
 9. ~~Whether the name-entry art leaves the 3D view undimmed~~: resolved, there is no 3D view
    after the run (§11.4); 0x428990(0x70, 0x7070) is the grey clear colour of the ranking page
    and the records viewer (§11.2, §5).
-10. Whether the A-button/horn end of the ranking page and the confirm of the name entry can
-    collide with a key still held from the report card (both read edges, so probably not).
+10. ~~A key held from the report card~~: resolved, no collision. The report card's skip
+    (0x414bad), the name entry's take (0x41f291) and the ranking page's A/horn end (0x41f133)
+    all read the pressed-this-frame word `0x48c42c`, so a held key never fires twice.
+    **confirmed** (disassembly)
 5. Resolved for everything with a track camera or a logged slot: the demo drives (§2.4),
    both endings with their masks and credits (§12.2), the opening's route phase (§2.3) and
    the bonus game (§12.1) are confirmed by the oracle. Still from code only: the credit
