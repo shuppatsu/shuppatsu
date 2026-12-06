@@ -70,6 +70,9 @@ pub struct Observation {
     /// The time-up popup (0x4158b0) is still running: `Stage_Run` waits on its phase flag 0x400
     /// before opening the continue screen (0x4080d0, the loop before 0x415ab0).
     pub time_up_running: bool,
+    /// Extra `Task_Tick`s before the station result (`Drive::arrival_wait`: stage 6's extra
+    /// section ending at the arrival).
+    pub result_wait: u32,
     /// The run is being recorded ([`crate::replay`]): whether a cleared run without a continue
     /// asks 運転を記録しますか? (a replay of the stage is already stored), `None` when nothing
     /// is recorded.
@@ -311,7 +314,7 @@ impl StageFlow {
                     DrivePhase::GameOver => *game_over += 1,
                     _ => (*arrived, *game_over) = (0, 0),
                 }
-                if *arrived == RESULT_AFTER_ARRIVED_TICKS {
+                if *arrived == RESULT_AFTER_ARRIVED_TICKS + obs.result_wait {
                     let s = StationResultScreen::new(self.defs.result.clone(), obs.result, sfx);
                     self.state = State::Result(Box::new(s));
                 } else if *game_over >= CONTINUE_AFTER_GAME_OVER_TICKS && !obs.time_up_running {
@@ -654,6 +657,7 @@ mod tests {
             stage: 1,
             stage_kind: 1,
             time_up_running: false,
+            result_wait: 0,
             replay_ask: None,
         }
     }

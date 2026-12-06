@@ -1824,6 +1824,7 @@ impl Play {
             stage,
             stage_kind: r.stage_rank(),
             time_up_running: self.cab.time_up_running(),
+            result_wait: self.drive.arrival_wait(),
             replay_ask: matches!(self.replay, Some(crate::replay::Session::Record(_)))
                 .then(|| self.replay_ask()),
         }

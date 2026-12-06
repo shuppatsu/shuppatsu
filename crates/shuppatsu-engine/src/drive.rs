@@ -166,6 +166,8 @@ const GAME_OVER_DRAIN_TICKS: u32 = 0x14;
 /// after the rules reached [`Phase::Arrived`] (`Task_Tick` at 0x408588 and 0x408685).
 /// Oracle: stops-drive.csv rows 4171 / 8028.
 const ARRIVAL_ODOMETER_TICK: u32 = 2;
+/// `0x425490(0x28)` at 0x4086ef: the `Task_Tick`s of the extra section's end at an arrival.
+const EXTRA_SECTION_EXIT_TICKS: u32 = 0x28;
 /// Track sound class of a tunnel (0x857202 == 3, 0x407c10 / 0x40c4e0).
 const TUNNEL_CLASS: i16 = 3;
 /// The track sound lookup probes the point this far ahead of the camera point (0x407c10).
@@ -251,10 +253,13 @@ pub struct Drive {
     bonus_saved_vehicle: Option<u32>,
     bonus_horn: bool,
     /// Ticks until stage 6's switch to the extra section (traffic mask state 2 and
-    /// `0x855ff8 |= 0x2000000`): 0x4080d0 switches after the `Task_Tick` in which the game
-    /// task ends, the tick after the last update (oracle: stage 6 played back from a replay).|= 0x2000000`): the game task ends in the tick after its last update, and
+    /// `0x855ff8 |= 0x2000000`): the game task ends in the tick after its last update, and
     /// 0x4080d0 switches after that `Task_Tick` (oracle: stage 6 played back from a replay).
     extra_section_in: Option<u8>,
+    /// The `Task_Tick`s 0x4080d0 runs after an arrival before the station result besides the
+    /// usual ones: one out of the coupling minigame, plus [`EXTRA_SECTION_EXIT_TICKS`] when
+    /// the extra section ends there.
+    arrival_wait: u32,
     /// The brake load `0x857084` is 0 rather than the row's: the bonus game's physics task
     /// (0x4240d0) clears it, and only the next set-up (0x40d340, 0x40d620, 0x40d930) sets it
     /// again from the timetable row.
@@ -359,6 +364,7 @@ impl Drive {
             bonus_saved_vehicle: None,
             bonus_horn: false,
             extra_section_in: None,
+            arrival_wait: 0,
             brake_load_cleared: false,
             brake_load_clear_in: None,
             sky_fade: None,
@@ -806,6 +812,13 @@ impl Drive {
     /// restores before its weather test (see [`crate::rules::Rules::replay_station_ticks`]).
     pub fn set_replay_station_ticks(&mut self, ticks: Option<Vec<Option<u32>>>) {
         self.rules.replay_station_ticks = ticks;
+    }
+
+    /// The `Task_Tick`s the arrival waits before the station result besides the usual ones
+    /// (after the coupling minigame; stage 6's extra section ending there, 0x4086d3); valid
+    /// in [`DrivePhase::Arrived`] from its second tick.
+    pub fn arrival_wait(&self) -> u32 {
+        self.arrival_wait
     }
 
     /// The station result (0x413d90's deductions) and the move on (0x40d340). Call once in
@@ -1257,6 +1270,7 @@ impl Drive {
         let points = self.route.stops[stop + 1] as f64 - self.route.stops[stop] as f64;
         self.units_to_stop = (points * f64::from(UNITS_PER_POINT)) as f32;
         self.arrived_ticks = 0;
+        self.arrival_wait = 0;
         self.odometer_settled = false;
         self.step = Step::Run;
 
@@ -1299,16 +1313,25 @@ impl Drive {
                 if self.arrived_ticks == 1 {
                     self.rules.leave_driving_loop();
                 }
-                if self.arrived_ticks
-                    == ARRIVAL_ODOMETER_TICK + u32::from(self.rules.coupled_arrival)
-                {
+                // Out of the coupling minigame the arrival's steps come one `Task_Tick` later
+                // (oracle stage18-coupling: the odometer; stage18-voices: the station result).
+                let coupled = u32::from(self.rules.coupled_arrival);
+                if self.arrived_ticks == ARRIVAL_ODOMETER_TICK + coupled {
                     self.settle_odometer();
                     self.rules.coupled_arrival = false;
-                }
-                if self.arrived_ticks == ARRIVAL_ODOMETER_TICK {
                     // Task list 5 is cleared right after (0x4080d0).
                     self.traffic.clear();
                     self.rules.clear_overlay_tasks();
+                    // Two `Task_Tick`s later 0x4080d0 leaves the extra section (0x4086d3):
+                    // the stage's own parts sets again, 40 more `Task_Tick`s, the bit cleared,
+                    // then the station result (oracle stage6-voices: its final result 40 ticks
+                    // after the other stages').
+                    let section = if std::mem::take(&mut self.rules.extra_section) {
+                        EXTRA_SECTION_EXIT_TICKS
+                    } else {
+                        0
+                    };
+                    self.arrival_wait = coupled + section;
                 }
             }
             _ => {}
