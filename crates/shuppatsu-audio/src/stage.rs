@@ -1023,6 +1023,17 @@ impl StageSound {
     }
 
     /// 0x40ddb0: the advice voice of the time-up popup, from the last statistic category.
+    /// The station flow ran out of time (0x40d340 at 0x40d480): the time-up popup is created
+    /// between two ticks, without the driving game over's stop and 20-tick drain. Its
+    /// updates start with the next tick, whose `task_part` already counts the timers down, so
+    /// they are one shorter than [`Self::leave_loop`]'s (set inside the creating tick).
+    pub fn station_time_up(&mut self, a: &Snap) {
+        let voice = self.time_up_voice(a);
+        self.depart_voice_pending = false;
+        self.after(TIME_UP_BUZZER_UPDATE - 1, Timed::Request(BUZZER));
+        self.after(TIME_UP_VOICE_UPDATE - 1, Timed::Request(voice));
+    }
+
     fn time_up_voice(&self, a: &Snap) -> u16 {
         let cause = if a.stats[2] > 1 { 2 } else { self.last_stat };
         match cause {
@@ -1200,6 +1211,13 @@ impl StageDriver {
     /// [`StageDriver::after_tick`] of the same tick.
     pub fn events(&mut self, events: &[RuleEvent]) {
         self.events.extend_from_slice(events);
+    }
+
+    /// `Drive::finish_station` returned a game over: the time-up popup's buzzer and advice
+    /// voice ([`StageSound::station_time_up`]). Call between the two ticks, as the game calls
+    /// `finish_station`.
+    pub fn station_game_over(&mut self, drive: &Drive) {
+        self.stage.station_time_up(&Snap::of(drive));
     }
 
     /// After one simulation tick: loop-body sounds, train sounds, task sounds and the AI

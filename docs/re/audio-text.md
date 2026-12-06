@@ -729,8 +729,8 @@ columns.
   (0xa7, 0xbd, 0x157–0x169) land exactly.
 * Result-screen sounds (0x2d, 0x23, 0x18, screens/result.rs) are the game's screens', not the
   stage's, and are not compared.
-* Status 2026-12-06 (the three stage-12 obstacle traces): 1 496 of 1 512 compared starts on
-  the original's row. The rest are open questions 17–20.
+* Status 2026-12-06 (the three stage-12 obstacle traces): 1 498 of 1 512 compared starts on
+  the original's row. The rest are open questions 18–20.
 
 ## Open questions
 
@@ -784,11 +784,11 @@ columns.
     hud.md §3.9); the departure task's signal and hints wait a tick.
 16. ~~Passing-train and AI-train sounds~~: modelled, see traffic.md §5 (codes 0x33, 0x1028, and
     8 / 1 + 4 for the scripted recovery's passing train).
-17. A game over at a station's result (time ran out while the result counted down): the
-    original shows the time-up popup (flag 0x400) with the buzzer 0x11 36 rows and the advice
-    voice (0xf6 in the trace) 56 rows after it; the port's flow (`station_finished` →
-    continue wait) shows neither, since its time-up popup and sounds only follow a game over
-    while driving. Evidence: stage12-hook-obstacle-hit-cam rows 22942 / 22977 / 22997.
+17. ~~A game over at a station's result~~: resolved. 0x40d340 creates the time-up popup itself
+    (0x40d480, between two ticks, no stop-all or 20-tick drain), and the stage loop waits on
+    `0x855ff8 & 0x400` (0x4087a1) before the continue screen. Buzzer and voice land on the
+    original's rows (hit-cam 22977 / 22997); flags in stage14-timeout agree (popup 150 rows,
+    then the continue).
 18. The passing train after the obstacle scene: the original's first 0x33 is 6 rows before the
     port's (hit-cam row 11389 vs 11395) though the drive replay is exact; the passing-sound
     trigger (traffic.md §5) after the hold is off. Also one 0x33 missing at row 20893.

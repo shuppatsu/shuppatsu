@@ -335,10 +335,6 @@ mod tests {
     /// Differences still open (docs/re/audio-text.md §10.11): (kind, code, at most per trace).
     /// Anything else, or more of these, fails.
     const KNOWN: &[(&str, u16, usize)] = &[
-        // Time ran out during a station result: the original shows the time-up popup with its
-        // buzzer and advice voice; the port's flow goes to the continue wait without them.
-        ("missing", 0x11, 1),
-        ("missing", 0xf6, 1),
         // The passing train after the obstacle scene: its first car's sound 6 ticks earlier in
         // the original; the slots then disagree for a few cars.
         ("missing", 0x33, 3),

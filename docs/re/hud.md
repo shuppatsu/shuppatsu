@@ -82,7 +82,7 @@ shake offset (signed bytes `0x856358`/`0x856359`) is added unless `0x855ffc & 0x
 | `Popup` 0x417de0 → 0x417e80 | 3 | various | generic timed sprite: `(slot, tbl, x, y, pal, duration, delay, blink)` | confirmed |
 | `AtsLamp` task 0x417d10 | 3 | 0x40f7e0 via 0x417cc0 | "ATS作動" / "ATS確認", slot 0x32 | confirmed |
 | `Cab_Overlay` 0x434fd0 | — | `Frame_End` every drawn frame | speedometer (slot 0x81 + needle) and cab-signal lamp (slot 0x82) | confirmed |
-| `TimeUp_Update` 0x4159c0 | 3 | 0x4158b0 at game over | "時間切れ" slide-in and advice | confirmed |
+| `TimeUp_Update` 0x4159c0 | 3 | 0x4158b0 at game over (driving, or 0x40d340 at a station result) | "時間切れ" slide-in and advice | confirmed |
 
 The task framework is in main-loop.md §2. All HUD tasks are in list 3, so they update after the
 rule functions of the same tick and before the render task draws (main-loop.md §2,
@@ -680,7 +680,7 @@ more after the wait ends (`0x829d18`), else slot 0x81 is cleared.
 |---|---|---|---|---|
 | 全区間走破 ALL ROUND CLEAR | 0x40a0a0 (final station) | 0x33, (184, 172), 0x20f | delay 10, 100 ticks, sound 0x19b; plus `0x4113e0`: slot 0x62 at (16, 313) 0x459 for 50 ticks then 0x45a (乗務完了 chibi) to tick 100 | confirmed |
 | 非常ブレーキ使え | course event 8 (obstacle) | 0x33, (192, 168), 0x24b | delay 10, 90 ticks, bell 0xb | confirmed |
-| 時間切れ (time up) | `TimeUp` 0x4158b0 / 0x4159c0 | 0x39, placed at (640, 244) at creation, then at `origin + (0x40 + p, 0xcc)` with `p` = 0x200 − 10 per update while `p > 0xa8`, i.e. x 566 → **226** (correction: not 232) at y 204, 0x252; at update 56 (counter 0x37) an advice sprite 0x3f2..0x3fe at (304, 344) (0x466ee8 / 0x466ef8) chosen by the failure cause `0x856d84` (0x40ddb0) with voice 0xea..0xfc | 151 updates (counter > 0x95 ends); sound 0x11 at tick 35; created after the 20 `Task_Tick`s that follow the game over; 0x4080d0 then loops `Task_Tick` until it ends (`0x855ff8 & 0x400`) before the continue screen | confirmed (cause meanings: guess) |
+| 時間切れ (time up) | `TimeUp` 0x4158b0 / 0x4159c0 | 0x39, placed at (640, 244) at creation, then at `origin + (0x40 + p, 0xcc)` with `p` = 0x200 − 10 per update while `p > 0xa8`, i.e. x 566 → **226** (correction: not 232) at y 204, 0x252; at update 56 (counter 0x37) an advice sprite 0x3f2..0x3fe at (304, 344) (0x466ee8 / 0x466ef8) chosen by the failure cause `0x856d84` (0x40ddb0) with voice 0xea..0xfc | 151 updates (counter > 0x95 ends); sound 0x11 at tick 35; created after the 20 `Task_Tick`s that follow a game over while driving, or by 0x40d340 itself (0x40d480, between two ticks) when the time runs out at a station result (oracle stage12-hook-obstacle-hit-cam row 22942, stage14-timeout row 12322); 0x4080d0 then loops `Task_Tick` until it ends (`0x855ff8 & 0x400`) before the continue screen | confirmed (cause meanings: guess) |
 | Coupling minigame captions | 0x4093c0 | 0x33, 0x2d8 ボーナスゲーム / 0x2d9 時間内に衝撃なく列車を連結せよ, positions 0x459190 / 0x4591b0 tables | 70 / 80 ticks | confirmed |
 | E3 coupling-ready animation | course event 23, 0x411240 | 0x61, 0x163..0x166 (E3 併合準備), palette 4 entries 0xb0.. from 0x463700 | anim table 0x46622c (60, 3, 3, 100 updates after 5 hidden), sound 0x1029 at counter 0x3c; yields to navigator reactions (§3.17) | confirmed |
 | Navigator reactions | 0x410cb0(n), n from `0x45addc/0x45ade0` per stage | 0x61 at (80, 145), animation tables 0x465e04.. `{tbl, ticks}` | EB, notch slam, overrun, obstacle (§3.17) | confirmed |

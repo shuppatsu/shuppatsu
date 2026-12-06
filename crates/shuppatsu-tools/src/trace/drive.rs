@@ -652,8 +652,13 @@ fn replay_once(
                     .is_some_and(|p| p as u32 != g)
             });
             drive.set_replay_station_ticks(stored.map(|g| vec![Some(g); 256]));
-            drive.finish_station()?;
+            let fin = drive.finish_station()?;
             drive.set_replay_station_ticks(None);
+            if fin.outcome == shuppatsu_engine::rules::StationOutcome::GameOver
+                && let Some(tap) = tap.as_mut()
+            {
+                tap.driver.station_game_over(&drive);
+            }
             report.results += 1;
         }
         if continue_at == Some(r) {

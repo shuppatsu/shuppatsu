@@ -205,6 +205,8 @@ pub struct CabHud {
     vehicle: Option<(i16, i16)>,
     /// Ticks since the game over, and the category of the last statistic added (`0x856d84`).
     game_over_ticks: Option<u32>,
+    /// The station flow ran out of time: the popup is created at the end of this tick.
+    station_time_up: bool,
     last_stat: i32,
     /// The coupling minigame's screen, and the `Vehicle_Set` code the cab shows.
     coupling: CouplingHud,
@@ -257,6 +259,7 @@ impl CabHud {
             atc_index: ATC_INDEX_START,
             vehicle,
             game_over_ticks: None,
+            station_time_up: false,
             last_stat: -1,
             coupling,
             vehicle_code: None,
@@ -602,6 +605,9 @@ impl CabHud {
                 self.time_up(s, layer);
             }
         }
+        if std::mem::take(&mut self.station_time_up) {
+            self.time_up(s, layer);
+        }
         crate::hud::anchor_slots(layer);
         self.prev = Some(s.clone());
     }
@@ -666,6 +672,12 @@ impl CabHud {
         if let Some(cat) = (0..STAT_COUNT).rev().find(|&c| s.stats[c] > b.stats[c]) {
             self.last_stat = cat as i32;
         }
+    }
+
+    /// `Drive::finish_station` returned a game over: 0x40d340 creates the time-up popup
+    /// (0x40d480) between this tick and the next, so its first update is the next tick's.
+    pub fn station_game_over(&mut self) {
+        self.station_time_up = true;
     }
 
     /// 0x4158b0.

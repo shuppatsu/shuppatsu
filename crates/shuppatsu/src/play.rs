@@ -1861,6 +1861,12 @@ impl Play {
                 self.drive.set_replay_station_ticks(None);
                 eprintln!("station result: {r:?}");
                 let can_continue = self.drive.can_continue();
+                if r.outcome == shuppatsu_engine::rules::StationOutcome::GameOver {
+                    self.cab.station_game_over();
+                    if let Some(s) = self.sound.as_mut() {
+                        s.station_game_over(&self.drive);
+                    }
+                }
                 self.flow.station_finished(r.outcome, can_continue);
                 // 0x40d340's 0x407b80 for the next station; playback ends where the stored run
                 // has no segment (0x4080d0 after a station: 0x42e920).

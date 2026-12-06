@@ -13,7 +13,9 @@
 //!   ticks, as the bit-exact drive replays of every station measure.
 //! * Continue after a time-out while driving: 20 drain ticks (the game-over tick is the
 //!   first), the `Task_Tick`s at 0x408685 and after the arrival branch, then 0x415ab0: created
-//!   after 22 ticks. After a time-out at a station result: one tick after `finish_station`.
+//!   after 22 ticks, and not before the time-up popup ends (0x4087a1 waits on
+//!   `0x855ff8 & 0x400`). After a time-out at a station result, 0x40d340 creates the popup
+//!   itself: one tick after `finish_station` (0x408791), then the same wait.
 //! * Report card: four ticks after the continue screen declined (0x408839, 0x40883e, 0x4088ac
 //!   and the one after the task lists are killed), three after the last `finish_station`, two
 //!   after the continue point when none is offered.
@@ -348,8 +350,8 @@ impl StageFlow {
                 }
             }
             State::ContinueWait(n) => {
-                *n -= 1;
-                if *n == 0 {
+                *n = n.saturating_sub(1);
+                if *n == 0 && !obs.time_up_running {
                     self.state =
                         State::Continue(Box::new(ContinueScreen::new(self.defs.continue_)));
                 }
@@ -844,6 +846,24 @@ mod tests {
             ..NONE
         });
         assert_eq!(n, 2 + 30);
+    }
+
+    /// 0x4087a1: the continue waits for the time-up popup 0x40d340 created.
+    #[test]
+    fn station_game_over_waits_for_the_time_up_popup() {
+        let mut f = StageFlow::new(defs());
+        let mut sfx = Vec::new();
+        f.station_finished(StationOutcome::GameOver, true);
+        let popup = Observation {
+            time_up_running: true,
+            ..obs(DrivePhase::GameOver)
+        };
+        for _ in 0..150 {
+            f.after_tick(&popup, &NONE, &mut sfx);
+            assert!(matches!(f.state, State::ContinueWait(0)));
+        }
+        f.after_tick(&obs(DrivePhase::GameOver), &NONE, &mut sfx);
+        assert!(matches!(f.state, State::Continue(_)));
     }
 
     #[test]

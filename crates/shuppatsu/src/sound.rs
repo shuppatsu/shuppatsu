@@ -287,6 +287,13 @@ impl Sound {
         self.flush();
     }
 
+    /// `Drive::finish_station` returned a game over (0x40d340 creates the time-up popup).
+    pub fn station_game_over(&mut self, drive: &Drive) {
+        if let Some(p) = self.stage.as_mut() {
+            p.station_game_over(drive);
+        }
+    }
+
     /// The AI-train sounds of a tick ([`Drive::traffic_sounds`], docs/re/traffic.md §5): passing
     /// cars (0x33), row 0x43's sequence (0x1028) and the scripted stop's passing train (8, 1,
     /// 4). [`Sound::after_tick`] plays the drive's own; for other sources call it before
