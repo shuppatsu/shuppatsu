@@ -363,6 +363,8 @@ fn engine_values(d: &Drive, bases: (u32, u32)) -> Vec<(&'static str, Out)> {
     }
     let hint = r.hint_task_after_tick(tr.odometer);
     v.extend([
+        // `0x855ff8 & 0x100`, read from `phase_flags` (see `compare`).
+        ("obstacle_scene", I(r.obstacle_scene_up().into())),
         ("hint_ticks", I(hint.map_or(i64::MIN, |h| h.0.into()))),
         ("hint_delay", I(hint.map_or(i64::MIN, |h| h.1.into()))),
     ]);
@@ -395,6 +397,12 @@ pub(super) fn compare(
             continue;
         }
         let mut theirs = t.get(r, name);
+        if name == "obstacle_scene" {
+            theirs = match t.get(r, "phase_flags").int() {
+                Some(f) => Value::Int((f >> 8) & 1),
+                None => Value::Missing,
+            };
+        }
         if matches!(name, "pass_streak" | "weather_ticks")
             && let Value::Int(v) = theirs
         {
@@ -685,12 +693,15 @@ fn replay_once(
             "global tick restored by replay playback {restored} times: taken from the trace"
         ));
     }
+    let logged = |name: &str| {
+        t.has(name) || name == "phase" || (name == "obstacle_scene" && t.has("phase_flags"))
+    };
     for f in &report.fields {
-        if !t.has(f.name) && f.name != "phase" {
+        if !logged(f.name) {
             report.gaps.push(format!("{} not logged", f.name));
         }
     }
-    report.fields.retain(|f| t.has(f.name) || f.name == "phase");
+    report.fields.retain(|f| logged(f.name));
     Ok((report, None))
 }
 
