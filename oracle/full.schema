@@ -181,3 +181,14 @@ hud_credit_tbl     0x817672 i16   # slot 0x6e: first credit line
 # --- camera projection (renderer.md §4) ---
 fov                0x84c150 f32   # vertical FOV in tenths of a degree
 fov_aspect         0x84c138 f32   # 3D viewport aspect
+# --- sound voices: current code of the 10 voice objects (0x8169a8 + 0x20*i, +0x14; audio-text.md §1); the sound thread runs on its own, so a start can land a tick late ---
+voice0              0x8169bc i16
+voice1              0x8169dc i16
+voice2              0x8169fc i16
+voice3              0x816a1c i16
+voice4              0x816a3c i16
+voice5              0x816a5c i16
+voice6              0x816a7c i16
+voice7              0x816a9c i16
+voice8              0x816abc i16
+voice9              0x816adc i16
