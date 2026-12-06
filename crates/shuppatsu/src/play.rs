@@ -2650,8 +2650,10 @@ mod tests {
     /// The endings against the original's: every `ending-<full|plain>-s<stage>.csv` in
     /// `SHUPPATSU_TRACE_DIR` (an oracle trace cut from the ending's placement row to its last
     /// update) is replayed headless, comparing the camera's heading (`0x850288`, bit for bit)
-    /// and track point after every update, and the update the ending ends on. Needs
-    /// `SHUPPATSU_DATA_DIR` and `SHUPPATSU_TRACE_DIR`.
+    /// and track point after every update, and the update the ending ends on. Traces that log
+    /// them also compare the letterbox mask edges (`0x486166`, `0x486ec6`) and the first credit
+    /// slot's tilemap (slot 0x6e), with the credits as sprites (Japanese, so no one-line roll).
+    /// Needs `SHUPPATSU_DATA_DIR` and `SHUPPATSU_TRACE_DIR`.
     #[test]
     fn endings_match_the_oracle() {
         let Some(dir) = std::env::var_os("SHUPPATSU_TRACE_DIR") else {
@@ -2675,28 +2677,38 @@ mod tests {
             let text = std::fs::read_to_string(&path).unwrap();
             let mut lines = text.lines();
             let header: Vec<&str> = lines.next().unwrap().split(',').collect();
-            let col = |n: &str| header.iter().position(|h| *h == n).unwrap();
-            let (heading, point) = (col("heading"), col("engine_index"));
-            let rows: Vec<(u32, usize)> = lines
+            let col = |n: &str| header.iter().position(|h| *h == n);
+            let (heading, point) = (col("heading").unwrap(), col("engine_index").unwrap());
+            let screen = col("mask_top")
+                .zip(col("mask_bottom"))
+                .zip(col("hud_credit_tbl"));
+            let rows: Vec<(u32, usize, Option<(i32, i32, i16)>)> = lines
                 .map(|l| {
                     let v: Vec<&str> = l.split(',').collect();
                     let bits = v[heading].split(':').nth(1).unwrap();
                     (
                         u32::from_str_radix(bits, 16).unwrap(),
                         v[point].parse().unwrap(),
+                        screen.map(|((t, b), c)| {
+                            (
+                                v[t].parse().unwrap(),
+                                v[b].parse().unwrap(),
+                                v[c].parse().unwrap(),
+                            )
+                        }),
                     )
                 })
                 .collect();
             let Some(mut play) = headless_stage(
                 stage,
-                "en",
+                "ja",
                 crate::presentation::HudLayout::Original,
                 vec![],
             ) else {
                 return;
             };
             play.start_ending(Some(full)).unwrap();
-            for (i, &(h, p)) in rows.iter().enumerate() {
+            for (i, &(h, p, s)) in rows.iter().enumerate() {
                 assert!(!play.ending.as_ref().unwrap().done, "{name}: ended at {i}");
                 play.ending_tick().unwrap();
                 let d = &play.drive;
@@ -2707,13 +2719,26 @@ mod tests {
                     d.heading(),
                     f32::from_bits(h)
                 );
+                if let (Some(s), Some(e)) = (s, play.ending.as_ref()) {
+                    let credit = play.layer.slots[0x6e].tilemap;
+                    assert_eq!(
+                        (e.top, e.bottom, credit),
+                        s,
+                        "{name}: update {i} masks, credit"
+                    );
+                }
             }
             assert!(
                 play.ending.as_ref().is_none_or(|e| e.done),
                 "{name}: still running after {} updates",
                 rows.len()
             );
-            eprintln!("{name}: {} updates match", rows.len());
+            let what = if rows.first().is_some_and(|r| r.2.is_some()) {
+                "camera, masks and credits"
+            } else {
+                "camera"
+            };
+            eprintln!("{name}: {} updates match ({what})", rows.len());
         }
     }
 

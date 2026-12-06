@@ -257,8 +257,8 @@ pub(super) struct Ending {
     /// The scheduled time of the station on show (`0x8571e8`), −1 past the timetable.
     sched: i32,
     /// Mask edges (virtual y).
-    top: i32,
-    bottom: i32,
+    pub(super) top: i32,
+    pub(super) bottom: i32,
     /// List 5 (camera, scenery, AI trains) is alive.
     world: bool,
     fade_in: Option<Fade>,
