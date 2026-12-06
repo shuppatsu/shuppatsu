@@ -432,7 +432,9 @@ detail.
 
 | Setting | Default | What it does |
 |---|---|---|
+| `master_volume` | 100 | The level of all sound, 10–100 % in steps of 10. 100 is the original's level. |
 | `audio_resampler` | `sinc` | How sounds are converted to your device's rate: `sinc` (band-limited, no aliasing), `linear` or `nearest` (the two candidates for what the original's DirectSound did). |
+| `smooth_volume` | off | Volume changes (engine and running noise, fades) ramp over 5 ms instead of stepping, so they don't click. Off: the original's steps. |
 
 ### Saves and controls
 
