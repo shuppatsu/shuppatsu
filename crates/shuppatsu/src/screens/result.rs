@@ -61,9 +61,9 @@ const TBL_TOTAL: i16 = 0x1a9;
 
 /// "合格" only below 50 cm (0x413f30).
 const STOP_OK_MAX_CM: i32 = 50;
-/// The stop-row digit palette turns from 5 to 4 when the train stopped more than 1 cm short
-/// (`0.01 < 0x85708c`, double at 0x4676d0).
-const SHORT_EPS_M: f32 = 0.01;
+/// The stop-row digit palette is 4 unless the train overran the mark by 1 cm or more, then 5
+/// (`fcomp` of `0x85708c` with the double −0.01 at 0x4676d0, 0x414208: 4 when greater).
+const OVERRUN_EPS_M: f64 = -0.01;
 const EB_PENALTY_S: i32 = 10;
 const TOTAL_MAX: i32 = 999;
 const LESSON_TOTAL_MAX: i32 = 20;
@@ -352,7 +352,7 @@ impl StationResultScreen {
             self.overrun_s = overrun * self.input.overrun_factor;
             return;
         }
-        let palette = if self.input.dist_m > SHORT_EPS_M {
+        let palette = if f64::from(self.input.dist_m) > OVERRUN_EPS_M {
             PAL_4
         } else {
             PAL_5
