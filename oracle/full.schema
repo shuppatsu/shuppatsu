@@ -174,3 +174,7 @@ seq0_step          0x84fb00 i16
 seq0_counter       0x84fb02 i16
 seq1_step          0x84fb38 i16
 seq1_counter       0x84fb3a i16
+# --- ending letterbox masks and credits (menus.md §12.2) ---
+mask_top           0x486166 i16   # top mask quad's lower edge (virtual y; 0x486160 vertex 1)
+mask_bottom        0x486ec6 i16   # bottom mask quad's upper edge (0x486ec4 vertex 0)
+hud_credit_tbl     0x817672 i16   # slot 0x6e: first credit line
