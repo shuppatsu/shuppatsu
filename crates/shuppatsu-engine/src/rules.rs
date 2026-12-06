@@ -1215,6 +1215,9 @@ pub struct Rules {
     pub obstacle_odo: f32,
     /// The obstacle scene playing in the hold after the obstacle stop, and its length.
     obstacle_scene: Option<(ObstacleScene, u32)>,
+    /// `0x855ff8 & 0x100`: the obstacle scene task is up (set by 0x41a7b0 at its creation,
+    /// cleared by its update 0x41ac50 on its last run, 0x41b1bb / 0x41b227).
+    obstacle_scene_up: bool,
     /// The scene's time message, given after this tick's HUD transfer: the scene task
     /// (0x41ac50) runs after the HUD task in the task list (stage13 obstacle trace, 2026-12-03:
     /// a message on a transfer tick is first moved three ticks later).
@@ -1443,6 +1446,7 @@ impl Rules {
             obstacle_used: false,
             obstacle_odo: 0.0,
             obstacle_scene: None,
+            obstacle_scene_up: false,
             obstacle_time: None,
             passing_train: None,
             passing_spawn: None,
@@ -2609,6 +2613,9 @@ impl Rules {
     /// driving flag.
     fn obstacle_scene_tick(&mut self, scene: ObstacleScene, runs: u32, done: u32) {
         const BEFORE: u32 = 1;
+        // The flag is up from the scene's creation until its last update clears it; the
+        // caption tasks (older, in the same list 3) see it on every one of its runs.
+        self.obstacle_scene_up = (BEFORE..BEFORE + runs).contains(&done);
         if let Some(run) = done.checked_sub(BEFORE).filter(|&r| r < runs)
             && i64::from(scene.samples) == i64::from(run)
         {
@@ -3685,6 +3692,19 @@ impl Rules {
     /// marker of 0x40c4e0 and the clock skew).
     pub fn stage_rank(&self) -> i32 {
         self.tables.stage_kind[self.stage]
+    }
+
+    /// Whether the obstacle scene's flag `0x855ff8 & 0x100` is set. The caption, banner and
+    /// landmark tasks (0x410620) hide their slots under it, as under a time message.
+    pub fn obstacle_scene_up(&self) -> bool {
+        self.obstacle_scene_up
+            && matches!(
+                self.phase,
+                Phase::Holding {
+                    then: AfterHold::ObstacleCleared,
+                    ..
+                }
+            )
     }
 
     /// Whether the driving flag `0x855ff8 & 0x200` is set, i.e. the train task runs its driving

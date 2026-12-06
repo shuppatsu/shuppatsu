@@ -69,6 +69,8 @@ pub struct Snap {
     pub grade_force: f32,
     pub leg_distance: f32,
     pub train_driving: bool,
+    /// `0x855ff8 & 0x100`: the obstacle scene is up (captions hide as under a message).
+    pub obstacle_scene: bool,
     pub stats: [i32; STAT_COUNT],
     pub continues: i32,
     pub early_ticks: i32,
@@ -119,6 +121,7 @@ impl Snap {
             grade_force: t.grade_force,
             leg_distance: t.leg_distance,
             train_driving: drive.train_driving(),
+            obstacle_scene: r.obstacle_scene_up(),
             stats: r.stats,
             continues: r.continues,
             early_ticks: r.early_ticks,
@@ -518,8 +521,11 @@ impl CabHud {
         self.hints.update(layer, s.odometer);
         self.hints
             .handling_error(layer, s.train_driving, b.power, b.brake);
-        self.captions
-            .update(layer, self.popups.message_up(), s.odometer);
+        self.captions.update(
+            layer,
+            self.popups.message_up() || s.obstacle_scene,
+            s.odometer,
+        );
         if let Some(names) = self.board_names.as_ref() {
             self.departure.draw_names(names, layer);
         }
