@@ -615,8 +615,10 @@ notch slam, overrun ×2 (stage 0: 2, 1, 3, 3).
   final station 0x19b (with the 全区間走破 popup, 0x40aaa5, then 120 `Task_Tick`s) after the
   100 / 30-tick hold, if `0x8570ae` is set by then: not at stage 1's stop before its bonus
   section (oracle stage1-voices); at a coupling station after `Coupling_Run` returns, on the
-  next row (oracle stage18-voices row 30433), stage 2 at station 0x17 30 ticks later (0x40aa69,
-  code only); then `NaviAnim(−1)`.
+  next row (oracle stage18-voices row 30433; stage2-voices row 45485 after a failed coupling).
+  Stage 2's 30 ticks at station 0x17 (0x40aa69) replace the check's branch when `0x8570ae` is
+  clear (a successful coupling, the stage goes on; rules.md), they never come before the
+  jingle; then `NaviAnim(−1)`.
 * Stage-loop exit (0x4085e0): release 0xb if the ATS is set, 0xd if the chime runs,
   `NaviAnim(−1)`, sequencer off (0x84faf8 = 0, so running announcements stop), and, after an
   arrival (stage still active), release 9. The sequencer stays off through the station result
@@ -735,8 +737,8 @@ columns.
   stage's, and are not compared.
 * Not compared either: the AI cars' draw-step sounds (0x33, question 18) and port plays for
   which the original had no free voice (question 19).
-* Status 2026-12-06, eleven traces (the three stage-12 obstacle runs and stages 1, 4, 6, 7,
-  11, 14, 15 and 18 played back from replays, `stage<N>-voices`): every compared start lands
+* Status 2026-12-06, twelve traces (the three stage-12 obstacle runs and stages 1, 2, 4, 6,
+  7, 11, 14, 15 and 18 played back from replays, `stage<N>-voices`): every compared start lands
   on the original's row and the port plays nothing extra (`trace::sound::tests::KNOWN` is
   empty).
 

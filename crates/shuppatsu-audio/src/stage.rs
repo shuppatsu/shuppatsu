@@ -75,8 +75,6 @@ const JINGLE_ON_TIME: u16 = 0x199;
 const JINGLE_CLEAN: u16 = 0x198;
 const JINGLE_ALL_CLEAR: u16 = 0x19b;
 const CLEAN_STOP_HOLD: u32 = 100;
-/// Stage 2's coupling station waits 30 `Task_Tick`s before the all-round-clear check (0x40aa69).
-const STAGE2_ALL_CLEAR_WAIT: u32 = 0x1e;
 const PLAIN_STOP_HOLD: u32 = 30;
 /// Passing-time countdown, once per second for the last 5 s (Clock_Draw 0x417140, which
 /// `Hud_Update` calls twice per tick).
@@ -728,19 +726,16 @@ impl StageSound {
                 }
             }
         }
-        // After the minigame (`Coupling_Run` returned, flags set from the next tick): stage 2
-        // waits 30 `Task_Tick`s at station 0x17 first (0x40aa5e), then the check; the 120
-        // ticks after the jingle (0x40aaf4) are the rules' hold.
+        // After the minigame (`Coupling_Run` returned, flags set from the next tick): the check
+        // at once; the 120 ticks after the jingle (0x40aaf4) are the rules' hold. Stage 2's 30
+        // `Task_Tick`s at station 0x17 (0x40aa69) run only without the all-round clear
+        // (oracle stage2-voices row 45485: the jingle the row after the minigame).
         if self.all_clear_after_coupling && b.phase == Phase::Coupling && a.phase != Phase::Coupling
         {
             self.all_clear_after_coupling = false;
             self.all_clear_next = true;
         } else if std::mem::take(&mut self.all_clear_next) && a.final_station {
-            if self.tables.stage == 2 {
-                self.after(STAGE2_ALL_CLEAR_WAIT - 1, Timed::Request(JINGLE_ALL_CLEAR));
-            } else {
-                snd.request(JINGLE_ALL_CLEAR);
-            }
+            snd.request(JINGLE_ALL_CLEAR);
         }
     }
 
