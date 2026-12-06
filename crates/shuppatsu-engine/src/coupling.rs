@@ -66,6 +66,14 @@ const SUCCESS_COUPLED_AT: u32 = 60;
 const SUCCESS_BONUS_AT: u32 = 120;
 /// Sounds of the success outro (tick, code).
 const SUCCESS_SOUNDS: [(u32, u16); 4] = [(40, 0x13), (58, 0x10), (65, 0xe), (95, 0x3e)];
+/// The sounds 0x4093c0 times by its own counters (the BGM, the intro loop's, the warning pair
+/// on `local_14 % 0x5a`) are heard one tick before the port's step with that counter value,
+/// while its distance calls and the outro's sounds land on the step's own row (oracle
+/// stage18-voices, 2026-12-06: all 27 counter sounds one row early, the rest exact). Likely the
+/// port's step reads the distance after its own tick's physics, one tick newer than the loop
+/// body, which a between-ticks request's row offsets for those; the counters have no such
+/// offset. So the counter tests look one iteration ahead.
+const COUNTER_SOUNDS_EARLY: u32 = 1;
 /// Sounds of the intro's 0xb4-tick loop (loop tick, code).
 const INTRO_SOUNDS: [(u32, u16); 6] = [
     (15, 0x11),
@@ -238,12 +246,16 @@ impl Coupling {
         let mut out = CouplingTick::default();
         match self.phase {
             CouplingPhase::Intro(t) => {
-                if t == SETUP_TICK {
+                // The loop's requests before `Task_Tick` n are heard one step earlier than the
+                // port's step n (oracle stage18-voices: the BGM and every intro sound one row
+                // before; [`COUNTER_SOUNDS_EARLY`]).
+                let n = t + COUNTER_SOUNDS_EARLY;
+                if n == SETUP_TICK {
                     out.events.push(CouplingEvent::Music(MUSIC));
                 }
                 if let Some(&(_, code)) = INTRO_SOUNDS
                     .iter()
-                    .find(|&&(at, _)| t >= CAPTION_TICK && at == t - CAPTION_TICK)
+                    .find(|&&(at, _)| n >= CAPTION_TICK && at == n - CAPTION_TICK)
                 {
                     out.events.push(CouplingEvent::Sound(code));
                 }
@@ -286,10 +298,12 @@ impl Coupling {
         let at_mark =
             self.run_ticks > 30 && self.calls == 4 && (WARN_NEAR_M..=MARK_FAR_M).contains(&d);
         if d >= WARN_FAR_M || at_mark {
-            if self.timer % WARN_PERIOD == 0 {
+            // The timer of the next iteration (one less; [`COUNTER_SOUNDS_EARLY`]).
+            let timer = self.timer - COUNTER_SOUNDS_EARLY as i32;
+            if timer % WARN_PERIOD == 0 {
                 out.events.push(CouplingEvent::Sound(0x37));
             }
-            if self.timer % WARN_PERIOD == 0x46 {
+            if timer % WARN_PERIOD == 0x46 {
                 out.events.push(CouplingEvent::Sound(0x3f));
             }
         }

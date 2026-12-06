@@ -737,8 +737,8 @@ columns.
   which the original had no free voice (question 19).
 * Status 2026-12-06, eleven traces (the three stage-12 obstacle runs and stages 1, 4, 6, 7,
   11, 14, 15 and 18 played back from replays, `stage<N>-voices`): every compared start lands
-  on the original's row except the coupling minigame's (question 23); the port's only extra
-  plays are the main train's brake air at the bonus game's edges (question 21).
+  on the original's row; the port's only extra plays are the main train's brake air at the
+  bonus game's edges (question 21).
 
 ## Open questions
 
@@ -817,10 +817,12 @@ columns.
     original starts no 0x14 on those rows; the port plays it. No gate on `0x855ff8 & 0x4000`
     found in 0x422c20 or 0x41fda0.
 22. ~~Departure voices~~: see 19.
-23. The coupling minigame's sounds (BGM 0x19a, the warning pair 0x37 / 0x3f, the distance calls
-    0x34 / 0x36 / 0x40, the buzzer 0x11) start one row earlier in the original than the port's
-    `CouplingEvent`s (stage18-voices, all 27). Running the port's first step in the hold's last
-    tick moves them right but breaks the drive replay (the excuse and the minigame's end a tick
-    early), so the minigame's state is timed right and only its requests come a tick ahead:
-    0x4093c0's loop body likely requests them from the state before its `Task_Tick`, where the
-    port steps on the state after it.
+23. ~~The coupling minigame's sounds a row late~~: resolved 2026-12-06. Only the sounds
+    0x4093c0 times by its own counters (BGM 0x19a, the intro loop's 0x11 / 0x34 / 0x3f / 0x40 /
+    0x36, the warning pair 0x37 / 0x3f on `local_14 % 0x5a`) were a row late; its distance
+    calls (0x38, 0x11 at 7 m, 0x39–0x3d) and the outro's sounds were exact. Running the first
+    step a tick earlier moved all of them and broke the drive replay, so the port now tests
+    those counters one iteration ahead (`coupling::COUNTER_SOUNDS_EARLY`) and leaves the steps
+    where they are. Why the original hears them a tick early is a guess: the port's step reads
+    the distance after its own tick's physics, so a between-ticks request lands on the right
+    row for the distance tests but not for the counters.

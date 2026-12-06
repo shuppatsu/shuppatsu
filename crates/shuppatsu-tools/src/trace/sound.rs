@@ -383,14 +383,6 @@ mod tests {
     const KNOWN: &[(&str, u16, usize)] = &[
         // The main train's brake air at the bonus game's edges (question 21).
         ("extra", 0x14, 2),
-        // The coupling minigame's sounds, a row late in the port (question 23).
-        ("displaced", 0x3f, 12),
-        ("displaced", 0x37, 10),
-        ("displaced", 0x11, 1),
-        ("displaced", 0x34, 1),
-        ("displaced", 0x36, 1),
-        ("displaced", 0x40, 1),
-        ("displaced", 0x19a, 1),
     ];
 
     /// Every stage trace with voice columns in `SHUPPATSU_TRACE_DIR`: the stage sounds start on
