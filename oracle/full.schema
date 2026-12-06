@@ -156,3 +156,21 @@ bonus_pair_z       task@0x84c1a4:0x41b810+0x20 f32
 bonus_shock        task@0x84c1a4:0x41b810+0x34 i32
 bonus_count        task@0x84c1a4:0x41b810+0x38 i32
 bonus_slide        task@0x84c1a4:0x41b810+0x7c f32
+# --- HUD display slots (tilemap +0xa, palette +0x8 of the slot record 0x816f88 + 16*slot; hud.md §1.2, §3) ---
+hud_time_tbl       0x817112 i16   # slot 0x18: remaining time, hundreds digit (§3.2)
+hud_time_pal       0x817110 u8    # its palette: 5 white, 4 yellow at <= 14 s
+hud_tmsg_tbl       0x817212 i16   # slot 0x28: time message (TimeMsg_Show 0x415080)
+hud_hint_tbl       0x8172d2 i16   # slot 0x34: hint portrait (Hint_Show 0x411f20)
+hud_hint2_tbl      0x8172e2 i16   # slot 0x35: hint balloon
+hud_caption_tbl    0x8172f2 i16   # slot 0x36: station caption (0x410450)
+hud_banner_tbl     0x817322 i16   # slot 0x39: station banner (0x410720)
+hud_landmark_tbl   0x817352 i16   # slot 0x3c: landmark caption (0x410a70)
+hud_sign_tbl       0x817572 i16   # slot 0x5e: gradient / whistle sign (Sign_Show 0x411a00)
+hud_limit_tbl      0x817582 i16   # slot 0x5f: speed-limit sign
+hint_ticks         task@0x84c1a4:0x4121d0+0x34 i32   # hint task: ticks left (the __ftol'd duration)
+hint_delay         task@0x84c1a4:0x4121d0+0x38 i32   # hint task: hidden updates left
+# --- sound sequencer slots 0 and 1 (0x84fb00, 0x38 bytes each: s16 step, s16 counter; audio-text.md §5) ---
+seq0_step          0x84fb00 i16
+seq0_counter       0x84fb02 i16
+seq1_step          0x84fb38 i16
+seq1_counter       0x84fb3a i16
