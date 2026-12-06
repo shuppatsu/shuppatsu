@@ -324,7 +324,8 @@ traction fade task+0x38, and `kmh` the f32 store `[esp+0x14] = v·3.6`. **confir
    then `pitch(9, np)` and `pitch(motor, motor_p)`.
 
 ### 6.4 Rail joints, squeal, departure, brake air, horn
-- Rail joints (0x423c79): `row = 0x8570c2 ? 20 : type`, `phase = trunc(odometer·10) % period`
+- Rail joints (0x423c79): `row = 0x8570c2 ≠ 0 ? 20 : type` (stage 6 sets an even value; the port
+  tested bit 0 until 2026-12-06), `phase = trunc(odometer·10) % period`
   (in 0.1 m). If `phase ≤ click₀` and state = 4, state = 0. If the current type's flag bit 2 is set,
   each of `click₀..click₃` plays the joint code when `phase ≥ clickᵢ` and state = i. The checks
   run in sequence within one tick and advance the state. At `v ≥ 22.2` m/s (80 km/h, 0x472648)
@@ -732,10 +733,12 @@ columns.
   (0xa7, 0xbd, 0x157–0x169) land exactly.
 * Result-screen sounds (0x2d, 0x23, 0x18, screens/result.rs) are the game's screens', not the
   stage's, and are not compared.
-* Status 2026-12-06, eight traces (the three stage-12 obstacle runs and stages 1, 4, 7, 15
-  and 18 played back from replays, `stage<N>-voices`): 4 708 of 4 741 compared starts on the
-  original's row; stages 1, 4, 7 and 15 have every start right. The rest are open questions
-  18, 19 and 21–23, which the sweep test allows.
+* Not compared either: the AI cars' draw-step sounds (0x33, question 18) and port plays for
+  which the original had no free voice (question 19).
+* Status 2026-12-06, eleven traces (the three stage-12 obstacle runs and stages 1, 4, 6, 7,
+  11, 14, 15 and 18 played back from replays, `stage<N>-voices`): every compared start lands
+  on the original's row except the coupling minigame's (question 23); the port's only extra
+  plays are the main train's brake air at the bonus game's edges (question 21).
 
 ## Open questions
 
@@ -794,11 +797,17 @@ columns.
     `0x855ff8 & 0x400` (0x4087a1) before the continue screen. Buzzer and voice land on the
     original's rows (hit-cam 22977 / 22997); flags in stage14-timeout agree (popup 150 rows,
     then the continue).
-18. The passing train after the obstacle scene: the original's first 0x33 is 6 rows before the
-    port's (hit-cam row 11389 vs 11395) though the drive replay is exact; the passing-sound
-    trigger (traffic.md §5) after the hold is off. Also one 0x33 missing at row 20893.
-19. The departure voice 0x97 (aspect 0) at hit-cam row 19950: the port plays it once the train
-    moves, the original does not (a forced stop signal was shown at row 19892).
+18. ~~The passing train after the obstacle scene~~: not a port error. The AI cars' sounds
+    (0x33) come from their draw step, which the original skips for up to two late ticks by the
+    wall clock (`FramePacer_BeginFrame` 0x436fd0, main-loop.md), so their rows depend on the
+    host's speed during the capture (stage14-voices: 45 differences, ±1–3 rows, missing and
+    extra). `trace-sound` counts them apart.
+19. ~~Departure voices the original does not start~~ (0x97 on stages 12 and 14, 0xd2 on stage
+    4, the phrase 0x167 on stage 15): every one came with all eight effect voices busy in the
+    original. `voice_alloc` 0x430820 gives codes below 0x197 voices 0–7 and the rest 8–9, only
+    a 0 slot is free, and a request without a slot is dropped; the port's mixer does the same.
+    `trace-sound` files such plays apart (8 voices is also the most ever busy at once in about
+    280 000 logged rows).
 20. ~~0x32 and 0x2f one row late~~: resolved. The turnout clatter 0x4204d0 sits in list 0 and
     its creator, the train task 0x422c20, in list 2, so the clatter's first click comes in the
     tick after it is created (vs-s1: 10 turnout bursts, all on the original's row since).
@@ -807,8 +816,7 @@ columns.
     the brakes go on near its end (vs-s4 rows 19197, 19858; vs-s15 21730, 22391), but the
     original starts no 0x14 on those rows; the port plays it. No gate on `0x855ff8 & 0x4000`
     found in 0x422c20 or 0x41fda0.
-22. Departure voices the original does not start: 0x97 (stage 12 hit-cam row 19950), 0xd2 (vs-s4
-    row 5762) and 0x167 (vs-s15 row 30270); compare with question 19.
+22. ~~Departure voices~~: see 19.
 23. The coupling minigame's sounds (BGM 0x19a, the warning pair 0x37 / 0x3f, the distance calls
     0x34 / 0x36 / 0x40, the buzzer 0x11) start one row earlier in the original than the port's
     `CouplingEvent`s (stage18-voices, all 27). Running the port's first step in the hold's last

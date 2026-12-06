@@ -1051,7 +1051,6 @@ impl StageSound {
         }
     }
 
-    /// 0x40ddb0: the advice voice of the time-up popup, from the last statistic category.
     /// The station flow ran out of time (0x40d340 at 0x40d480): the time-up popup is created
     /// between two ticks, without the driving game over's stop and 20-tick drain. Its
     /// updates start with the next tick, whose `task_part` already counts the timers down, so
@@ -1063,6 +1062,7 @@ impl StageSound {
         self.after(TIME_UP_VOICE_UPDATE - 1, Timed::Request(voice));
     }
 
+    /// 0x40ddb0: the advice voice of the time-up popup, from the last statistic category.
     fn time_up_voice(&self, a: &Snap) -> u16 {
         let cause = if a.stats[2] > 1 { 2 } else { self.last_stat };
         match cause {
@@ -1301,7 +1301,9 @@ impl StageDriver {
                 odometer: t.odometer,
                 curve_sharpness: t.curve_sharpness,
                 stage_tick: rules.clock,
-                joint_override: rules.signal_variant & 1 != 0,
+                // 0x423c79 tests `0x8570c2 != 0`, not bit 0 (stage 6 sets an even variant: its
+                // clicks follow row 20 there; stage6-voices).
+                joint_override: rules.signal_variant != 0,
             },
             snd,
         );

@@ -13,6 +13,11 @@
 //! its release tail has faded, on the sound thread's clock, not the game's. Sounds the game's
 //! screens play (the pause dialog, the run-end jingle, result screens) are not part of the
 //! stage sounds and show as missing.
+//!
+//! The AI cars' sounds (0x33) come from their draw step (traffic.md §5), which the original
+//! skips for up to two ticks in a row when it runs late by the wall clock (`FramePacer_BeginFrame`
+//! 0x436fd0, main-loop.md). Their starts depend on the host's speed during the capture, so they
+//! are counted apart and not compared exactly.
 
 use super::Trace;
 use super::drive::{RowCommands, SoundSetup, Tables, print_report, replay_with_sound};
@@ -196,12 +201,21 @@ fn tally(items: impl Iterator<Item = u16>) -> String {
         .join(" ")
 }
 
+/// Sounds of the AI cars' draw step (module docs).
+const DRAW_STEP_SOUNDS: [u16; 1] = [0x33];
+
 /// A trace's sounds compared ([`compare_trace`]).
 pub struct TraceSounds {
     pub report: SoundReport,
     /// Starts on result-screen rows: the game's screens play them (screens/result.rs), not the
     /// stage sounds, so they are not compared.
     pub screen: Vec<(i64, u16)>,
+    /// Differences in the draw-step sounds (missing, displaced or extra; module docs).
+    pub draw_step: usize,
+    /// Port plays the original could not have started: every voice of the code's range was
+    /// busy on the row before (`voice_alloc` 0x430820: codes below 0x197 take voices 0–7, the
+    /// rest 8–9; only 0 is free). The port's mixer drops them the same way.
+    pub no_voice: Vec<(i64, u16)>,
     oracle: BTreeMap<i64, [i64; VOICES]>,
     rows: RowCommands,
 }
@@ -236,9 +250,26 @@ pub fn compare_trace(t: &Trace, exe: &Exe<'_>, data_dir: &Path) -> Result<TraceS
         .iter()
         .partition(|&&(r, _)| phase(t, r as usize) & RESULT != 0);
     report.missing = missing;
+    let draw = |c: u16| DRAW_STEP_SOUNDS.contains(&c);
+    let before = report.missing.len() + report.displaced.len() + report.extra.len();
+    report.missing.retain(|d| !draw(d.1));
+    report.displaced.retain(|d| !draw(d.1));
+    report.extra.retain(|d| !draw(d.1));
+    let draw_step = before - report.missing.len() - report.displaced.len() - report.extra.len();
+    let full = |r: i64, c: u16| {
+        let range = if c < 0x197 { 0..8 } else { 8..VOICES };
+        oracle
+            .range(..r)
+            .next_back()
+            .is_some_and(|(_, v)| v[range].iter().all(|&x| x != 0))
+    };
+    let (no_voice, extra): (Vec<_>, Vec<_>) = report.extra.iter().partition(|&&(r, c)| full(r, c));
+    report.extra = extra;
     Ok(TraceSounds {
         report,
         screen,
+        draw_step,
+        no_voice,
         oracle,
         rows,
     })
@@ -258,6 +289,8 @@ pub fn run(
     let TraceSounds {
         report: rep,
         screen,
+        draw_step,
+        no_voice,
         oracle,
         rows,
     } = compare_trace(&t, &exe, data_dir)?;
@@ -294,6 +327,19 @@ pub fn run(
             "  not compared: {} starts on result-screen rows (the game's screens play them): {}",
             screen.len(),
             tally(screen.iter().map(|d| d.1))
+        );
+    }
+    if !no_voice.is_empty() {
+        println!(
+            "  not compared: {} port plays with every voice busy in the original (0x430820): {}",
+            no_voice.len(),
+            tally(no_voice.iter().map(|d| d.1))
+        );
+    }
+    if draw_step > 0 {
+        println!(
+            "  not compared: {draw_step} differences in the AI cars' draw-step sounds (0x33; the \
+             original skips late frames)"
         );
     }
     if !rep.displaced.is_empty() {
@@ -335,14 +381,6 @@ mod tests {
     /// Differences still open (docs/re/audio-text.md §10.11): (kind, code, at most per trace).
     /// Anything else, or more of these, fails.
     const KNOWN: &[(&str, u16, usize)] = &[
-        // The passing train after the obstacle scene: its first car's sound 6 ticks earlier in
-        // the original; the slots then disagree for a few cars.
-        ("missing", 0x33, 3),
-        ("extra", 0x33, 4),
-        // Departure voices the original does not start (questions 19 and 22).
-        ("extra", 0x97, 1),
-        ("extra", 0xd2, 1),
-        ("extra", 0x167, 1),
         // The main train's brake air at the bonus game's edges (question 21).
         ("extra", 0x14, 2),
         // The coupling minigame's sounds, a row late in the port (question 23).
@@ -384,10 +422,13 @@ mod tests {
             let s = compare_trace(&t, &exe, &install.join("DATA")).unwrap();
             let r = &s.report;
             eprintln!(
-                "{}: {} of {} starts on the original's row",
+                "{}: {} of {} starts on the original's row ({} draw-step differences, {} plays \
+                 without a free voice not compared)",
                 path.display(),
                 r.matched,
-                r.starts - s.screen.len()
+                r.starts - s.screen.len(),
+                s.draw_step,
+                s.no_voice.len()
             );
             let found = r
                 .missing
