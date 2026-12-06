@@ -453,7 +453,10 @@ pub fn run(mut opts: PlayOptions) -> Result<()> {
     if script.has_pad() {
         opts.pad.scripted_pad = Some(script.pad_at(0).is_some());
     }
-    let controls = Controls::new(&exe, opts.control_mode, &opts.pad)?;
+    let mut controls = Controls::new(&exe, opts.control_mode, &opts.pad)?;
+    // The route select forces P0 / EB in the digital modes before the run (0x4332c0(0, 9),
+    // app.rs); this check aid skips it, so it does it here.
+    controls.reset_levers();
     let mut log = InputLog::default();
     log.start(controls.pad_connected());
     let (bank, _) = load_bank(&data, &exe, &opts.locale, false)?;
@@ -705,6 +708,14 @@ impl Play {
             eprintln!("replay: playing back select stage {}", replay_stage(&opts));
         }
         let now = Instant::now();
+        // The first tick runs on the levers as the menus left them (the route select's P0 /
+        // EB, 0x4332c0(0, 9)): the original's input state carries over, it is not polled anew
+        // (oracle stage4-voices row 2696: the brake air on the drive's second tick).
+        let latched = DriverInput {
+            power: controls.power(),
+            brake: controls.brake(),
+            ..DriverInput::default()
+        };
         let mut play = Play {
             scene_com: drive.com(),
             scene_next: None,
@@ -714,7 +725,7 @@ impl Play {
             visibility,
             scene,
             controls,
-            latched: DriverInput::default(),
+            latched,
             menu_input: MenuInput::NONE,
             saved_levers: (0, 0),
             down: [false; 256],
