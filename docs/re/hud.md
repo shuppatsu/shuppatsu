@@ -825,6 +825,11 @@ port, and for set C in the original:
 | B | 3, 4, 10–16 | 11, 10, 8 | salaryman with a newspaper on a red seat (0x2b0..0x2be) |
 | C | 5, 6 | 5, 6, 4 | schoolgirl standing (0x212..0x218); the EB makes her fall over |
 
+The slam reaction does not depend on statistic 11: 0x40dd60 skips the statistics on stage 2's
+leg 0x18 (after the coupling), and the slam animation still plays there, its 0x1025 on the
+original's rows (confirmed, oracle stage2-coupled-voices: five brake slams at the ATC steps).
+The delta slam's animation is skipped under the coast flags `0x855ff8 & 0x410` (0x4234bc).
+
 **Triggers** (confirmed, code; port `navigator::calls`, in this order within a tick):
 
 | Call | Where | Condition |
