@@ -729,8 +729,8 @@ columns.
   (0xa7, 0xbd, 0x157–0x169) land exactly.
 * Result-screen sounds (0x2d, 0x23, 0x18, screens/result.rs) are the game's screens', not the
   stage's, and are not compared.
-* Status 2026-12-06 (the three stage-12 obstacle traces): 1 498 of 1 512 compared starts on
-  the original's row. The rest are open questions 18–20.
+* Status 2026-12-06 (the three stage-12 obstacle traces): 1 500 of 1 512 compared starts on
+  the original's row. The rest are open questions 18–19.
 
 ## Open questions
 
@@ -794,6 +794,6 @@ columns.
     trigger (traffic.md §5) after the hold is off. Also one 0x33 missing at row 20893.
 19. The departure voice 0x97 (aspect 0) at hit-cam row 19950: the port plays it once the train
     moves, the original does not (a forced stop signal was shown at row 19892).
-20. 0x32 and 0x2f one row later in the original than the port's request, at the same place in
-    both runs (short-cam rows 9716 → 9717, 9792 → 9793); other starts on such rows land
-    exactly. Cause unknown (sound-thread latency is a guess).
+20. ~~0x32 and 0x2f one row late~~: resolved. The turnout clatter 0x4204d0 sits in list 0 and
+    its creator, the train task 0x422c20, in list 2, so the clatter's first click comes in the
+    tick after it is created (vs-s1: 10 turnout bursts, all on the original's row since).

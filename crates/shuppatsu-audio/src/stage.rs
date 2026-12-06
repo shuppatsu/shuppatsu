@@ -646,10 +646,6 @@ impl StageSound {
     /// The rest of `Task_Tick` after the train task.
     pub fn task_part(&mut self, snd: &mut SoundSystem, train: &TrainSound, t: &TickInfo<'_>) {
         let (b, a) = (&t.before, &t.after);
-        // Train task 0x422c20: turnout clatter (moving branch).
-        if t.turnout_entered && a.speed > 0.0 {
-            self.turnouts.push(TurnoutClatter::new(a.speed));
-        }
         // List 0x84c180: turnout clatter (0x4204d0) and timed releases (0x420440).
         let joint = train.stage_sounds().joint;
         let flange = train.flange();
@@ -660,6 +656,12 @@ impl StageSound {
             *clicks += c.requests() - before;
             alive
         });
+        // Train task 0x422c20 (list 2, after list 0): turnout clatter (moving branch). The new
+        // task's first update is the next tick's (oracle: the first click one row after the
+        // creating tick, vs-s1 rows 3612 …, trace-sound).
+        if t.turnout_entered && a.speed > 0.0 {
+            self.turnouts.push(TurnoutClatter::new(a.speed));
+        }
         let mut i = 0;
         while i < self.timers.len() {
             if self.timers[i].ticks == 0 {

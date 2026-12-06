@@ -341,9 +341,6 @@ mod tests {
         ("extra", 0x33, 4),
         // A departure voice the original does not start (stage 12, after a forced stop signal).
         ("extra", 0x97, 1),
-        // One row later in the original, cause unknown.
-        ("displaced", 0x32, 1),
-        ("displaced", 0x2f, 1),
     ];
 
     /// Every stage trace with voice columns in `SHUPPATSU_TRACE_DIR`: the stage sounds start on
