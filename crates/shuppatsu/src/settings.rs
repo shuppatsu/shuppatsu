@@ -55,7 +55,8 @@ macro_rules! settings {
                 }
             }
 
-            /// The steps of the level named `key`; the first (1, off) is the default.
+            /// The steps of the level named `key`; the first (1, off; 100 for `master_volume`) is the
+            /// default.
             pub fn level_values(key: &str) -> Option<&'static [u16]> {
                 match key {
                     $( stringify!($lname) => Some(&[$($lvalue),+]), )*
@@ -207,6 +208,10 @@ settings! {
     /// Dreamcast's, centred at y 40 over the HUD's clocks (dreamcast.md §14). No effect on PC
     /// data.
     pc_station_caption = true;
+    /// Volume changes (the engine and running noise every tick, fades) ramped over a few
+    /// milliseconds in the mixer, so they do not step audibly (audio-text.md §10); off
+    /// (default) = the original's steps, as DirectSound applied them.
+    smooth_volume = false;
 
     @levels {
         /// Samples per pixel of the 3D view, with alpha to coverage for the colour-keyed
@@ -215,6 +220,9 @@ settings! {
         /// Anisotropic filtering with mipmaps (renderer.md §14); 1 (default) = off, the
         /// original's nearest sampling without mipmaps.
         anisotropic = [1, 2, 4, 8, 16];
+        /// The output level of the mixed sound, in per cent: 100 (default) = the original's
+        /// level; quieter in steps of 10 down to 10. Not louder, which would clip.
+        master_volume = [100, 10, 20, 30, 40, 50, 60, 70, 80, 90];
     }
 }
 

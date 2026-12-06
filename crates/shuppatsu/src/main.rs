@@ -129,6 +129,10 @@ options:
                            how each sound is resampled to the device rate (env
                            SHUPPATSU_AUDIO_RESAMPLER): sinc (default) = band-limited, no aliasing or
                            images; linear or nearest = the candidates for DirectSound's own
+  --master-volume <10..100>
+                           the level of all sound in per cent, in steps of 10 (env
+                           SHUPPATSU_MASTER_VOLUME; --no-master-volume = 100) [100, the original's]
+  --smooth-volume          volume changes ramped over a few ms instead of stepped [off]
   --movie-scaling <smooth|sharp|nearest>
                            the Komachi movie's filter (env SHUPPATSU_MOVIE_SCALING): smooth =
                            bilinear (default), sharp = sharp bilinear like the UI, nearest

@@ -640,6 +640,7 @@ mod tests {
         ("pc_start_times", false),
         ("pc_result_monitor", true),
         ("pc_station_caption", true),
+        ("smooth_volume", false),
     ];
 
     #[test]

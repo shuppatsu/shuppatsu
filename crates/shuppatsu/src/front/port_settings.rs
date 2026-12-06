@@ -82,6 +82,8 @@ pub enum Kind {
     Resampler,
     /// `movie_scaling`: one of [`MovieScaling::ALL`].
     MovieScaling,
+    /// `master_volume`: a level in per cent, stepped in order and held at its ends.
+    Volume,
 }
 
 /// When a change takes effect, seen from the menus (the only place the screen is reached).
@@ -160,7 +162,9 @@ pub const ITEMS: &[Item] = {
         item("draw_distance", Effects, Kind::DrawDistance, NextStage),
         switch("distance_fade", Effects, NextStage),
         switch("fine_depth", Effects, NextStage),
+        item("master_volume", Sound, Kind::Volume, Now),
         item("audio_resampler", Sound, Kind::Resampler, Now),
+        switch("smooth_volume", Sound, Now),
         switch("save_on_change", Saves, Now),
         switch("save_timed_out_names", Saves, NextStage),
         switch("hybrid_input", Saves, Now),
@@ -246,6 +250,19 @@ impl Item {
                     *v = steps[cycle(i, dir, steps.len())];
                 }
             }
+            Kind::Volume => {
+                let mut steps = Settings::level_values(self.key)
+                    .unwrap_or_default()
+                    .to_vec();
+                steps.sort_unstable();
+                if let Some(v) = s.level_mut(self.key)
+                    && !steps.is_empty()
+                {
+                    let i = steps.iter().position(|x| x == v).unwrap_or(steps.len() - 1);
+                    let j = (i as i64 + i64::from(dir)).clamp(0, steps.len() as i64 - 1);
+                    *v = steps[j as usize];
+                }
+            }
             Kind::Font | Kind::DisplayFont | Kind::TexturePack => {}
             Kind::DrawDistance => {
                 let all = DrawDistance::ALL;
@@ -282,7 +299,7 @@ impl Item {
             Kind::Font => path(&cfg.font),
             Kind::DisplayFont => path(&cfg.display_font),
             Kind::TexturePack => path(&cfg.texture_pack),
-            Kind::Level => s.level(self.key).map(|v| Value::Integer(i64::from(v))),
+            Kind::Level | Kind::Volume => s.level(self.key).map(|v| Value::Integer(i64::from(v))),
             Kind::DrawDistance => Some(Value::String(cfg.draw_distance.name().to_owned())),
             Kind::Resampler => Some(Value::String(cfg.audio_resampler.name().to_owned())),
             Kind::MovieScaling => Some(Value::String(cfg.movie_scaling.name().to_owned())),
@@ -345,6 +362,7 @@ impl Item {
                 Some(v) if v > 1 => format!("{v}×"),
                 _ => ui.get("off").to_owned(),
             },
+            Kind::Volume => format!("{} %", s.level(self.key).unwrap_or(100)),
             Kind::DrawDistance => ui
                 .get(match cfg.draw_distance {
                     DrawDistance::Original => "distance_original",
@@ -1027,6 +1045,20 @@ mod tests {
         assert_eq!(seen, [Some(1), Some(2), Some(3), Some(4), None]);
         at("ui_scale").step(&mut cfg, &mut s, -1);
         assert_eq!(cfg.ui_scale_fixed, Some(4));
+        // Volume: in order, held at 10 % and 100 %.
+        assert_eq!(s.master_volume, 100);
+        at("master_volume").step(&mut cfg, &mut s, 1);
+        assert_eq!(s.master_volume, 100);
+        let mut seen = Vec::new();
+        for _ in 0..10 {
+            at("master_volume").step(&mut cfg, &mut s, -1);
+            seen.push(s.master_volume);
+        }
+        assert_eq!(seen, [90, 80, 70, 60, 50, 40, 30, 20, 10, 10]);
+        at("master_volume").step(&mut cfg, &mut s, 1);
+        assert_eq!(s.master_volume, 20);
+        let ui = UiText::default();
+        assert_eq!(at("master_volume").value_text(&cfg, &s, &ui), "20 %");
         // Fonts are not changed here.
         let before = cfg.clone();
         at("font").step(&mut cfg, &mut s, 1);

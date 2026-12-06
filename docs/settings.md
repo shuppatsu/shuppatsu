@@ -14,8 +14,8 @@ settings live only in the port's `config.toml`.
   On the first start after the rename, an old `ddg` folder in the same place is copied to the
   new one (only when the new one does not exist yet); the old folder is kept.
 * The environment: `SHUPPATSU_<KEY>` in capitals (`SHUPPATSU_WIDE_WEATHER=0`); switches take `1`/`0`,
-  `true`/`false`, `on`/`off`; the two levels (`msaa`, `anisotropic`) take one of their steps
-  (`SHUPPATSU_MSAA=4`) or `off` (= 1).
+  `true`/`false`, `on`/`off`; the three levels (`msaa`, `anisotropic`, `master_volume`) take one of their steps
+  (`SHUPPATSU_MSAA=4`) or `off` (= 1; for `master_volume` 100).
 * The command line: a switch is `--<key>` (on) / `--no-<key>` (off), with `-` for `_`
   (`--no-wide-weather`); the older names are kept as aliases (`--original-visibility`,
   `--original-weather`, `--original-traffic`, `--uncapped`). The last flag of a pair wins. A
@@ -74,11 +74,11 @@ Code: `crates/shuppatsu/src/front/port_settings.rs` (screen, items, values),
   `wide_menus`, `hud_upscale`, `interpolate`, `vsync`, `fullscreen`, `movie_scaling`); 3D & effects (`wide_visibility`, `square_pixels`,
   `stable_track_variants`, `texture_filtering`, `anisotropic`, `msaa`, `ground_variation`,
   `ground_detiling`, `texture_pack`, `fog`, `wide_weather`, `wide_coupling_band`, `far_traffic`, `max_lod`,
-  `even_track_width`, `early_activation`, `draw_distance`, `distance_fade`, `fine_depth`); Sound (`audio_resampler`); Saves & controls (`save_on_change`,
-  `save_timed_out_names`, `hybrid_input`, `keyboard_with_controller`, `exit_no_to_menu`, `movie_in_menu`, `unique_routes`, `pc_start_times`, `pc_result_monitor`, `pc_station_caption`). All 48 keys of
+  `even_track_width`, `early_activation`, `draw_distance`, `distance_fade`, `fine_depth`); Sound (`master_volume`, `audio_resampler`, `smooth_volume`); Saves & controls (`save_on_change`,
+  `save_timed_out_names`, `hybrid_input`, `keyboard_with_controller`, `exit_no_to_menu`, `movie_in_menu`, `unique_routes`, `pc_start_times`, `pc_result_monitor`, `pc_station_caption`). All 50 keys of
   the table below.
 * **Keys**: up/down move (no wrap, repeat on hold), left/right step the value (switches flip,
-  `ui_scale` runs Auto, 1×…4×, the others wrap), Enter (confirm) steps it on, Esc (cancel)
+  `ui_scale` runs Auto, 1×…4×, `master_volume` stops at 10 % and 100 %, the others wrap), Enter (confirm) steps it on, Esc (cancel)
   goes back to the options list on the new row. Pad: the same through its menu bindings.
   Levers: each notch the power handle is pushed on moves the cursor down, each notch the
   brake handle is pulled on moves it up; confirm changes the value.
@@ -89,7 +89,7 @@ Code: `crates/shuppatsu/src/front/port_settings.rs` (screen, items, values),
   sprite text, header art and these strings switch at once), `ui_scaling`, `ui_scale`,
   `wide_menus` (the canvas is refitted), `hud_upscale` (the canvas is composed every frame), `fullscreen`, `save_on_change`, `hybrid_input` and `keyboard_with_controller` (the
   input is rebuilt), `exit_no_to_menu`, `movie_in_menu` and `movie_scaling` (read when the movie
-  starts), `unique_routes` (read when the route select opens), `audio_resampler` (sent to the audio thread, heard from the next
+  starts), `unique_routes` (read when the route select opens), `master_volume`, `audio_resampler` and `smooth_volume` (sent to the audio thread, heard from the next
   device buffer). *Applies from the next stage*: everything a run reads
   when it starts (the HUD layout, interpolation, the 3D and caption switches,
   `save_timed_out_names`, `pc_start_times`, `pc_result_monitor`, `pc_station_caption`). *Applies after a restart*: `vsync` (the surface's present mode is
@@ -152,14 +152,15 @@ Code: `crates/shuppatsu/src/front/port_settings.rs` (screen, items, values),
 | `pc_start_times` | off | `--[no-]pc-start-times` | on Dreamcast data the start time (0x4599b0, read at a run's start and after a continue) at the easiest difficulty is 30 / 40 s, the PC's 80 / 90 s; the other difficulties are equal (dreamcast.md §17) | Dreamcast data only: difficulty 0 starts and continues with 50 s more, the PC's times; PC data is unchanged either way. Off: the Dreamcast's own tuning. Test `play::tests::pc_start_times_only_on_dreamcast_data` |
 | `pc_result_monitor` | on | `--[no-]pc-result-monitor` | on Dreamcast data the station result's monitor follows the Dreamcast's code: its frame at (64, 128), the view centred at (90, 168) in virtual units, 46 px left of the frame (dreamcast.md §16) | Dreamcast data: the PC's place, the Dreamcast frame's 150 × 150 opening centred on the PC's view (frame at (36, 200)) and the view cut to it at the PC's scale. PC data is unchanged either way |
 | `pc_station_caption` | on | `--[no-]pc-station-caption` | on Dreamcast data the station caption (name, 駅, word) is centred at y 40 (DC 0x3d7b0 at a station, dreamcast.md §14), over the HUD's clocks | Dreamcast data: the caption in the PC's place (80, 112, 0x466ec8 / 0x466ed8). PC data is unchanged either way |
+| `master_volume` | 100 | `--master-volume <10..100>`, `--no-master-volume` | no volume control: the game sets each voice's DirectSound volume and the mix plays at that level | the whole mix (effects, music, the movie's soundtrack) scaled after mixing, 10–100 % in steps of 10; not above 100 %, where the mixer's output would clip. 100 is the original's level. The options' Sound value (on / off, or the Dreamcast's stereo / mono) stays as it is |
 | `audio_resampler` | `sinc` | `--audio-resampler <linear\|nearest\|sinc>` | every voice (8-bit effects at 9–44.1 kHz, pitch-shifted live; 44.1 kHz music) resampled by the Windows 9x DirectSound software mixer into a 22.05 kHz 8-bit primary buffer, nearest or linear: not known (audio-text.md §1, open question 8) | how each voice reaches the device rate: `linear` interpolation or `nearest` (sample-and-hold), the two candidates for the original, neither imitating its 22.05 kHz primary; `sinc` (default, the user's decision) is band-limited: a 32-tap Kaiser-windowed sinc whose cutoff follows the pitch, reading across loop seams, with images and aliases below −70 dB (on the 10 kHz voice lines linear leaves images at 5–10 kHz about 45 dB down, nearest about 24 dB; linear also dulls the top of each sample's band, −5 dB at 80 % of its Nyquist frequency, where sinc stays flat to 74 %), about 1.5 % of a core for 10 voices at 48 kHz (audio-text.md §9) |
+| `smooth_volume` | off | `--[no-]smooth-volume` | a voice's volume changes in one step when the game sets it (the motor and running noise every tick, the fades), as DirectSound's `SetVolume` did | each change ramped in the mixer, a full-scale change over 5 ms, so the per-tick steps do not click (zipper noise); off = the steps (audio-text.md §10) |
 | `movie_scaling` | `smooth` | `--movie-scaling <smooth\|sharp\|nearest>` | a DirectDraw stretch blit (`Blt`, no FX flags) of the 320×144 sample to 640×288: point-sampled by the HEL, filtered or not by the card's driver: not known (movie.md §5) | how the movie reaches its rectangle: `smooth` (default) = plain bilinear, suited to the low-resolution live-action picture; `sharp` = sharp bilinear like `ui_scaling smooth` (square pixels, blended edges); `nearest` = nearest neighbour. The rectangle itself follows `hud_layout` (original: the original's on the 640×480 design; enhanced: the window filled), always at the stream's 2.03:1 |
 
 Not settings: the window size (`--size`), `--mute`, the controller files (`--joystick-dat`,
 `--combo`) and the check aids (`--shot`, `--inputs`, `--save`, `--global-tick`, `--speedometer`,
 `--ending`, `--first-run`, `--debug-title`) are per-run options, not behaviours. Issue marks (F12,
 [marks.md](marks.md)) are always on: they record what the game reads anyway. The audio mixer's
-options (`MixerConfig`: `master_volume`, `smooth_volume`, `interpolation`, audio-text.md §10)
-are library options left at their defaults (the original's level, no ramps, linear
-resampling, as the closest match to DirectSound is not known); they get keys with the audio
-settings of the Phase 6 config UI.
+options (`MixerConfig`, audio-text.md §10) are the settings `master_volume`, `audio_resampler`
+and `smooth_volume` (`sound::MixSettings`); its `mono` follows the options' Sound value on
+Dreamcast data.

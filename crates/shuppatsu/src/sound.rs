@@ -56,20 +56,42 @@ struct StageParts {
     events: Vec<RuleEvent>,
 }
 
+/// The port settings that shape the mix: `master_volume`, `audio_resampler` and
+/// `smooth_volume` (docs/settings.md). The Sound option's mono switch stays with the save.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MixSettings {
+    pub volume_percent: u16,
+    pub resampler: Interpolation,
+    pub smooth_volume: bool,
+}
+
+impl MixSettings {
+    pub fn new(locale: &crate::locale::LocaleConfig, s: &crate::settings::Settings) -> Self {
+        Self {
+            volume_percent: s.master_volume,
+            resampler: locale.audio_resampler,
+            smooth_volume: s.smooth_volume,
+        }
+    }
+
+    /// `config` with these settings, its other fields kept.
+    fn apply(self, config: MixerConfig) -> MixerConfig {
+        MixerConfig {
+            master_volume: f32::from(self.volume_percent) / 100.0,
+            interpolation: self.resampler,
+            smooth_volume: self.smooth_volume,
+            ..config
+        }
+    }
+}
+
 impl Sound {
-    /// Opens the default device with no stage (menus), resampling with `resampler` (setting
-    /// `audio_resampler`); `Ok(None)` when there is no device.
-    pub fn open_device(
-        data_dir: &Path,
-        exe: &Exe<'_>,
-        resampler: Interpolation,
-    ) -> Result<Option<Self>> {
+    /// Opens the default device with no stage (menus), mixing as `mix` says; `Ok(None)` when
+    /// there is no device.
+    pub fn open_device(data_dir: &Path, exe: &Exe<'_>, mix: MixSettings) -> Result<Option<Self>> {
         let bank = Arc::new(SoundBank::load(data_dir)?);
         let tables = Arc::new(SoundTables::from_exe(exe)?);
-        let config = MixerConfig {
-            interpolation: resampler,
-            ..MixerConfig::default()
-        };
+        let config = mix.apply(MixerConfig::default());
         let out = match AudioOutput::open(bank, tables.code_volume.clone(), config) {
             Ok(o) => o,
             Err(e) => {
@@ -105,14 +127,10 @@ impl Sound {
         })
     }
 
-    /// Changes the resampler (setting `audio_resampler`) from the next device buffer on.
-    pub fn set_resampler(&mut self, resampler: Interpolation) {
+    /// Changes the mixer settings from the next device buffer on.
+    pub fn set_mix(&mut self, mix: MixSettings) {
         if let Some(out) = self.out.as_mut() {
-            let config = MixerConfig {
-                interpolation: resampler,
-                ..out.config()
-            };
-            out.set_config(config);
+            out.set_config(mix.apply(out.config()));
         }
     }
 

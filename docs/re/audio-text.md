@@ -428,7 +428,7 @@ PCM stream in the mixer (decision D2, movie.md).
   millibel volume curve and pause. Mono effects go to both channels at full level. The output is
   f32 stereo at the device rate, resampled per voice at `pitch_hz`, with linear interpolation
   by default.
-  - Enhancements, each a `MixerConfig` field: `master_volume` (≠ 1), `smooth_volume` (ramps
+  - Enhancements, each a `MixerConfig` field: `master_volume` (≠ 1; the setting `master_volume` in per cent), `smooth_volume` (the setting, ramps
     volume changes over 5 ms; arcade = off), `interpolation` (`Nearest` / `Linear` / `Sinc`,
     the setting `audio_resampler`). Which of nearest and linear sounds closest to Win9x
     DirectSound software mixing is unknown (open question 8); `Sinc` is an enhancement: a 32-tap
