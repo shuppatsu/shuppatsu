@@ -424,7 +424,11 @@ calls of the tick (main-loop.md §2). So:
   signal or hint task created after it is still alive: the stage-1 bonus section's hint (counter
   offset + 0x14, 0xb4 ticks) makes the red draw on the 6th. The aspect at offset + 0xa0 follows
   the live red task, so it is never deferred. The hints the departure task creates are deferred
-  the same way, and so are the attract demo task's calls (list 4, after list 3).
+  the same way, and so are the attract demo task's calls (list 4, after list 3): its scripted
+  shows and the lesson demo's 0x40c010 signals (oracle, `idle1`). Such a caller also runs
+  after the old task has had this tick's update, so the old task's handover (or stop) starts
+  one update later too. The lesson demo's forced aspect at count 160 keeps the red sprite for
+  five updates counted from the next tick.
 * **Leaving the loop**: on a game over, 0x4158b0 / 0x4085e0 call `Signal_Show(−1)` before the
   `Task_Tick` of the first `0x400` row, so the slot is already −1 on that row.
 

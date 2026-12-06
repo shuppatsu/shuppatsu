@@ -263,7 +263,7 @@ render mode `0x84c128 = 2`, slot 0x26 placed at (0x170, 0x154).
 task's destroy 0x403d20 kills list 5, releases 0x1a1, clears the sprites and the flags. START
 during the opening ends the task the same way (no title picture; the walk restarts at item 2).
 
-### 2.4 Demo drives (0x40e4b0, 0x40e6e0) — confirmed
+### 2.4 Demo drives (0x40e4b0, 0x40e6e0) — confirmed (code and oracle)
 
 Both build a stage run without the stage loop: `0x40d040(0)`, the plates of station 0 and of the
 first stopping station (0x40f780), the running sounds, `0x408080(stage, 0)`, the HUD
@@ -305,6 +305,34 @@ speed meter 1, distance meter 2 = m, sound 0 = on), and nothing but the options 
 headless and fresh-install runs take their options from that default image (`save.rs`), a
 demo from the save like a run (`--speedometer` overrides only `shuppatsu play`). The cold-start
 opening has bit 2 clear as well, so it shows no dial either (the port draws none there).
+
+**Against the original — confirmed** (oracle, 2026-12-06: `trace-replay <capture> --demo`,
+`out/traces/demo-idle1.csv` in the test `oracle_demos_replay`). Every demo in the captures
+replays through `Drive::start_demo` without a mismatch in any logged column: in
+`idle1` (a 900 s idle attract loop) the route demos on stages 1, 3, 4 and 6 (1600 ticks each)
+and three full lesson demos (3250 ticks each); 48 shorter demos in the other captures. What
+the exe does that the code reading had missed:
+
+* **No lateness drain in a demo.** 0x40dad0's drain runs only with the stage-run bit
+  (`test byte [0x855ff8], 2` at 0x40dae2). The lesson demo's clock passes the scheduled time
+  30 ticks before its end, and the original keeps the remaining time at 30.
+* **The lesson demo's signals start a tick late.** 0x40c010 runs from the demo task in list 4,
+  after list 3's display tasks, so a signal it shows is first updated in the next `Task_Tick`
+  (hud.md §3.9), as are the scripted shows at counts 30 and 160. The task that hands over
+  starts its handover (or stop) one update later too.
+* **The demo inherits from the previous scene**, never reset by the creators: the approach
+  speed `0x856d8c`, the ATS chime start, the obstacle target, the wiper flag `0x84c2e0`, the
+  speed-limit enforcement odometer (the route demo runs no 0x40b780), the track class ahead
+  `0x857202`, and the heading global `0x850288`. The train task's first update (list 2) reads
+  that heading before the camera has moved, so its first curve term compares two scenes'
+  headings while the train stands braked (no effect on speed). With the inherited values the
+  replay matches. Once (the lesson demo after `idle1`'s stage-6 route demo) the original's
+  first curve term was exactly twice the replay's, from state the trace does not show; the
+  replay reports it as a gap. The port's demos start from a fresh run's values; nothing
+  visible depends on them.
+* **The demo reads the previous tick's distance.** 0x40dad0 in the demo task sees
+  `units_to_stop` before this tick's camera update (`Drive::demo_tick` takes the rule input
+  before the camera step).
 
 ### 2.5 Photos and poster — confirmed
 
@@ -900,7 +928,7 @@ logged, and stage11-bonus.csv; 2026-12-03, **confirmed**):
 Destroy 0x41c2e0: the stage's vehicle again, the slots cleared, flag 0x4000 cleared, FOV 30°.
 The derail pose table 0x4695f4, `0x8502e0` and 0x41c540's tables have no reader on PC.
 
-### 12.2 Ending 0x4040a0 — confirmed (code)
+### 12.2 Ending 0x4040a0 — confirmed (code; full ending: oracle)
 
 `Stage_Run` on a clear, after the report card and the clear mark: registry option bit 0x08
 clears `0x855ff8 & 0x40000000`, 0x10 sets it; `0x40eed0(area)`; if the stage difficulty
@@ -924,7 +952,7 @@ camera): t from −200; 0x408080(stage, 0), masks 94 / 276. While t < 0 the came
 +0.3 km/h per tick (to 60 km/h). Then every 160 updates the next timetable row with `f4 ≠ −1`
 (so stage 1 shows stations 1–8 and 25): update 0 closes the masks (194 / 188) and kills list 5;
 update 1 places the camera at the previous station (`0x408080`) and jumps it `J` m in one tick
-(`v = J × 0.1 × 1081.081`; stop: `J = to_next − 100`, pass: `to_next − f5`); update 2 opens the
+(`v = J × 0.1 × 1081.0810810810810`, 0x458b28 = 40000/37; stop: `J = to_next − 100`, pass: `to_next − f5`); update 2 opens the
 masks (94 / 288) and sets the approach (stop: v = 21620/160, a = −21620/160² per tick, to stop
 at the mark; pass: f5 m per 160 ticks, +0.2 per tick), the station plate (0x417ab0: name
 `0x4665c4[id]`, 駅, 通過 0x6c / 停車 0x6e at y 16, centred) and the clock panel (0x417410:
@@ -936,6 +964,16 @@ flags, model): the camera at that station, an AI train spawned (`0x404f10(spawn,
 speed, param, model)`; model 8 for stage 2 with train type 0xe), then the camera moving
 backwards at `cam` km/h ahead of the oncoming train, braking by `decel × 0.1` per tick from t =
 4040. List 5 dies at t = 4340; the task ends at t = 4590.
+
+**Full ending against the original — confirmed** (oracle, 2026-12-06: the stage-1 ending of
+`orig-d0-s1`, 4790 updates, cut to `out/traces/ending-full-s1.csv`; test
+`endings_match_the_oracle`). The camera's heading global `0x850288` (bit for bit) and its track
+point match on every update, and the ending ends on the same update. Bit-exactness needed the
+original's arithmetic: each ramp is `fld v (f32); fadd qword c; fstp v`, so the sum is rounded
+from f64 (+0.3 at 0x458af8, +0.2 at 0x458b30, +0.1 at 0x44e8e0). The jump multiplies by 0.1
+and then by 0x458b28, which is exactly 40000/37 (1081.0810810810810…). The earlier note's
+1081.081 put the camera one point behind for a tick at t = 845. The plain ending has not been
+traced yet.
 
 **Plain ending** (BGM 0x19f, render mode 0): t from −160, the camera departs station 0 and
 accelerates +0.1 km/h per tick to 110; list 5 dies at t = 3540, the task ends at 4010. Its
@@ -1172,10 +1210,10 @@ Evidence: unit tests `screens::ranking::tests::timeout_filters_and_commits`,
    and the records viewer (§11.2, §5).
 10. Whether the A-button/horn end of the ranking page and the confirm of the name entry can
     collide with a key still held from the report card (both read edges, so probably not).
-5. Attract, the opening, the demos and the ending are read from code (§2, §12) and have not
-   been compared with the running game. Worth a trace: the opening's +150-unit camera jump at
-   the hand-off and one full ending (0x4042b0 +0x3c/+0x44/+0x74 and the mask words). The bonus
-   game is confirmed by the oracle (§12.1; stage4/11/14/15 replay traces log its tasks).
+5. Partly resolved. The demo drives (§2.4) and the full ending (§12.2) are confirmed by the
+   oracle, and so is the bonus game (§12.1). Still read from code only: the plain ending
+   (capture pending), the cold-start opening's camera (the +150-unit jump at the hand-off), and
+   the ending's mask words and credit timing (not logged; the camera is).
 6. Sound code meanings (0xd, 0x13, 0x16–0x18, 0x23, 0x2d, 0x195, 0xf7–0xfe, jingles 0x1000–0x1004,
    BGM 0x19d/0x19e) are from context only; map them with the audio notes.
 7. `ExitConfirm_Run` return value: Ghidra lost it; confirm that はい = 1.
