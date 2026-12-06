@@ -136,6 +136,9 @@ pub struct HudState {
     pub power: u8,
     pub brake: u8,
     pub remaining_s: i32,
+    /// The value the digits' palette follows: 0x40ff20 compares the remaining time with 14
+    /// before its ±1 s transfer and draws the digits after it (hud.md §3.2).
+    pub palette_remaining_s: i32,
     pub pending_s: i32,
     /// The HUD task counter driving the ±1 s transfer rhythm (`task+0x34`).
     pub hud_counter: u32,
@@ -554,7 +557,11 @@ impl Hud {
             }
             return;
         }
-        let palette = if s.remaining_s > 14 { PAL_5 } else { PAL_4 };
+        let palette = if s.palette_remaining_s > 14 {
+            PAL_5
+        } else {
+            PAL_4
+        };
         let v = s.remaining_s.clamp(0, 999) as u32;
         let digits = [v / 100, v / 10 % 10, v % 10];
         let phase = s.hud_counter % 3;

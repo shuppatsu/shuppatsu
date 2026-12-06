@@ -516,6 +516,7 @@ impl HudView {
         hud::anchor_slots(&mut layer);
         let state = hud::HudState {
             remaining_s: 30,
+            palette_remaining_s: 30,
             clock: 10 * 108_000 + 30 * 1800,
             scheduled: 10 * 108_000 + 32 * 1800,
             clocks_visible: true,
