@@ -865,8 +865,9 @@ Decisions:
 After an obstacle stop the rules hold the train (rules.md § Obstacle scene) and create a task in
 list 3 that replays the approach next to the level-crossing set instead of the cab view. Code
 **confirmed**; camera, FOV, flag, popups' rows and sounds' rows **confirmed** by the oracle
-(`stage12-hook-obstacle-fov`, the hit run, and snd-short-s12, the stopped-short run with the
-`cam_*` columns; 2026-12-06).
+(`stage12-hook-obstacle-short-cam` and `stage12-hook-obstacle-hit-cam`, bit-exact with the `cam_*`
+and `fov` columns: 97 camera poses in the hit; `stage12-hook-obstacle-fov` for the voices;
+Wine screenshots of both match the port's; 2026-12-06).
 
 **Creation 0x41a7b0.** Sets `0x855ff8 |= 0x100` and `0x84c150 = 400.0` (40°); requests 0x2c,
 pitch 0x2c to 0x10, requests 0x1a. Popup 0x417de0 on slot 0x32: tbl 0x24c / 0x24e / 0x24f for
