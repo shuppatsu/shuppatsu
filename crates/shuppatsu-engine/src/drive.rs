@@ -781,6 +781,20 @@ impl Drive {
         self.global_tick
     }
 
+    /// The heading global `0x850288` before the first tick. An attract demo's train task first
+    /// runs before the camera task has moved (both in list 2), so its first curve term compares
+    /// the heading the previous scene's camera left (menus.md §2.4). The game passes nothing
+    /// (the train stands braked then, so nothing shows); trace replays pass the logged value.
+    pub fn set_heading(&mut self, heading: f32) {
+        self.heading = heading;
+    }
+
+    /// The rule globals, for a replay that sets what the original carries over from the scene
+    /// before: the demo drives start on whatever the last run left (menus.md §2.4).
+    pub fn rules_mut(&mut self) -> &mut Rules {
+        &mut self.rules
+    }
+
     /// Sets the counter (at the stage start: the ticks the game has run so far). Each
     /// [`Drive::tick`] then adds one; paused ticks, which do not call it, don't count.
     pub fn set_global_tick(&mut self, tick: u32) {
@@ -1110,8 +1124,8 @@ impl Drive {
             let input = d.inputs.next(&d.tables, d.kind);
             d.last = input;
             atc = self.physics(&input, true, false);
-            self.camera();
             let rin = self.rule_input(&input);
+            self.camera();
             let lesson = d.kind == DemoKind::Lesson;
             out = self.rules.demo_tick(&rin, lesson, d.counter);
             if out

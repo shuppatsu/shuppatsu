@@ -507,7 +507,8 @@ impl SignalHud {
     /// `deferred`: the new task skips this tick's update. `TaskList_Update` (0x425320) reads a
     /// task's `next` before calling its update (0x425337) and again only when the task ends, so
     /// a task appended by the list's last task, or by a task of a later list, first updates in
-    /// the next `Task_Tick`.
+    /// the next `Task_Tick`. Such a caller runs after the old task too, so the old task's
+    /// handover (or stop) also starts at its next update.
     pub fn show(
         &mut self,
         sprite: u16,
@@ -527,6 +528,8 @@ impl SignalHud {
             } else {
                 cur.enabled = false;
             }
+            // A caller after the signal tasks: the old task has had this tick's update.
+            cur.deferred |= deferred;
         }
         self.tasks.push(SignalTask {
             sprite,
@@ -2325,8 +2328,9 @@ impl Rules {
         }
     }
 
-    /// 0x40c010: block tracking, signal sighting.
-    fn signal_step(&mut self, out: &mut TickOutput) {
+    /// 0x40c010: block tracking, signal sighting. `deferred` as in [`SignalHud::show`]: the
+    /// lesson demo calls it from its task in list 4, after the display tasks.
+    fn signal_step(&mut self, out: &mut TickOutput, deferred: bool) {
         let old = self.block;
         if self.block > 0 && self.dist_m < self.blocks[self.block].sight_pos_m as f32 {
             self.block -= 1;
@@ -2351,7 +2355,7 @@ impl Rules {
             if self.ats <= 3 {
                 // Distance = the repeater offset `0x856fb4` (0x40c010).
                 let (aspect, offset, variant) = (self.aspect, self.repeater_m, self.signal_variant);
-                self.signal_show(out, i32::from(aspect), 3, 0, offset, variant);
+                self.signal_show_from(out, i32::from(aspect), 3, 0, offset, variant, deferred);
                 let delta = self.repeater_m;
                 self.repeater_m = 0;
                 if let Some(b) = self.blocks.get_mut(self.block + 1) {
@@ -2370,7 +2374,7 @@ impl Rules {
         // Shown until the signal itself: distance = the sight distance of block k + 1.
         let sight = self.blocks.get(k + 1).map_or(0, |b| b.sight_m);
         let (aspect, variant) = (self.aspect, self.signal_variant);
-        if !self.signal_show(out, i32::from(aspect), display, 0, sight, variant) {
+        if !self.signal_show_from(out, i32::from(aspect), display, 0, sight, variant, deferred) {
             self.repeater_m = -1;
             return;
         }
@@ -2397,7 +2401,8 @@ impl Rules {
 
     /// 0x40dad0: lateness drain, distance, passing stations, overrun → ATS, approach latch.
     fn distance_step(&mut self, out: &mut TickOutput, input: &TickInput) {
-        if self.clock > self.scheduled {
+        // Only in a stage run: `test 0x855ff8, 2` at 0x40dae2 skips it in the demos.
+        if self.clock > self.scheduled && !self.demo {
             let diff = (self.clock - self.scheduled).abs();
             if diff % TICKS_PER_SECOND == 0 {
                 let s = self.table(&self.tables.late_drain_s);
@@ -3603,7 +3608,7 @@ impl Rules {
         self.distance_step(&mut out, input);
         if lesson {
             self.course_event_step(&mut out, input);
-            self.signal_step(&mut out);
+            self.signal_step(&mut out, true);
             self.enforcement_step(&mut out);
         }
         self.clock += 1;
@@ -3895,7 +3900,7 @@ impl Rules {
         } else {
             self.limit_event_step(out);
             self.enforcement_step(out);
-            self.signal_step(out);
+            self.signal_step(out, false);
             self.misc_step(out, input);
             if split(self, out) {
                 return;
