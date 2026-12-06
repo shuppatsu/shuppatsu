@@ -69,7 +69,8 @@ pub struct Snap {
     pub grade_force: f32,
     pub leg_distance: f32,
     pub train_driving: bool,
-    /// `0x855ff8 & 0x100`: the obstacle scene is up (captions hide as under a message).
+    /// The captions saw `0x855ff8 & 0x100` (the obstacle scene) this tick and hide as under a
+    /// message.
     pub obstacle_scene: bool,
     pub stats: [i32; STAT_COUNT],
     pub continues: i32,
@@ -121,7 +122,7 @@ impl Snap {
             grade_force: t.grade_force,
             leg_distance: t.leg_distance,
             train_driving: drive.train_driving(),
-            obstacle_scene: r.obstacle_scene_up(),
+            obstacle_scene: r.obstacle_captions_hidden(),
             stats: r.stats,
             continues: r.continues,
             early_ticks: r.early_ticks,
