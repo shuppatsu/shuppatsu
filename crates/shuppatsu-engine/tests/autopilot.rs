@@ -210,6 +210,9 @@ fn run_stage(data: &Data, stage: usize, difficulty: usize) -> RunReport {
         for e in &t.events {
             match e {
                 RuleEvent::Arrived(a) => {
+                    if trace.is_some() {
+                        eprintln!("t{} arrived at {}: {:.4} m", rep.ticks, a.station, a.dist_m);
+                    }
                     rep.stop_errors.push(a.dist_m);
                     rep.reached = rep.reached.max(a.station);
                 }

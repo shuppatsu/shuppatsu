@@ -98,6 +98,9 @@ pub enum Fault {
     Short,
     /// Emergency brake at speed for 40 ticks (`eb`).
     Eb,
+    /// Four 3-tick emergency-brake applications at speed, 5 ticks apart (`ebtap`): the 4th
+    /// costs its time on the first tick (0x40c4e0, the count `% 4`).
+    EbTaps,
     /// Power for 15 ticks while braking for the stop (`repower`).
     Repower,
     /// Stop inside a no-power section for 60 ticks (`deadstop`).
@@ -130,6 +133,7 @@ impl Fault {
             "buffer" => Self::Overrun(80.0),
             "short" => Self::Short,
             "eb" => Self::Eb,
+            "ebtap" => Self::EbTaps,
             "repower" => Self::Repower,
             "deadstop" => Self::DeadStop,
             "red" => Self::Red,
@@ -351,6 +355,16 @@ impl Autopilot {
             self.fault_ticks += 1;
             if self.fault_ticks <= 40 {
                 return Some(self.set(0, 9));
+            }
+            self.finish_fault(i);
+        }
+        if let Some(i) = self.fault(d, |f| f == Fault::EbTaps)
+            && (v.speed_kmh > 50.0 || self.fault_ticks > 0)
+        {
+            self.fault_ticks += 1;
+            if self.fault_ticks <= 4 * 8 {
+                let on = (self.fault_ticks - 1) % 8 < 3;
+                return Some(self.set(0, if on { 9 } else { 0 }));
             }
             self.finish_fault(i);
         }
