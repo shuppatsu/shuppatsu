@@ -95,9 +95,13 @@ either a tick counter `+0x34` runs out or, when a distance was given, until the 
 cancels it (`+0x3c = 0`). Creating a new one replaces the old one (one global pointer per
 element: `0x856d30` signal, `0x856d54` gradient/whistle sign, `0x856d04` limit sign,
 `0x856d38` time message, `0x856d44` hint, `0x856c7c` caption, `0x856d40` banner,
-`0x856c64` landmark, `0x856c68` navigator animation). The duration argument is passed as a
-float and converted with `__ftol` (the decompiler lost the value; it is the third argument
-at every call site) (**likely**). `Signal_Show` is the exception: its ticks argument is an int, loaded with `fild` and converted back with `__ftol` (0x411888), so it is unchanged (**confirmed**).
+`0x856c64` landmark, `0x856c68` navigator animation). The duration argument is an **int**: every
+creator loads it with `fild` and converts it back with `__ftol` 0x437b30 (the decompiler shows
+only the `__ftol`), so it is stored unchanged (**confirmed**: code at `Signal_Show` 0x411888,
+`Hint_Show` 0x4120a2, caption 0x410450, banner 0x410720, landmark 0x410a70, `Sign_Show`
+0x411a00, `TimeMsg_Show` 0x415080 and `Popup` 0x417de0; oracle 2026-12-06, the hint task's
+`+0x34` logged as 180 and 90 for `Hint_Show(0, 180)` and `Hint_Show(9, 90)`, and
+`Hint_Show(…, 0, d)` storing 0).
 
 The protocol differs in detail per task (**confirmed** from each update function; the port's
 unit tests pin these counts):
@@ -215,8 +219,19 @@ shown. So **the digits flash in a 3-tick rhythm during every transfer**. Sounds 
 Label: slot 0x1c = 0x261 (持ち時間, green) at (257, 32), from the per-stage row
 `0x46594c + 16·stage` (first word).
 
-Note: rules.md §3 says the digits blink while remaining ≤ 14. 0x40ff20 only switches the palette
-at that threshold; the only blinking found is the transfer cycle above. See open questions.
+**No low-time blink — confirmed** (oracle, 2026-12-06: `hud_time_tbl` / `hud_time_pal`, slot
+0x18's tilemap and palette, logged every tick of `cont3-s4`, a stage-4 run that stalled to a
+time-up). Over 2,763 driving rows at ≤ 14 s with nothing pending, the slot holds its digit
+steadily in palette 4; it changes only in the transfer cycle above. (At 0 s, after the time
+is up, the continue screen reuses slots 0x18–0x1a for its countdown digits.) rules.md §3's
+"digits blink" is wrong.
+
+**The palette lags the digits by one tick — confirmed** (code and oracle). 0x40ff20 compares
+`0x856fb0` with 14 at 0x4100ba, *before* the tick's ±1 s transfer, and draws the digits after
+it (0x410129 rereads the value). So the readout shows 14 in white for one tick before turning
+yellow, and 15 in yellow for one tick on the way up (oracle rows 7783/7784 and 10147/10148).
+The port keeps the pre-transfer value as `Rules::remaining_hud_s` for the palette; the drive
+replay compares that palette on every driving row.
 
 ### 3.3 Clocks — confirmed
 
@@ -1017,12 +1032,12 @@ sprite or a rect-layer fan; it is the first thing the drive task draws:
 
 ## Open questions
 
-1. The remaining-time blink below 15 s claimed in rules.md §3: 0x40ff20 only changes the palette.
-   Check with the oracle or a screenshot whether anything else blinks the digits.
+1. ~~The remaining-time blink below 15 s~~: resolved (§3.2, oracle): there is none; only the
+   palette switches, one tick after the digits cross 14.
 2. Resolved (audio-text.md §10.4): `0x84c40c` is the distance run since the segment start or the
    last passed station (0x40d620 clears it); approach state 0 → 1 fires 50 m into the leg.
-3. The durations passed through `__ftol` (§1.2) are inferred from call sites; confirm with a
-   trace of the task fields.
+3. ~~The durations passed through `__ftol`~~: resolved (§1.2): int arguments, stored unchanged
+   (code at every creator; oracle hint-task fields).
 4. Resolution mode 3 (1024×768) uses a different HUD arrangement (e.g. distance digits at
    y 143, signal at (900, 252)) that has not been viewed.
 5. Resolved (§3.17): the 20 navigator animations and the per-stage sets. Still open: animations

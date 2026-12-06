@@ -226,7 +226,12 @@ code reaches either case with the parameters the game sends. **confirmed** (code
   `snd_seq_tick` runs twice per call of 0x430210, which is called once per frame-pump from 0x42a130.
   So the delay units are half-frames. **confirmed** (the logic). PumpMessages 0x42a130 runs once
   per `Task_Tick` (0x4253c0), and `Task_Tick` runs once per 33 ms timer tick, so one unit is
-  16.5 ms (≈ 60.6 units/s). **likely** (it holds while the game is not dropping ticks)
+  16.5 ms (≈ 60.6 units/s). **confirmed** (oracle, 2026-12-06: `seq0_step` / `seq0_counter`,
+  slot 0 at 0x84fb00, logged every `Task_Tick` of `idle1`. The counter rises by exactly 2 per
+  tick on all 800 rows without a step change, and the sequences with step-0 delays 34, 72 and
+  120 end on the tick after the counter reads 34, 72 and 120, i.e. after delay + 1 sequencer
+  ticks as below. Wall-clock time follows the 33 ms tick, so it stretches when the game drops
+  ticks.)
 - Exact timing (0x41ff60). The counter is compared *before* it is incremented, and reset to 0 on
   advance. So the first phrase change comes **delay₀ + 1** sequencer ticks after the start, and
   every later change after **max(delayₖ, 1)** ticks. The sequence ends on the tick where the step
@@ -698,8 +703,7 @@ request.
 1. ~~Motor code source and the meaning of task+0x30~~: answered in §6.1/§6.3 (0x459e38; X = km/h ×
    39.84). Still to do: compare the motor/noise pitch and volume messages (0x467/0x468) against
    shuppatsu-hook traces.
-2. Sequence-delay unit: 1/2 tick, ≈ 16.5 ms (likely, §5). Confirm with an oracle timestamp of
-   two consecutive phrase starts.
+2. ~~Sequence-delay unit~~: resolved (§5, oracle): half a `Task_Tick`.
 3. A full catalogue of which tbl.rom maps carry text, for translation.
 4. Whether `nosound` (bit 9 of 0x816840) is read anywhere outside the decompiled functions.
 5. The high byte of the 0x486b4e per-code records (unreferenced, maybe priority or a leftover).

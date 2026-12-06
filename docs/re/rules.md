@@ -91,7 +91,8 @@ with its own `Task_Tick`. One iteration therefore spans two ticks, and the clock
 * The **HUD task** (update 0x40ff20, created by 0x40f7e0 at stage load, counter at task+0x34
   starting at 0) moves pending time into the remaining time **one second every third tick**
   (`counter % 3 == 2`, 0x4100b2): positive → `+1` (cap 999, sound 0x26), negative → `−1`
-  (sound 0x27; at 0 the unit is dropped). The digits blink while `remaining ≤ 14`. **confirmed**
+  (sound 0x27; at 0 the unit is dropped). **confirmed**. Below 15 s the digits turn yellow; they
+  do not blink (hud.md §3.2, oracle).
 * **Game over**: after the rule functions, `if remaining ≤ 0` the stage ends (0x40857b) and
   `0x855ff8` gets 0x10 (the train coasts to a stop under 0x210), but only when the target is not
   the final station (`0x8570ae == 0`). Otherwise no 0x10 is set: the train drives on under 0x200
@@ -274,10 +275,13 @@ Limit events (0x485850, kinds 4/5/6; course events can carry the same kinds) —
 Let `d` = distance rounded to metres half away from zero (`0x85722c`), `tol` = 0x4597d0.
 
 * **Short** (`d > tol`) at a stopping station, or anywhere for a passing station: "stopped
-  between stations" (`0x8571ec` ticks). Not yet in the approach: hint at 50 ticks, a message
-  every 50 ticks from 150, and from tick **650** on −0x45a770 s every 50 ticks (5 s per 1.67 s).
-  In the approach: messages every 50 ticks from 30, time from tick **430**. Stopping inside a
-  no-power section costs 10 s once. **confirmed**
+  between stations" (`0x8571ec` ticks). Not yet in the approach: at tick 50 the navigator hint
+  `Hint_Show(0x13, 0, 1)` (0x40ab90, shown until 1 m driven), a message every 50 ticks from
+  150, and from tick **650** on −0x45a770 s every 50 ticks (5 s per 1.67 s). In the approach:
+  messages every 50 ticks from 30, time from tick **430**. Stopping inside a no-power section
+  costs 10 s once, with the hint `Hint_Show(0x12, 0, 5)` (0x40ab4f, until 5 m). **confirmed**
+  (the 0x13 hint by the oracle: `cont3-s4`, hint task fields; the port had left both hints
+  out until 2026-12-06).
 * **At the station** (`d ≤ tol`, overrun allowed): the stop is accepted.
   1. If past field 8: −20 s (message only at the final station), 80 ticks hold, stop error + 20.
   2. Wait until the pending time is 0 (0x407ff0: loop while pending ≠ 0, then one more
