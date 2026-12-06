@@ -382,12 +382,21 @@ fn classify_with(
     report.displaced.retain(|d| !draw(d.1));
     report.extra.retain(|d| !draw(d.1));
     let draw_step = before - report.missing.len() - report.displaced.len() - report.extra.len();
+    // Busy on the row before, or filled by the original's other starts on the row itself (a
+    // start the port requested earlier in the same tick took the last free voice).
     let full = |r: i64, c: u16| {
         let range = if c < 0x197 { 0..8 } else { 8..VOICES };
-        oracle
-            .range(..r)
-            .next_back()
-            .is_some_and(|(_, v)| v[range].iter().all(|&x| x != 0))
+        let Some((_, before)) = oracle.range(..r).next_back() else {
+            return false;
+        };
+        let free = before[range.clone()].iter().filter(|&&x| x == 0).count();
+        let taken = oracle.get(&r).map_or(0, |now| {
+            range
+                .clone()
+                .filter(|&i| before[i] == 0 && now[i] != 0 && now[i] != i64::from(c))
+                .count()
+        });
+        free <= taken
     };
     let (no_voice, extra): (Vec<_>, Vec<_>) = report.extra.iter().partition(|&&(r, c)| full(r, c));
     report.extra = extra;
@@ -540,7 +549,12 @@ mod tests {
 
     /// Differences still open (docs/re/audio-text.md §10.11): (kind, code, at most per trace).
     /// Anything else, or more of these, fails.
-    const KNOWN: &[(&str, u16, usize)] = &[];
+    ///
+    /// * One +1 s click 0x26 a row late in the original: 0x40ff20 requests it on the transfer
+    ///   (0x41011d), but the sound thread started it a row later, the row after it began the
+    ///   0x198 jingle (stage4-fault-voices row 18880; the trace's 14 other transfers click on
+    ///   their own row). Sound-thread latency, not game logic.
+    const KNOWN: &[(&str, u16, usize)] = &[("displaced", 0x26, 1)];
 
     /// Every stage trace with voice columns in `SHUPPATSU_TRACE_DIR`: the stage sounds start on
     /// the original's rows, apart from [`KNOWN`]. Needs `SHUPPATSU_DATA_DIR`; skips without.
