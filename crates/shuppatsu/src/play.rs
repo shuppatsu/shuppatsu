@@ -2656,6 +2656,8 @@ mod tests {
     /// Needs `SHUPPATSU_DATA_DIR` and `SHUPPATSU_TRACE_DIR`.
     #[test]
     fn endings_match_the_oracle() {
+        /// Heading bits, track point, and (mask top, mask bottom, credit tilemap) if logged.
+        type EndingRow = (u32, usize, Option<(i32, i32, i16)>);
         let Some(dir) = std::env::var_os("SHUPPATSU_TRACE_DIR") else {
             eprintln!("skipped: SHUPPATSU_TRACE_DIR not set");
             return;
@@ -2682,7 +2684,7 @@ mod tests {
             let screen = col("mask_top")
                 .zip(col("mask_bottom"))
                 .zip(col("hud_credit_tbl"));
-            let rows: Vec<(u32, usize, Option<(i32, i32, i16)>)> = lines
+            let rows: Vec<EndingRow> = lines
                 .map(|l| {
                     let v: Vec<&str> = l.split(',').collect();
                     let bits = v[heading].split(':').nth(1).unwrap();
