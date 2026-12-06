@@ -178,3 +178,6 @@ seq1_counter       0x84fb3a i16
 mask_top           0x486166 i16   # top mask quad's lower edge (virtual y; 0x486160 vertex 1)
 mask_bottom        0x486ec6 i16   # bottom mask quad's upper edge (0x486ec4 vertex 0)
 hud_credit_tbl     0x817672 i16   # slot 0x6e: first credit line
+# --- camera projection (renderer.md §4) ---
+fov                0x84c150 f32   # vertical FOV in tenths of a degree
+fov_aspect         0x84c138 f32   # 3D viewport aspect
