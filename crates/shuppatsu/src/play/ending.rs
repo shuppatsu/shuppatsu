@@ -61,8 +61,10 @@ const TARGET_DROP: f32 = 0.06;
 
 /// km/h → track units per tick (f64 0.000925 at 0x458af0).
 const KMH_TO_UNITS: f64 = 0.000925;
-/// A one-tick camera jump of `m` metres: `v = m × 0.1 × 1081.081` (f64 0x44e8e0, 0x458b28).
-const JUMP_SCALE: f64 = 0.1 * 1081.081;
+/// A one-tick camera jump of `m` metres: `v = m × 0.1 × 1081.0810810810810` (f64 0x44e8e0,
+/// 0x458b28 = 40000 / 37: km/h per metre per tick),
+/// multiplied in that order.
+const JUMP_SCALE: [f64; 2] = [0.1, 1081.081081081081];
 /// Full ending timing (code immediates of 0x404110 / 0x4042b0).
 const FULL_T0: i32 = -200;
 const PERIOD: i32 = 160;
@@ -71,18 +73,18 @@ const FULL_END_AT: i32 = 0x11ee;
 const FULL_SKIP_AFTER: i32 = -190;
 const FINAL_BRAKE_AT: i32 = 0xfc8;
 /// Opening run: +0.3 km/h per tick while 0 ≤ v ≤ 120 (f64 0x458af8, f32 0x458b00).
-const OPEN_ACCEL: f32 = 0.3;
+const OPEN_ACCEL: f64 = 0.3;
 const OPEN_TOP: f32 = 120.0;
 /// Stop approach: v = 21620/P, a = −21620/P² (f64 0x458b18); pass: v = f5 m per period
 /// (0x458b20 = 1/160) and +0.2 per tick (0x458b30).
 const STOP_K: f64 = 21620.0;
 const PASS_PERIOD: f64 = 0.00625;
-const PASS_ACCEL: f32 = 0.2;
+const PASS_ACCEL: f64 = 0.2;
 /// The approach starts this far before a stop, m.
 const STOP_LEAD_M: i32 = 100;
-/// Plain ending: t from −160, +0.1 km/h per tick up to 110 (f32 0x458b40).
+/// Plain ending: t from −160, +0.1 km/h per tick (f64 0x44e8e0) up to 110 (f32 0x458b40).
 const PLAIN_T0: i32 = -160;
-const PLAIN_ACCEL: f32 = 0.1;
+const PLAIN_ACCEL: f64 = 0.1;
 const PLAIN_TOP: f32 = 110.0;
 const PLAIN_KILL_AT: i32 = 0xdd4;
 const PLAIN_END_AT: i32 = 0xfaa;
@@ -390,7 +392,7 @@ impl Play {
         if e.full {
             self.ending_full(&mut e, &tables)?;
         } else if e.v <= PLAIN_TOP {
-            e.v += PLAIN_ACCEL;
+            e.v = f32_add(e.v, PLAIN_ACCEL);
         }
         let units = (f64::from(e.v) * KMH_TO_UNITS) as f32;
         let (end_at, skip_after, kill_at) = if e.full {
@@ -522,7 +524,7 @@ impl Play {
     fn ending_full(&mut self, e: &mut Ending, t: &EndingTables) -> Result<()> {
         if e.t < 0 {
             if (0.0..=OPEN_TOP).contains(&e.v) {
-                e.v += OPEN_ACCEL;
+                e.v = f32_add(e.v, OPEN_ACCEL);
             }
             return Ok(());
         }
@@ -582,7 +584,7 @@ impl Play {
                     } else {
                         prev.to_next_m - cur.params[1]
                     };
-                    e.v = (f64::from(jump) * JUMP_SCALE) as f32;
+                    e.v = jump_kmh(f64::from(jump)) as f32;
                 }
                 2 => {
                     (e.top, e.bottom) = (MASK_TOP, MASK_BOTTOM_OPEN);
@@ -590,12 +592,12 @@ impl Play {
                         e.v = (STOP_K / f64::from(PERIOD)) as f32;
                         e.a = (-STOP_K / f64::from(PERIOD * PERIOD)) as f32;
                     } else {
-                        e.v = (f64::from(cur.params[1]) * JUMP_SCALE * PASS_PERIOD) as f32;
+                        e.v = (jump_kmh(f64::from(cur.params[1])) * PASS_PERIOD) as f32;
                     }
                     self.ending_panels(e, t, stop);
                 }
                 _ if stop => e.v += e.a,
-                _ => e.v += PASS_ACCEL,
+                _ => e.v = f32_add(e.v, PASS_ACCEL),
             }
             return Ok(());
         }
@@ -614,7 +616,7 @@ impl Play {
                     self.ending_hide_panels(e);
                     self.drive.ending_place(station.max(0) as usize)?;
                     e.world = true;
-                    e.v = (f64::from(jump) * JUMP_SCALE) as f32;
+                    e.v = jump_kmh(f64::from(jump)) as f32;
                     // Stage 2 after coupling the 0x8000000 set shows model 8.
                     let model = if stage == 2 && self.drive.train().train_type == 0xe {
                         8
@@ -796,6 +798,16 @@ const VIRTUAL_TO_DESIGN: f32 = 480.0 / 400.0;
 
 /// The 3D view between the masks while credits show (the open bottom edge of a station shot
 /// in the full ending, the plain ending's own), design y.
+/// The speed of a one-tick jump of `m` metres (`fild; fmul 0x44e8e0; fmul 0x458b28`).
+fn jump_kmh(m: f64) -> f64 {
+    m * JUMP_SCALE[0] * JUMP_SCALE[1]
+}
+
+/// `fld dword; fadd qword c; fstp dword`: the f32 speed plus an f64 constant, rounded once.
+fn f32_add(v: f32, c: f64) -> f32 {
+    (f64::from(v) + c) as f32
+}
+
 fn credit_bands(full: bool) -> Bands {
     let bottom = if full {
         MASK_BOTTOM_OPEN

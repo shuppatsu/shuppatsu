@@ -2515,6 +2515,16 @@ mod tests {
         hud_layout: crate::presentation::HudLayout,
         keys: Vec<(u64, u8)>,
     ) -> Option<Play> {
+        headless_stage(0, lang, hud_layout, keys)
+    }
+
+    /// [`headless_play`] on `stage` (difficulty 0).
+    fn headless_stage(
+        stage: usize,
+        lang: &str,
+        hud_layout: crate::presentation::HudLayout,
+        keys: Vec<(u64, u8)>,
+    ) -> Option<Play> {
         if std::env::var_os("SHUPPATSU_DATA_DIR").is_none() {
             eprintln!("skipped: SHUPPATSU_DATA_DIR not set");
             return None;
@@ -2532,7 +2542,7 @@ mod tests {
             ..Default::default()
         };
         let opts = PlayOptions {
-            stage: 0,
+            stage,
             difficulty: 0,
             difficulty_from_save: false,
             station: 0,
@@ -2567,6 +2577,76 @@ mod tests {
         let mut play = Play::new(shared, opts).unwrap();
         play.script.keys = keys;
         Some(play)
+    }
+
+    /// The endings against the original's: every `ending-<full|plain>-s<stage>.csv` in
+    /// `SHUPPATSU_TRACE_DIR` (an oracle trace cut from the ending's placement row to its last
+    /// update) is replayed headless, comparing the camera's heading (`0x850288`, bit for bit)
+    /// and track point after every update, and the update the ending ends on. Needs
+    /// `SHUPPATSU_DATA_DIR` and `SHUPPATSU_TRACE_DIR`.
+    #[test]
+    fn endings_match_the_oracle() {
+        let Some(dir) = std::env::var_os("SHUPPATSU_TRACE_DIR") else {
+            eprintln!("skipped: SHUPPATSU_TRACE_DIR not set");
+            return;
+        };
+        let mut paths: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.starts_with("ending-") && n.ends_with(".csv"))
+            })
+            .collect();
+        paths.sort();
+        for path in paths {
+            let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+            let full = name.contains("-full-");
+            let stage: usize = name.rsplit("-s").next().unwrap().parse().unwrap();
+            let text = std::fs::read_to_string(&path).unwrap();
+            let mut lines = text.lines();
+            let header: Vec<&str> = lines.next().unwrap().split(',').collect();
+            let col = |n: &str| header.iter().position(|h| *h == n).unwrap();
+            let (heading, point) = (col("heading"), col("engine_index"));
+            let rows: Vec<(u32, usize)> = lines
+                .map(|l| {
+                    let v: Vec<&str> = l.split(',').collect();
+                    let bits = v[heading].split(':').nth(1).unwrap();
+                    (
+                        u32::from_str_radix(bits, 16).unwrap(),
+                        v[point].parse().unwrap(),
+                    )
+                })
+                .collect();
+            let Some(mut play) = headless_stage(
+                stage,
+                "en",
+                crate::presentation::HudLayout::Original,
+                vec![],
+            ) else {
+                return;
+            };
+            play.start_ending(Some(full)).unwrap();
+            for (i, &(h, p)) in rows.iter().enumerate() {
+                assert!(!play.ending.as_ref().unwrap().done, "{name}: ended at {i}");
+                play.ending_tick().unwrap();
+                let d = &play.drive;
+                assert_eq!(
+                    (d.heading().to_bits(), d.pos().engine_index),
+                    (h, p),
+                    "{name}: update {i} (heading {} vs {})",
+                    d.heading(),
+                    f32::from_bits(h)
+                );
+            }
+            assert!(
+                play.ending.as_ref().is_none_or(|e| e.done),
+                "{name}: still running after {} updates",
+                rows.len()
+            );
+            eprintln!("{name}: {} updates match", rows.len());
+        }
     }
 
     /// Pausing moves nothing of the driving HUD (user report: on the wide canvas the left
