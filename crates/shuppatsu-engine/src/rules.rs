@@ -445,6 +445,12 @@ const STAGE_TRAIN_TYPE_VA: u32 = 0x472228;
 const DEPART_LESSON_HINTS: [(i32, i16, i32, i32); 3] =
     [(0x14, 0, 0x78, 0), (0x8c, 9, 0x50, 0), (0xdc, 0x13, 0, 5)];
 const DEPART_BONUS_HINT: (i32, i16, i32, i32) = (0x14, 0x10, 0xb4, 0);
+/// Navigator hint on a stop in a dead section (0x40ab4f).
+const STOPPED_DEAD_HINT: i16 = 0x12;
+/// Navigator hint once stopped between stations outside the approach (0x40ab90), and the
+/// stopped tick it comes on (`cmp 0x8571ec, 0x32` at 0x40ab85, after the increment).
+const STOPPED_HINT: i16 = 0x13;
+const STOPPED_HINT_AT: i32 = 0x32;
 
 /// The sprite `Signal_Show` (0x411500) picks for `aspect` 0..=4 (without the forced bit),
 /// display `mode` (0 block, 1 home, 2 starting, 3 repeater), display variant `0x8570c2` and the
@@ -652,6 +658,9 @@ impl HintTasks {
         {
             old.until_m = 0;
             old.ticks = SIGNAL_HANDOVER_TICKS;
+            // As for the signal: a caller after the display tasks comes after the old task's
+            // update of this tick, so its handover starts at the next one.
+            old.deferred |= deferred;
         }
         self.tasks.push(HintTask {
             delay: SIGNAL_DELAY_TICKS,
@@ -1088,6 +1097,10 @@ pub struct Rules {
     pub scheduled: i32,
     /// Remaining time, s (`0x856fb0`).
     pub remaining_s: i32,
+    /// `0x856fb0` as `Hud_Update` read it in the last tick, before its ±1 s transfer: it picks
+    /// the digits' palette (`(remaining > 14) + 4` at 0x4100ba), while the digits show the
+    /// value after the transfer (oracle: the palette turns yellow one tick after 14 shows).
+    pub remaining_hud_s: i32,
     /// Pending time change still to be counted into the remaining time (`0x856d7c`).
     pub pending_s: i32,
     /// HUD task tick counter (task +0x34 of the task created by 0x40f7e0).
@@ -1368,6 +1381,7 @@ impl Rules {
             clock: 0,
             scheduled: 0,
             remaining_s: 0,
+            remaining_hud_s: 0,
             pending_s: 0,
             hud_counter: 0,
             hud_held: false,
@@ -1571,6 +1585,7 @@ impl Rules {
         self.clock = self.timetable[self.station].time_ticks + DWELL_TICKS;
         self.scheduled = self.target_row().time_ticks;
         self.remaining_s = self.table(&self.tables.start_time_s);
+        self.remaining_hud_s = self.remaining_s;
         let start = self.timetable[self.station].position_m - self.timetable[0].position_m;
         self.odometer_m = start as f32;
         if self.tables.weather_station[self.stage] == 0 {
@@ -1732,7 +1747,8 @@ impl Rules {
         self.hint_from(out, id, ticks, distance_m, false);
     }
 
-    /// [`Self::hint`] called from a task update, `deferred` as in [`SignalHud::show`].
+    /// [`Self::hint`] called from a task update, `deferred` as in [`SignalHud::show`] (always in a
+    /// demo, as for [`Self::signal_show_from`]).
     fn hint_from(
         &mut self,
         out: &mut TickOutput,
@@ -1750,6 +1766,7 @@ impl Rules {
             return;
         }
         let start_m = trunc(f64::from(self.odometer_m));
+        let deferred = deferred || self.demo;
         self.hint_tasks.show(ticks, distance_m, start_m, deferred);
         out.events.push(RuleEvent::HintShown {
             id,
@@ -1848,6 +1865,7 @@ impl Rules {
     /// HUD task 0x40ff20 (transfer part, 0x4100b2): one second of the pending change is moved
     /// into the remaining time every third HUD tick.
     fn hud_tick(&mut self) {
+        self.remaining_hud_s = self.remaining_s;
         if self.pending_s != 0 && self.hud_counter % 3 == 2 && !self.hud_held {
             if self.pending_s > 0 {
                 self.remaining_s = (self.remaining_s + 1).min(MAX_REMAINING_S);
@@ -2224,6 +2242,8 @@ impl Rules {
     }
 
     /// [`Self::signal_show`] called from a task update, `deferred` as in [`SignalHud::show`].
+    /// Every call in a demo comes from the demo task (list 4, after the display tasks), so it
+    /// is deferred there whatever the caller passes (menus.md §2.4).
     #[allow(clippy::too_many_arguments)]
     fn signal_show_from(
         &mut self,
@@ -2235,6 +2255,7 @@ impl Rules {
         variant: i16,
         deferred: bool,
     ) -> bool {
+        let deferred = deferred || self.demo;
         if aspect < 0 {
             if self.signal_hud.current_sprite().is_some() {
                 self.signal_hud.hide();
@@ -2312,6 +2333,17 @@ impl Rules {
         }
     }
 
+    /// The oldest live hint task's `(ticks +0x34, delay +0x38)` at the end of the last
+    /// `Task_Tick` (the oracle hook logs the first 0x4121d0 task of list 3), `None` without
+    /// one. Like [`Self::signal_slot_after_tick`], it runs the pending display update.
+    pub fn hint_task_after_tick(&self, odometer_m: f32) -> Option<(i32, i32)> {
+        let mut hints = self.hint_tasks.clone();
+        if self.signal_hud_pending {
+            hints.tick(odometer_m);
+        }
+        hints.tasks.first().map(|t| (t.ticks, t.delay))
+    }
+
     fn display_type(&self) -> i16 {
         if self.stage == 4 {
             match self.block {
@@ -2328,9 +2360,8 @@ impl Rules {
         }
     }
 
-    /// 0x40c010: block tracking, signal sighting. `deferred` as in [`SignalHud::show`]: the
-    /// lesson demo calls it from its task in list 4, after the display tasks.
-    fn signal_step(&mut self, out: &mut TickOutput, deferred: bool) {
+    /// 0x40c010: block tracking, signal sighting.
+    fn signal_step(&mut self, out: &mut TickOutput) {
         let old = self.block;
         if self.block > 0 && self.dist_m < self.blocks[self.block].sight_pos_m as f32 {
             self.block -= 1;
@@ -2355,7 +2386,7 @@ impl Rules {
             if self.ats <= 3 {
                 // Distance = the repeater offset `0x856fb4` (0x40c010).
                 let (aspect, offset, variant) = (self.aspect, self.repeater_m, self.signal_variant);
-                self.signal_show_from(out, i32::from(aspect), 3, 0, offset, variant, deferred);
+                self.signal_show(out, i32::from(aspect), 3, 0, offset, variant);
                 let delta = self.repeater_m;
                 self.repeater_m = 0;
                 if let Some(b) = self.blocks.get_mut(self.block + 1) {
@@ -2374,7 +2405,7 @@ impl Rules {
         // Shown until the signal itself: distance = the sight distance of block k + 1.
         let sight = self.blocks.get(k + 1).map_or(0, |b| b.sight_m);
         let (aspect, variant) = (self.aspect, self.signal_variant);
-        if !self.signal_show_from(out, i32::from(aspect), display, 0, sight, variant, deferred) {
+        if !self.signal_show(out, i32::from(aspect), display, 0, sight, variant) {
             self.repeater_m = -1;
             return;
         }
@@ -3169,6 +3200,12 @@ impl Rules {
         if self.coasting == 1 {
             self.coasting = 0;
             self.time(out, TimeReason::StoppedInDeadSection, 10);
+            // `Hint_Show(0x12, 0, 5)` at 0x40ab4f: until 5 m driven.
+            self.hint(out, STOPPED_DEAD_HINT, 0, 5);
+        }
+        if self.approach == 0 && t == STOPPED_HINT_AT {
+            // `Hint_Show(0x13, 0, 1)` at 0x40ab90: until 1 m driven (oracle: cont3-s4).
+            self.hint(out, STOPPED_HINT, 0, 1);
         }
         let kind = if self.stage == 1 && self.station == 24 {
             TimeReason::StoppedBetweenStationsAlt
@@ -3573,6 +3610,7 @@ impl Rules {
             self.course_cursor = 0;
         }
         self.remaining_s = DEMO_REMAINING_S;
+        self.remaining_hud_s = self.remaining_s;
         self.phase = Phase::Driving;
         out
     }
@@ -3608,7 +3646,7 @@ impl Rules {
         self.distance_step(&mut out, input);
         if lesson {
             self.course_event_step(&mut out, input);
-            self.signal_step(&mut out, true);
+            self.signal_step(&mut out);
             self.enforcement_step(&mut out);
         }
         self.clock += 1;
@@ -3900,7 +3938,7 @@ impl Rules {
         } else {
             self.limit_event_step(out);
             self.enforcement_step(out);
-            self.signal_step(out, false);
+            self.signal_step(out);
             self.misc_step(out, input);
             if split(self, out) {
                 return;
@@ -4085,6 +4123,7 @@ impl Rules {
         self.stop_streak = 0;
         self.pass_streak = 0;
         self.remaining_s = self.table(&self.tables.start_time_s);
+        self.remaining_hud_s = self.remaining_s;
         let start = self.timetable[self.station].position_m - self.timetable[0].position_m;
         self.odometer_m = start as f32;
         self.course_cursor = 0;

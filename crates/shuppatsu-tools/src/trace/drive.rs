@@ -352,6 +352,20 @@ fn engine_values(d: &Drive, bases: (u32, u32)) -> Vec<(&'static str, Out)> {
             I(r.signal_slot_after_tick(tr.odometer).map_or(-1, i64::from)),
         ),
     ]);
+    // The oldest hint task's fields; the hook logs `?` (not compared) without a task, so a
+    // task the engine lacks shows as i64::MIN.
+    // The remaining-time digits' palette (slot 0x18), which `Hud_Update` sets while driving.
+    if d.train_driving() {
+        v.push((
+            "hud_time_pal",
+            I(if r.remaining_hud_s > 14 { 5 } else { 4 }),
+        ));
+    }
+    let hint = r.hint_task_after_tick(tr.odometer);
+    v.extend([
+        ("hint_ticks", I(hint.map_or(i64::MIN, |h| h.0.into()))),
+        ("hint_delay", I(hint.map_or(i64::MIN, |h| h.1.into()))),
+    ]);
     // The bonus game's tasks (menus.md §12.1), compared while it runs.
     if let Some(b) = d.bonus() {
         v.extend([
