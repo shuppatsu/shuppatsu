@@ -990,6 +990,13 @@ update, and the ending ends on the same one. Before either ending, `0x855ff8` re
 280 ticks with the stage's last camera still in place; the ending task places its camera
 after that.
 
+**Masks and credits against the original — confirmed** (oracle, 2026-12-06: both endings
+captured again with `mask_top` 0x486166, `mask_bottom` 0x486ec6 and slot 0x6e's tilemap,
+`end2-plain-s2` and `end2-full-s1`, now the two `ending-*` traces). On every update of both
+endings (4170 and 4790), the mask edges and the first credit line's tilemap match the port's.
+That covers 90 positions of each edge and 30 credit changes in the plain ending: the blank
+record's `h = trunc((1 − count/duration) × C)` and the credit record timing.
+
 **Plain ending** (BGM 0x19f, render mode 0): t from −160, the camera departs station 0 and
 accelerates +0.1 km/h per tick to 110; list 5 dies at t = 3540, the task ends at 4010. Its
 destroy releases 0x1a2 instead of 0x19f (a game bug; Stage_Run's stop-all ends it).
@@ -1225,10 +1232,10 @@ Evidence: unit tests `screens::ranking::tests::timeout_filters_and_commits`,
    and the records viewer (§11.2, §5).
 10. Whether the A-button/horn end of the ranking page and the confirm of the name entry can
     collide with a key still held from the report card (both read edges, so probably not).
-5. Mostly resolved. The demo drives (§2.4), both endings (§12.2), the opening's route phase
-   (§2.3) and the bonus game (§12.1) are confirmed by the oracle. Still from code only: the
-   endings' mask words and credit timing, and the opening's studio phases (no track camera;
-   neither is logged).
+5. Resolved for everything with a track camera or a logged slot: the demo drives (§2.4),
+   both endings with their masks and credits (§12.2), the opening's route phase (§2.3) and
+   the bonus game (§12.1) are confirmed by the oracle. Still from code only: the credit
+   palette fades and the opening's studio phases A–D, F and G (not logged).
 6. Sound code meanings (0xd, 0x13, 0x16–0x18, 0x23, 0x2d, 0x195, 0xf7–0xfe, jingles 0x1000–0x1004,
    BGM 0x19d/0x19e) are from context only; map them with the audio notes.
 7. `ExitConfirm_Run` return value: Ghidra lost it; confirm that はい = 1.
