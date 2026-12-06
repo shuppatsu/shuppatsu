@@ -667,7 +667,7 @@ impl Play {
                 let subtitles = start_subtitles(&opts, bank, &data, &exe, &mut sound)?;
                 // The vibration's jolts come from the sound logic (the rail-joint clicks):
                 // without a device (or muted) it runs silent for them.
-                if vibration && sound.is_none() {
+                if (vibration || crate::sound::log_requested()) && sound.is_none() {
                     sound = Some(crate::sound::Sound::silent(&exe)?);
                 }
                 if let Some(s) = sound.as_mut() {
@@ -1301,6 +1301,9 @@ impl Play {
     fn tick(&mut self) -> Result<()> {
         let r = self.tick_sim();
         self.rumble_tick();
+        if let Some(s) = self.sound.as_mut() {
+            s.log_tick(self.drive.global_tick(), self.drive.tick_count());
+        }
         r
     }
 

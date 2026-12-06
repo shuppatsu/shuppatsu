@@ -463,7 +463,7 @@ PCM stream in the mixer (decision D2, movie.md).
   formulas above. Differential checks against oracle logs of the 0x464–0x469 messages are still
   to do.
 - The in-stage mapping of §10 lives in the game crate (`crates/shuppatsu/src/sound.rs` and
-  `sound/stage.rs`), because it reads `shuppatsu_engine` state; see §10.10.
+  `shuppatsu-audio/src/stage.rs`), because it reads `shuppatsu_engine` state; see §10.10.
 - `AudioOutput` (cpal, default device and format, any channel count) owns the stream. It receives
   `Command`s over a channel and applies them at the start of each device buffer.
 - `shuppatsu-tools play-sound <code> [--wav out/…]` plays a code or sequence live, or renders it to a WAV.
@@ -685,7 +685,7 @@ continue and ranking sounds are in menus.md; they belong to the screens.
 
 ### 10.10 Reimplementation and approximations
 
-`crates/shuppatsu/src/sound/stage.rs` (`StageSound`) maps the engine's `RuleEvent`s and state
+`crates/shuppatsu-audio/src/stage.rs` (`StageSound`) maps the engine's `RuleEvent`s and state
 changes (`Snap` before / after each tick) to the calls above; unit tests drive it with a
 recording `SoundSystem`, and a data test runs stage 0. Per-stage tables (station-name ids,
 departure jingle, navigator numbers and frame lists) are read from the exe; code immediates are

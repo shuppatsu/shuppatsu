@@ -10,7 +10,7 @@
 //! Use: `let before = Before::of(&drive)` before [`Drive::tick`], then [`Sound::events`] with
 //! the tick's rule events and [`Sound::after_tick`] every tick.
 
-mod stage;
+use shuppatsu_audio::stage;
 
 use anyhow::Result;
 use shuppatsu_audio::{
@@ -45,6 +45,36 @@ pub struct Sound {
     stage: Option<StageParts>,
     /// Force-feedback jolts (0x434940) since the last [`Sound::take_jolts`].
     jolts: u32,
+    /// Debug aid `SHUPPATSU_SOUND_LOG=<file>`: every mixer command, one line per tick
+    /// ([`Sound::log_tick`]; compared with an oracle trace by `shuppatsu-tools trace-sound`).
+    log: Option<CommandLog>,
+}
+
+/// The commands sent since the last [`Sound::log_tick`], and the file they go to.
+struct CommandLog {
+    out: std::io::BufWriter<std::fs::File>,
+    pending: Vec<shuppatsu_audio::mixer::Command>,
+}
+
+impl CommandLog {
+    fn from_env() -> Option<Self> {
+        let path = std::env::var_os("SHUPPATSU_SOUND_LOG")?;
+        match std::fs::File::create(&path) {
+            Ok(f) => Some(Self {
+                out: std::io::BufWriter::new(f),
+                pending: Vec::new(),
+            }),
+            Err(e) => {
+                eprintln!("SHUPPATSU_SOUND_LOG: {e}");
+                None
+            }
+        }
+    }
+}
+
+/// Whether `SHUPPATSU_SOUND_LOG` asks for a command log (a silent sound system runs for it).
+pub fn log_requested() -> bool {
+    std::env::var_os("SHUPPATSU_SOUND_LOG").is_some()
 }
 
 /// The per-stage half: train sounds and the stage's sound mapping.
@@ -108,6 +138,7 @@ impl Sound {
             stereo_mono: crate::input::is_dreamcast(exe),
             stage: None,
             jolts: 0,
+            log: CommandLog::from_env(),
         }))
     }
 
@@ -124,6 +155,7 @@ impl Sound {
             stereo_mono: crate::input::is_dreamcast(exe),
             stage: None,
             jolts: 0,
+            log: CommandLog::from_env(),
         })
     }
 
@@ -391,8 +423,35 @@ impl Sound {
         self.flush();
     }
 
+    /// Writes the commands of the tick that ended as one line of the command log: the global
+    /// tick after it, the drive's tick count, then `P<code>` play, `R<code>` release, `S<code>=<p>`
+    /// pitch, `V<code>=<v>` volume, `X` stop all, `H`/`U` pause and resume (codes in hex).
+    pub fn log_tick(&mut self, global_tick: u32, drive_tick: u64) {
+        use shuppatsu_audio::mixer::Command as C;
+        use std::fmt::Write as _;
+        use std::io::Write as _;
+        let Some(log) = self.log.as_mut() else {
+            return;
+        };
+        let mut line = format!("{global_tick} {drive_tick}");
+        for c in log.pending.drain(..) {
+            let _ = match c {
+                C::Play(k) => write!(line, " P{k:x}"),
+                C::Release(k) => write!(line, " R{k:x}"),
+                C::StopAll => write!(line, " X"),
+                C::SetPitch(k, p) => write!(line, " S{k:x}={p}"),
+                C::SetVolume(k, v) => write!(line, " V{k:x}={v}"),
+                C::Pause(on) => write!(line, " {}", if on { "H" } else { "U" }),
+            };
+        }
+        let _ = writeln!(log.out, "{line}");
+    }
+
     fn flush(&mut self) {
         let commands = self.snd.take_commands();
+        if let Some(log) = self.log.as_mut() {
+            log.pending.extend(commands.iter().copied());
+        }
         let Some(out) = self.out.as_mut() else {
             return;
         };
@@ -410,6 +469,24 @@ mod tests {
     use shuppatsu_engine::drive::{DriverInput, LoadError};
     use shuppatsu_engine::physics::TrainTables;
     use shuppatsu_engine::rules::{Phase, RuleTables};
+
+    /// The navigator's coupling-ready animation (0x411240) as read from the user's exe.
+    #[test]
+    fn coupling_ready_from_the_exe() {
+        use shuppatsu_engine::navigator::{Frame, ReadyTables};
+        let Ok(data) = crate::scene::GameData::from_env() else {
+            return;
+        };
+        let Ok(bytes) = data.exe() else { return };
+        let exe = Exe::parse(&bytes).unwrap();
+        let t = ReadyTables::read(&exe).unwrap();
+        let f = |tbl, ticks| Frame { tbl, ticks };
+        assert_eq!(
+            t.frames,
+            [f(0x163, 60), f(0x164, 3), f(0x165, 3), f(0x166, 100)]
+        );
+        assert_eq!((t.colours.len(), t.colours[2]), (16, 0xffffff));
+    }
 
     fn drive(exe: &Exe<'_>, stage: usize) -> Drive {
         let data = crate::scene::GameData::from_env().unwrap();

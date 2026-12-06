@@ -6,16 +6,15 @@
 //! order the original makes them within a tick. Every mapping names its call site. A tick is
 //! split like the original's: [`StageSound::loop_part`] is the loop body (track lookup, rule
 //! functions, the stopped-train handler), then the caller runs the train task
-//! ([`shuppatsu_audio::TrainSound`]), then [`StageSound::task_part`] is the rest of `Task_Tick`
+//! ([`crate::TrainSound`]), then [`StageSound::task_part`] is the rest of `Task_Tick`
 //! (task lists: turnout clatter, navigator animations, departure task, HUD, time-up).
 //!
 //! Everything here is pure: it reads [`Snap`]shots and posts through a [`SoundSystem`], so it
 //! is unit-tested with a recording sound system.
 
-use crate::navigator::{Effect, NaviState, NaviTables, NaviTick, Navigator};
-use anyhow::{Context, Result};
-use shuppatsu_audio::{AmbientSound, SoundSystem, TrainSound, TurnoutClatter};
+use crate::{AmbientSound, Error, Result, SoundSystem, TrainSound, TurnoutClatter};
 use shuppatsu_engine::drive::{Drive, DrivePhase};
+use shuppatsu_engine::navigator::{Effect, NaviState, NaviTables, NaviTick, Navigator};
 use shuppatsu_engine::obstacle_scene::SceneSound;
 use shuppatsu_engine::rules::{
     AfterHold, FadeSplit, Phase, RuleEvent, STAT_COUNT, TimeReason, weather_kind,
@@ -165,12 +164,14 @@ pub struct StageTables {
 
 impl StageTables {
     pub fn read(exe: &Exe<'_>, stage: usize) -> Result<Self> {
-        anyhow::ensure!(stage < STAGES, "stage {stage} out of range");
+        if stage >= STAGES {
+            return Err(Error::Table(format!("stage {stage} out of range")));
+        }
         let i16_at = |va: u32| -> Result<i16> {
             let b = exe.bytes_at(va, 2)?;
             Ok(i16::from_le_bytes([b[0], b[1]]))
         };
-        let hud = HudTables::read(exe).context("HUD tables")?;
+        let hud = HudTables::read(exe)?;
         let station_names = hud
             .stage_station_ids
             .get(stage)
@@ -684,9 +685,9 @@ impl StageSound {
                 snd.request(code);
             }
         };
-        for call in crate::navigator::calls(&navi_tick, &self.tables.navi) {
+        for call in shuppatsu_engine::navigator::calls(&navi_tick, &self.tables.navi) {
             // `NaviAnim` does nothing under the coupling minigame's bottom band (cab.rs).
-            if b.bottom_band && call != crate::navigator::Call::Clear {
+            if b.bottom_band && call != shuppatsu_engine::navigator::Call::Clear {
                 continue;
             }
             self.navi.apply(call, &self.tables.navi, &mut navi_sound);

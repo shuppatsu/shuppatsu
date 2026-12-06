@@ -4,14 +4,27 @@
 //! signal (animation 0) in the signal's slot 0x60 during an obstacle. [`ReadyAnim`] is the E3
 //! coupling-ready animation (0x411240), which shares the navigator's slot.
 //!
-//! The model is shared: [`crate::cab`] draws the frames and [`crate::sound`] plays the sound
-//! each animation requests. [`calls`] decides from two rule snapshots and the tick's events
+//! The model is shared: the game's cab draws the frames and the stage sounds
+//! (`shuppatsu_audio::stage`) play the sound each animation requests. [`calls`] decides from two rule snapshots and the tick's events
 //! which `NaviAnim` calls the original makes in that tick, in its order.
 
-use anyhow::{Context, Result};
-use shuppatsu_engine::drive::{Drive, DrivePhase};
-use shuppatsu_engine::rules::{AfterHold, Phase, RuleEvent, TimeReason};
+use crate::drive::{Drive, DrivePhase};
+use crate::rules::{AfterHold, Phase, RuleEvent, TimeReason};
+use shuppatsu_formats::FormatError;
 use shuppatsu_formats::exe::Exe;
+
+/// Errors reading the navigator's tables from the exe.
+#[derive(Debug, thiserror::Error)]
+pub enum NavigatorError {
+    #[error("navigator tables: {0}")]
+    Format(#[from] FormatError),
+    #[error("navigator tables: stage {0} out of range")]
+    BadStage(usize),
+    #[error("animation at {0:#x} unterminated")]
+    Unterminated(u32),
+}
+
+type Result<T, E = NavigatorError> = std::result::Result<T, E>;
 
 pub const ANIMS: usize = 20;
 /// The frame lists `{i32 tilemap, i32 ticks}`, ended by `{−1, repeats}`: stack pointers set up
@@ -82,7 +95,9 @@ pub struct NaviTables {
 
 impl NaviTables {
     pub fn read(exe: &Exe<'_>, stage: usize) -> Result<Self> {
-        anyhow::ensure!(stage < STAGES, "stage {stage} out of range");
+        if stage >= STAGES {
+            return Err(NavigatorError::BadStage(stage));
+        }
         let mut reactions = [0i16; 4];
         for (i, n) in reactions.iter_mut().enumerate() {
             let b = exe.bytes_at(STAGE_TABLE + 8 * stage as u32 + 2 * i as u32, 2)?;
@@ -101,7 +116,7 @@ impl NaviTables {
                         return Ok(frames);
                     }
                 }
-                None.with_context(|| format!("navigator animation at {va:#x} unterminated"))
+                Err(NavigatorError::Unterminated(va))
             })
             .collect::<Result<_>>()?;
         Ok(Self { reactions, frames })
@@ -333,7 +348,7 @@ impl ReadyTables {
             let ticks = exe.u32_at(READY_FRAMES + 8 * i + 4)? as i32;
             frames.push(Frame { tbl, ticks });
         }
-        anyhow::bail!("coupling-ready animation at {READY_FRAMES:#x} unterminated")
+        Err(NavigatorError::Unterminated(READY_FRAMES))
     }
 }
 
@@ -351,6 +366,12 @@ pub struct ReadyAnim {
     /// `+0x40` / `+0x44`: frame index and updates into the frame.
     frame: usize,
     in_frame: i32,
+}
+
+impl Default for ReadyAnim {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl ReadyAnim {
@@ -826,17 +847,5 @@ mod tests {
         assert_eq!(slot[221..225], [0x44f; 4]);
         assert_eq!(slot[225..], [-1; 5]);
         assert!(!nav.busy());
-    }
-
-    #[test]
-    fn coupling_ready_from_the_exe() {
-        let Ok(data) = crate::scene::GameData::from_env() else {
-            return;
-        };
-        let Ok(bytes) = data.exe() else { return };
-        let exe = Exe::parse(&bytes).unwrap();
-        let t = ReadyTables::read(&exe).unwrap();
-        assert_eq!(t.frames, ready_tables().frames);
-        assert_eq!((t.colours.len(), t.colours[2]), (16, 0xffffff));
     }
 }

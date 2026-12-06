@@ -23,6 +23,7 @@ pub mod code;
 pub mod mixer;
 pub mod output;
 pub mod sinc;
+pub mod stage;
 pub mod stream;
 pub mod system;
 pub mod tables;
@@ -55,6 +56,8 @@ pub enum Error {
     Missing(&'static str, String),
     #[error("dengo3k.exe sound tables: {0}")]
     Table(String),
+    #[error(transparent)]
+    Navigator(#[from] shuppatsu_engine::navigator::NavigatorError),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

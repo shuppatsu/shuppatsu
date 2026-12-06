@@ -31,7 +31,7 @@ mod log_file;
 mod logo;
 mod marks;
 mod movie;
-mod navigator;
+use shuppatsu_engine::navigator;
 mod pacing;
 mod play;
 mod popups;

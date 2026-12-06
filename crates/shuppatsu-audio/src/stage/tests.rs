@@ -3,7 +3,7 @@
 //! to tell which call started.
 
 use super::*;
-use shuppatsu_audio::{Command, SoundTables, Step};
+use crate::{Command, SoundTables, Step};
 use shuppatsu_engine::rules::Arrival;
 use std::sync::Arc;
 
@@ -17,10 +17,10 @@ fn stage_tables(stage: usize) -> StageTables {
         jingle: 0xc,
         navi: NaviTables {
             reactions: [2, 1, 3, 4],
-            frames: (0..crate::navigator::ANIMS)
+            frames: (0..shuppatsu_engine::navigator::ANIMS)
                 .map(|_| {
                     [(537, 20), (538, 15), (543, 50), (-1, 0)]
-                        .map(|(tbl, ticks)| crate::navigator::Frame { tbl, ticks })
+                        .map(|(tbl, ticks)| shuppatsu_engine::navigator::Frame { tbl, ticks })
                         .to_vec()
                 })
                 .collect(),
@@ -73,6 +73,43 @@ impl Rig {
     /// A driving tick with `events` and the same state before and after.
     fn drive(&mut self, s: Snap, events: &[RuleEvent]) -> Vec<Command> {
         self.tick(s, s, events)
+    }
+}
+
+/// The game data under `SHUPPATSU_DATA_DIR`, laid out as the game finds it (an installed game's
+/// `DATA` and `BIN`, or an extracted disc's `install/Program_Executable_Files`).
+struct TestData {
+    install: std::path::PathBuf,
+}
+
+impl TestData {
+    fn from_env() -> std::result::Result<Self, ()> {
+        let root = std::path::PathBuf::from(std::env::var_os("SHUPPATSU_DATA_DIR").ok_or(())?);
+        let sub = "install/Program_Executable_Files";
+        let extracted = root.join("extracted");
+        [root.join(sub), root.clone(), extracted.join(sub), extracted]
+            .into_iter()
+            .find(|d| d.join("DATA").is_dir() && d.join("BIN").is_dir())
+            .map(|install| Self { install })
+            .ok_or(())
+    }
+
+    fn exe(&self) -> std::io::Result<Vec<u8>> {
+        std::fs::read(self.install.join("BIN").join("dengo3k.exe"))
+    }
+
+    /// A data file by case-insensitive name.
+    fn read(&self, name: &str) -> std::result::Result<Vec<u8>, String> {
+        let dir = self.install.join("DATA");
+        let path = std::fs::read_dir(&dir)
+            .map_err(|e| e.to_string())?
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .find(|p| {
+                p.file_name()
+                    .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(name))
+            })
+            .ok_or_else(|| format!("{name} not found"))?;
+        std::fs::read(path).map_err(|e| e.to_string())
     }
 }
 
@@ -707,7 +744,7 @@ fn stage_run_with_game_data() {
     use shuppatsu_engine::rules::RuleTables;
     use shuppatsu_formats::exe::Exe;
 
-    let Ok(data) = crate::scene::GameData::from_env() else {
+    let Ok(data) = TestData::from_env() else {
         eprintln!("SHUPPATSU_DATA_DIR not set; skipped");
         return;
     };
@@ -720,13 +757,13 @@ fn stage_run_with_game_data() {
     let tables = StageTables::read(&exe, stage).unwrap();
     assert_eq!(tables.jingle, 0xc);
     assert_eq!(tables.navi.reactions, [2, 1, 3, 3]);
-    assert_eq!(tables.navi.frames.len(), crate::navigator::ANIMS);
+    assert_eq!(tables.navi.frames.len(), shuppatsu_engine::navigator::ANIMS);
     let mut st = StageSound::new(tables);
 
     let train = TrainTables::read(&exe).unwrap();
     let rules = RuleTables::read(&exe).unwrap();
     let stages = shuppatsu_formats::stages::StageTables::read(&exe).unwrap();
-    let loader = move |name: &str| -> Result<Vec<u8>, LoadError> {
+    let loader = move |name: &str| -> std::result::Result<Vec<u8>, LoadError> {
         data.read(name)
             .map_err(|e| LoadError::from(format!("{e:#}")))
     };
@@ -794,7 +831,7 @@ fn demo_drives_with_game_data() {
     use shuppatsu_engine::rules::RuleTables;
     use shuppatsu_formats::exe::Exe;
 
-    let Ok(data) = crate::scene::GameData::from_env() else {
+    let Ok(data) = TestData::from_env() else {
         eprintln!("SHUPPATSU_DATA_DIR not set; skipped");
         return;
     };
@@ -812,8 +849,8 @@ fn demo_drives_with_game_data() {
         (DemoKind::Route, 1),
         (DemoKind::Lesson, DemoKind::LESSON_STAGE),
     ] {
-        let data = crate::scene::GameData::from_env().unwrap();
-        let loader = move |name: &str| -> Result<Vec<u8>, LoadError> {
+        let data = TestData::from_env().unwrap();
+        let loader = move |name: &str| -> std::result::Result<Vec<u8>, LoadError> {
             data.read(name)
                 .map_err(|e| LoadError::from(format!("{e:#}")))
         };

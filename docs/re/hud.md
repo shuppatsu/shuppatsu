@@ -252,7 +252,7 @@ hidden).
 * Passing-time countdown: when the next station is passed and the scheduled time is 1..5
   whole seconds away (`(sched − clock + 30) % 30 == 0`), sound 0x15 plays once per second.
   The test is inside `Clock_Draw`, so it is skipped while the clocks are frozen, and both calls
-  (clock and schedule) request the sound (the sound module, `sound/stage.rs`, plays it; the HUD
+  (clock and schedule) request the sound (the sound module, `shuppatsu-audio/src/stage.rs`, plays it; the HUD
   draws nothing for it).
 * Freeze: 0x40d620 sets `0x856c6c = 0x5a`; `Hud_Update` then skips both `Clock_Draw` calls
   and decrements it, so the slots keep the digits of the tick before the pass for 90 updates
@@ -757,8 +757,8 @@ continue/game-over screens are in menus.md.
 `NaviAnim(n)` 0x410cb0 creates task 0x411080 (destructor 0x4111f0) in list 3. The "navigator"
 here is a passenger in a seat, drawn in slot 0x61 at (80, 145) (`Hud_Create` placement, layer 2),
 who reacts to rough driving. Animation 0 is the emergency-stop signal (特殊信号発光機) and draws
-in the signal's slot 0x60 instead. Port: `crates/shuppatsu/src/navigator.rs` (model and
-triggers), drawn by `cab.rs`, sounds by `sound/stage.rs`. Both use the same model.
+in the signal's slot 0x60 instead. Port: `crates/shuppatsu-engine/src/navigator.rs` (model and
+triggers), drawn by `cab.rs`, sounds by `shuppatsu-audio/src/stage.rs`. Both use the same model.
 
 **Creation (0x410cb0, confirmed, code).** Nothing happens while `0x84c0f8 == 1` (open
 question 9). With a current animation (`0x856c68 ≠ 0`):
@@ -925,7 +925,7 @@ Additions (**confirmed**, 0x413370 / 0x4124f0):
   would show word 4 (通過), as the code does.
 * The setup tick creates the task; its first update is in the next tick (counter 0).
 * In the port: `departure_hud.rs` (strip, stars, palette), `cab.rs` (banner, lamp), the rules
-  (signals, hints, false start) and `sound/stage.rs` (jingle, voices, bell).
+  (signals, hints, false start) and `shuppatsu-audio/src/stage.rs` (jingle, voices, bell).
 
 ## 6. Submission for the renderer
 

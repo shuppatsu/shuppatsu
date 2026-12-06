@@ -653,7 +653,7 @@ fn replay_once(
             Vec::new()
         };
         // Slot 0x60 also shows the emergency-stop signal (NaviAnim 0, 0x44b..=0x44f), which the
-        // game's navigator draws (crates/shuppatsu/src/navigator.rs), not the engine.
+        // game's navigator draws (crates/shuppatsu-engine/src/navigator.rs), not the engine.
         let navi_signal = t
             .get(r, "hud_signal_tbl")
             .int()

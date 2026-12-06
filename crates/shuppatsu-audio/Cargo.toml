@@ -11,5 +11,6 @@ workspace = true
 
 [dependencies]
 shuppatsu-formats.workspace = true
+shuppatsu-engine.workspace = true
 thiserror.workspace = true
 cpal.workspace = true
