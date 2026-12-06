@@ -161,6 +161,7 @@ switches (docs/settings.md): --<name> turns one on, --no-<name> off; config.toml
   --fog                    the snow fog of DengoSetting's FOGENABLE [on]
   --wide-weather           raindrops and snow over the whole width [on] (--original-weather)
   --wide-coupling-band     the coupling game's black band over the whole width [on]
+  --cab-fov-fixed          the cab view stays at 45° after an obstacle scene, not 30° [on]
   --far-traffic            AI trains drawn to the far plane, not 150 m [on] (--original-traffic)
   --max-lod                track and trains in their most detailed models at any distance [on]
   --even-track-width       rails and ballast of even width, no steps at the joins [on]

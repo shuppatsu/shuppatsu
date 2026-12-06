@@ -155,6 +155,7 @@ pub const ITEMS: &[Item] = {
         switch("fog", Effects, NextStage),
         switch("wide_weather", Effects, NextStage),
         switch("wide_coupling_band", Effects, NextStage),
+        switch("cab_fov_fixed", Effects, Now),
         switch("far_traffic", Effects, NextStage),
         switch("max_lod", Effects, NextStage),
         switch("even_track_width", Effects, NextStage),

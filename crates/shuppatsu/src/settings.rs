@@ -111,6 +111,9 @@ settings! {
     /// The coupling minigame's black band under its panel across the whole width of a wide
     /// window (hud.md §3.16); off = the original's band, the 4:3 width of its screen.
     wide_coupling_band = true;
+    /// The cab view stays at 45° after an obstacle scene (scene.md §10); off = the original,
+    /// whose scene leaves it at 30° until the next segment start (0x41b534).
+    cab_fov_fixed = true;
     /// AI trains drawn to the far plane (renderer.md §13.9, traffic.md); off = up to 150 m
     /// (`--original-traffic`).
     far_traffic = true;

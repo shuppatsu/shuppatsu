@@ -415,6 +415,7 @@ detail.
 | `wide_weather` | on | Rain and snow over the whole width. Off: the original's 4:3 area. |
 | `far_traffic` | on | Other trains drawn out to the far plane. Off: up to 150 m, as the original. |
 | `wide_coupling_band` | on | The coupling minigame's black panel band spans the whole window width. |
+| `cab_fov_fixed` | on | The cab view stays at 45° after a level-crossing scene. Off: the original's 30° until the next station. |
 
 ### Language and text
 

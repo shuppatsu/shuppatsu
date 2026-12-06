@@ -613,6 +613,7 @@ mod tests {
         ("fog", true),
         ("wide_weather", true),
         ("wide_coupling_band", true),
+        ("cab_fov_fixed", true),
         ("far_traffic", true),
         ("max_lod", true),
         ("even_track_width", true),

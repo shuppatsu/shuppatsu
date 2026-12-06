@@ -953,7 +953,7 @@ impl Play {
                     r.texture_filtering = texture_filtering;
                     r.shading = self.opts.settings.shading();
                     r.fog.enabled = fog;
-                    r.projection.fov_tenths = self.drive.rules().fov_tenths();
+                    r.projection.fov_tenths = self.cab_fov();
                     r.projection.stretch = if square { 1.0 } else { ORIGINAL_STRETCH };
                     self.scene.geometry().configure(r);
                     r.band_top = band;
@@ -970,6 +970,16 @@ impl Play {
             crate::shot::write_layer_dump(&self.layer, &out.with_extension("layer.txt"))?;
         }
         render(Some(&self.canvas), out)
+    }
+
+    /// The cab view's vertical FOV in tenths of a degree: 45°, or the original's 30° from an
+    /// obstacle scene to the next segment start (0x41b534) unless `cab_fov_fixed`.
+    fn cab_fov(&self) -> u16 {
+        if self.opts.settings.cab_fov_fixed {
+            (DRIVING_FOV_Y_DEG * 10.0) as u16
+        } else {
+            self.drive.rules().fov_tenths()
+        }
     }
 
     /// The sprite layer and bank (debug aid `SHUPPATSU_SPRITES_SEEN`).
@@ -2202,6 +2212,7 @@ impl Play {
             .gpu
             .as_ref()
             .map_or(HUD_BAND_TOP, |g| self.band_top(g.size()));
+        let cab_fov = self.cab_fov();
         let Some(gpu) = self.gpu.as_mut() else {
             return Ok(());
         };
@@ -2221,9 +2232,7 @@ impl Play {
         );
         gpu.renderer.projection.fov_tenths = match &custom {
             Some(v) => v.fov_tenths,
-            // 45°, or 30° from an obstacle scene to the next segment start (0x41b534).
-            None => Self::opening_route_fov(self.opening.as_ref())
-                .unwrap_or(self.drive.rules().fov_tenths()),
+            None => Self::opening_route_fov(self.opening.as_ref()).unwrap_or(cab_fov),
         };
         let window = custom.as_ref().and_then(|v| {
             let win = v.window?;
