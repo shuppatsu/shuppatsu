@@ -241,7 +241,7 @@ START before state 3 jumps to state 3 (counter 0, not counted that update); STAR
 sets `0x855ffc |= 0x10` and ends the item, so the title skips the opening. Destroy 0x402e00
 clears the slots and both flags.
 
-### 2.3 The cold-start opening (item 2, 0x402e80 → 0x403750) — confirmed (code)
+### 2.3 The cold-start opening (item 2, 0x402e80 → 0x403750) — confirmed (code; phase E: oracle)
 
 One task in list 4 whose update moves through seven functions; each switches with the counter
 reset, and the next function first runs on the next tick. 0x425dc0, 0x431eb0 and 0x4317d0 are
@@ -262,6 +262,15 @@ render mode `0x84c128 = 2`, slot 0x26 placed at (0x170, 0x154).
 566 updates before the title picture. BGM 0x1a1 plays on through the title picture; the title
 task's destroy 0x403d20 kills list 5, releases 0x1a1, clears the sprites and the flags. START
 during the opening ends the task the same way (no title picture; the walk restarts at item 2).
+
+**Phase E against the original — confirmed** (oracle, 2026-12-06: `idle1` from boot, rows
+1245–1333, cut to `out/traces/opening-idle1.csv`; test `opening_matches_the_oracle`). The
+camera's track point matches on all 89 updates that move it: the +150-unit hand-off lands on
+point 1806, and the climbing speed carries it to 2056. On E's last update (counter 0x58),
+0x4034ab kills list 5, the camera's mover, and switches to F without moving, so the camera
+stops on the previous update's point (the port moved it once more until this check). The
+heading global `0x850288` reads 0 until the hand-off, then −π/2 through E: the camera
+writes no heading there. Phases A–D and F–G show no track camera to compare.
 
 ### 2.4 Demo drives (0x40e4b0, 0x40e6e0) — confirmed (code and oracle)
 
@@ -1216,10 +1225,10 @@ Evidence: unit tests `screens::ranking::tests::timeout_filters_and_commits`,
    and the records viewer (§11.2, §5).
 10. Whether the A-button/horn end of the ranking page and the confirm of the name entry can
     collide with a key still held from the report card (both read edges, so probably not).
-5. Partly resolved. The demo drives (§2.4), both endings (§12.2) and the bonus game (§12.1)
-   are confirmed by the oracle. Still read from code only: the cold-start opening's camera
-   (the +150-unit jump at the hand-off), and the endings' mask words and credit timing (not
-   logged; the camera is).
+5. Mostly resolved. The demo drives (§2.4), both endings (§12.2), the opening's route phase
+   (§2.3) and the bonus game (§12.1) are confirmed by the oracle. Still from code only: the
+   endings' mask words and credit timing, and the opening's studio phases (no track camera;
+   neither is logged).
 6. Sound code meanings (0xd, 0x13, 0x16–0x18, 0x23, 0x2d, 0x195, 0xf7–0xfe, jingles 0x1000–0x1004,
    BGM 0x19d/0x19e) are from context only; map them with the audio notes.
 7. `ExitConfirm_Run` return value: Ghidra lost it; confirm that はい = 1.
