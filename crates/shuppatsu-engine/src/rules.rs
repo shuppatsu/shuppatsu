@@ -3775,8 +3775,14 @@ impl Rules {
             .and(self.obstacle_sim.as_ref())
     }
 
+    /// FOV 30° until the next segment start: the destroys of the obstacle scene and the bonus
+    /// game (0x41c2e0).
+    pub(crate) fn narrow_fov(&mut self) {
+        self.narrow_fov = true;
+    }
+
     /// `0x84c150` after this tick, in tenths of a degree: 40° during the obstacle scene, then 30°
-    /// (the scene's destroy) until the next segment start sets 45° again.
+    /// (the scene's or the bonus game's destroy) until the next segment start sets 45° again.
     pub fn fov_tenths(&self) -> u16 {
         if self.obstacle_view().is_some() {
             crate::obstacle_scene::FOV_TENTHS

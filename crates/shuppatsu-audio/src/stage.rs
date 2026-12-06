@@ -1172,6 +1172,8 @@ pub struct StageDriver {
     train: TrainSound,
     stage: StageSound,
     horn_was_held: bool,
+    /// The bonus game ran in the last tick.
+    bonus_running: bool,
     /// Rule events of the current tick, from [`StageDriver::events`].
     events: Vec<RuleEvent>,
 }
@@ -1194,6 +1196,7 @@ impl StageDriver {
             train,
             stage: StageSound::new(stage_tables),
             horn_was_held: false,
+            bonus_running: false,
             events: Vec::new(),
         }
     }
@@ -1275,9 +1278,30 @@ impl StageDriver {
             },
             snd,
         );
+        // The bonus game's physics task (list 2, 0x4240d0 / 0x4241d0). The drive holds the
+        // game from the idle load tick before its first update; the original's creation sounds
+        // fall on the first update's row (oracle vs-s4 row 19197, vs-s15 row 21730).
+        let mut bonus_clicks = 0;
+        match (self.bonus_running, drive.bonus()) {
+            (false, Some(_)) => {}
+            (true, Some(_)) if !self.train.bonus_started() => self.train.bonus_start(snd),
+            (true, Some(b)) => {
+                bonus_clicks = self.train.bonus_tick(
+                    b.train.speed,
+                    b.train.odometer,
+                    b.train.last_notches().0,
+                    rules.clock,
+                    snd,
+                );
+            }
+            (true, None) => self.train.bonus_end(),
+            (false, None) => {}
+        }
+        self.bonus_running = drive.bonus().is_some();
         self.stage.task_part(snd, &self.train, &info);
-        let clicks =
-            self.train.clicks.wrapping_sub(joints_before) + self.stage.take_turnout_clicks();
+        let clicks = self.train.clicks.wrapping_sub(joints_before)
+            + self.stage.take_turnout_clicks()
+            + bonus_clicks;
         // The car tasks' draw step runs in the render list, after the task lists.
         traffic_sounds(drive.traffic_sounds(), snd);
         clicks

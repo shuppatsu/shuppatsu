@@ -885,6 +885,17 @@ aspect 1.28). The route is not drawn (list 5 died at the arrival). `Vehicle_Set(
 plate 信越本線EF63 (row 22) and picture 0x69. Timer 474 ticks (`0x417040`), remaining time and
 distance panel off (`0x856d1c = 0`, `0x856d0c = 0`).
 
+**Sounds of the physics task — confirmed** (code 0x4240d0 / 0x4241d0; oracle vs-s4 and vs-s15
+with voice columns, every start on the original's row, 2026-12-06). Creation: running noise 0x9
+at pitch 0x7f and motor 0x31 at pitch 1 (literal codes); they show on the row of the task's first
+update. Each update: horn 3 while the horn key is down, brake air 0x14 / brake release 0x13 as the
+train task does; moving: the motor pitch `+0x90` climbs by 1 toward `last power·16 + 0x2f`
+(≤ 0x7f), drops by 1 on even clock ticks (`0x8570b0`) while above it, not below 0x4f, set on the
+stage's motor `0x8570b6`; then the rail-joint clicks of the train task (0x422c20) with type 16's
+row of 0x471f88 (no joint-flag test), same 22.2 m/s skip. Standing: release 0x1c, 0x9 at 0x7f,
+0x31 at 1. The destroy 0x41c2e0 sets FOV 30° (`0x84c150`) until the next segment start (oracle
+vs-s4 rows 20064–20066). Implemented in `shuppatsu_audio::train::TrainSound::bonus_*`.
+
 **Physics task** 0x4240d0 / 0x4241d0 (list 2, before the bonus task): train type 16, the
 player's notches of the previous tick, no gradient, curve or traction fade, the brake cylinder
 easing at 1.15 × its rate (0x4726e0), the usual resistances and brake force, no top-speed cap;
@@ -1106,7 +1117,7 @@ Approximated or left out:
   Wine capture of the original at 640×480).
 * The ending (`play/ending.rs`) and the bonus game (`shuppatsu_engine::bonus`, `play/bonus.rs`) run in
   the end-of-run flow and between stations. Approximated: the registry ending bits, the bonus
-  game's force feedback and motor-pitch sounds, the bonus aspect 1.28; the bonus game is not
+  game's force feedback, the bonus aspect 1.28; the bonus game is not
   recorded for replays (`REPLAY.DAT` is not implemented). `shuppatsu play <stage> --ending
   full|plain` starts with the ending to check it.
 * Replays (`REPLAY.DAT`) are not implemented: R toggles the flag, no row ever shows the 自動運転

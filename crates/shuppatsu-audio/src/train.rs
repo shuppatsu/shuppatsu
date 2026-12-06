@@ -167,6 +167,8 @@ pub struct TrainSound {
     squeal_ticks: i32,
     /// `0x84c3dc`: rail-joint clicks so far (the attract demo's logo animation counts them).
     pub clicks: u32,
+    /// The bonus game's physics task while it lives.
+    bonus: Option<BonusSound>,
 }
 
 impl TrainSound {
@@ -197,6 +199,7 @@ impl TrainSound {
             joint_state: 0,
             squeal_ticks: 0,
             clicks: 0,
+            bonus: None,
         };
         snd.set_pitch(stage.motor, stage.motor_base_pitch);
         ts
@@ -455,29 +458,144 @@ impl TrainSound {
         else {
             return;
         };
-        if row.period <= 0 {
-            return;
-        }
-        let phase = ftol(t.odometer as f64 * 10.0).wrapping_rem(row.period);
-        if phase <= row.clicks[0] && self.joint_state == 4 {
-            self.joint_state = 0;
-        }
-        if own.flags & JointPattern::JOINTS == 0 {
-            return;
-        }
-        let fast = t.speed as f64 >= 22.2;
-        let code = self.stage.joint;
-        for (i, &at) in row.clicks.iter().enumerate() {
-            if phase >= at && self.joint_state == i as i32 {
-                snd.request(code);
-                self.joint_state += 1;
-                self.clicks = self.clicks.wrapping_add(1);
-                if fast && (i == 0 || i == 2) {
-                    self.joint_state += 1;
+        let clicks = joint_clicks(
+            row,
+            own.flags & JointPattern::JOINTS != 0,
+            t.odometer,
+            t.speed,
+            &mut self.joint_state,
+            self.stage.joint,
+            snd,
+        );
+        self.clicks = self.clicks.wrapping_add(clicks);
+    }
+
+    /// The bonus game's physics task was created (0x4240d0): running noise at full pitch and
+    /// the motor at pitch 1 (both literal codes there).
+    pub fn bonus_start(&mut self, snd: &mut SoundSystem) {
+        self.bonus = Some(BonusSound::default());
+        snd.request(RUNNING_NOISE);
+        snd.set_pitch(RUNNING_NOISE, 0x7f);
+        snd.request(BONUS_MOTOR);
+        snd.set_pitch(BONUS_MOTOR, 1);
+    }
+
+    /// Whether [`TrainSound::bonus_start`] ran for the current bonus game.
+    pub fn bonus_started(&self) -> bool {
+        self.bonus.is_some()
+    }
+
+    /// The bonus game ended (its task is gone).
+    pub fn bonus_end(&mut self) {
+        self.bonus = None;
+    }
+
+    /// One update of the bonus game's physics task (0x4241d0) after its step, from the
+    /// locomotives' speed (m/s), odometer (m) and this update's power notch; `stage_tick` is
+    /// `0x8570b0`. Returns its rail-joint clicks. Its horn and brake sounds are the bonus
+    /// game's own events.
+    pub fn bonus_tick(
+        &mut self,
+        speed: f32,
+        odometer: f32,
+        power: u8,
+        stage_tick: i32,
+        snd: &mut SoundSystem,
+    ) -> u32 {
+        let Some(mut b) = self.bonus else {
+            return 0;
+        };
+        let mut clicks = 0;
+        if speed > 0.0 {
+            // task+0x90 climbs by 1 toward last update's power·16 + 0x2f (≤ 0x7f) and drops
+            // by 1 on even clock ticks, not below 0x4f (0x424484–0x424500).
+            let target = i16::from(b.last_power) * 16 + 0x2f;
+            if b.pitch < target {
+                b.pitch = (b.pitch + 1).min(0x7f);
+            }
+            if b.pitch > target {
+                if stage_tick % 2 == 0 {
+                    b.pitch -= 1;
                 }
+                b.pitch = b.pitch.max(0x4f);
+            }
+            snd.set_pitch(self.stage.motor, b.pitch);
+            // The train task's clicks with the locomotives' own row (0x424505–0x42463f).
+            if let Some(row) = self.joints.get(BONUS_TRAIN_TYPE).copied() {
+                clicks = joint_clicks(
+                    row,
+                    true,
+                    odometer,
+                    speed,
+                    &mut b.joint_state,
+                    self.stage.joint,
+                    snd,
+                );
+            }
+        } else {
+            // Standing (0x424641).
+            snd.release(CODE_1C);
+            snd.set_pitch(RUNNING_NOISE, 0x7f);
+            snd.set_pitch(BONUS_MOTOR, 1);
+        }
+        b.last_power = power;
+        self.bonus = Some(b);
+        clicks
+    }
+}
+
+/// The bonus game's physics task (0x4240d0): train type 16 (0x41b7a0 pushes 0x10).
+const BONUS_TRAIN_TYPE: usize = 16;
+/// The motor code 0x4240d0 and the standing branch name (0x4241af, 0x424651); while moving
+/// the task pitches the stage's motor `0x8570b6`.
+const BONUS_MOTOR: u16 = 0x31;
+
+/// The bonus physics task's sound fields.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+struct BonusSound {
+    /// task+0x90: motor pitch (0 at creation).
+    pitch: i16,
+    /// task+0x80: rail-joint click state.
+    joint_state: i32,
+    /// task+0x60: the previous update's power notch.
+    last_power: u8,
+}
+
+/// Rail-joint clicks of one tick for odometer `odometer` (m) and speed `speed` (m/s): four
+/// phases per pattern period, the second and fourth skipped at ≥ 22.2 m/s (80 km/h, double
+/// 0x472648). `enabled`: the train type's joint flag (the bonus task does not test it).
+fn joint_clicks(
+    row: JointPattern,
+    enabled: bool,
+    odometer: f32,
+    speed: f32,
+    state: &mut i32,
+    code: u16,
+    snd: &mut SoundSystem,
+) -> u32 {
+    if row.period <= 0 {
+        return 0;
+    }
+    let phase = ftol(odometer as f64 * 10.0).wrapping_rem(row.period);
+    if phase <= row.clicks[0] && *state == 4 {
+        *state = 0;
+    }
+    if !enabled {
+        return 0;
+    }
+    let fast = speed as f64 >= 22.2;
+    let mut n = 0;
+    for (i, &at) in row.clicks.iter().enumerate() {
+        if phase >= at && *state == i as i32 {
+            snd.request(code);
+            *state += 1;
+            n += 1;
+            if fast && (i == 0 || i == 2) {
+                *state += 1;
             }
         }
     }
+    n
 }
 
 /// Start offsets of the three wheel sets crossing a turnout, m (0x4205c0: 0, −2.5f, −14.5f).
@@ -910,6 +1028,58 @@ mod tests {
         };
         ts.tick(&t, &mut snd);
         assert_eq!(ts.params().1, 0x70);
+    }
+
+    /// The bonus game's physics task (0x4240d0 / 0x4241d0): start sounds, motor pitch toward
+    /// last update's power·16 + 0x2f, down on even clock ticks to 0x4f, its own joint clicks
+    /// whatever the type's flag, and the standing branch.
+    #[test]
+    fn bonus_locomotive_sounds() {
+        // Type 5 has no joint flag; the bonus task does not test it.
+        let (mut ts, mut snd) = setup(0, 5);
+        ts.bonus_start(&mut snd);
+        assert_eq!(
+            snd.take_commands(),
+            [
+                Command::Play(9),
+                Command::SetPitch(9, 0x7f),
+                Command::Play(0x31),
+                Command::SetPitch(0x31, 1)
+            ]
+        );
+        let pitch = |snd: &mut SoundSystem| {
+            snd.take_commands().iter().rev().find_map(|c| match *c {
+                Command::SetPitch(0x31, p) => Some(p),
+                _ => None,
+            })
+        };
+        let mut clicks = 0;
+        let mut odo = 0.0;
+        for tick in 0..0x80 {
+            odo += 0.1;
+            clicks += ts.bonus_tick(3.0, odo, 3, tick, &mut snd);
+        }
+        assert_eq!(pitch(&mut snd), Some(3 * 16 + 0x2f));
+        // 12.8 m: the four clicks of the 12 m period (the next one's first is at 13.2 m).
+        assert_eq!(clicks, 4);
+        // Power off: down one on each even clock tick (the first update still sees power 3).
+        for tick in 0..20 {
+            ts.bonus_tick(3.0, odo, 0, tick, &mut snd);
+        }
+        assert_eq!(pitch(&mut snd), Some(0x5f - 9));
+        for tick in 0..200 {
+            ts.bonus_tick(3.0, odo, 0, tick, &mut snd);
+        }
+        assert_eq!(pitch(&mut snd), Some(0x4f));
+        ts.bonus_tick(0.0, odo, 0, 0, &mut snd);
+        assert_eq!(
+            snd.take_commands(),
+            [
+                Command::Release(0x1c),
+                Command::SetPitch(9, 0x7f),
+                Command::SetPitch(0x31, 1)
+            ]
+        );
     }
 
     #[test]

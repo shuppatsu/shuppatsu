@@ -797,3 +797,10 @@ columns.
 20. ~~0x32 and 0x2f one row late~~: resolved. The turnout clatter 0x4204d0 sits in list 0 and
     its creator, the train task 0x422c20, in list 2, so the clatter's first click comes in the
     tick after it is created (vs-s1: 10 turnout bursts, all on the original's row since).
+21. The main train's brake air (0x14) at the edges of the bonus game: the train task 0x422c20
+    keeps running beside the game and its `+0x58` reaches 1 on the game's first update and when
+    the brakes go on near its end (vs-s4 rows 19197, 19858; vs-s15 21730, 22391), but the
+    original starts no 0x14 on those rows; the port plays it. No gate on `0x855ff8 & 0x4000`
+    found in 0x422c20 or 0x41fda0.
+22. Departure voices the original does not start: 0x97 (stage 12 hit-cam row 19950), 0xd2 (vs-s4
+    row 5762) and 0x167 (vs-s15 row 30270); compare with question 19.

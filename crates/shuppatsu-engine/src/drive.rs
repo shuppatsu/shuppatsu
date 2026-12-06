@@ -1185,9 +1185,11 @@ impl Drive {
             out.events.push(RuleEvent::Bonus(e));
         }
         if b.done() {
-            // Destroy 0x41c2e0: the stage's vehicle again. Stage 6 with four marks or more
+            // Destroy 0x41c2e0: the stage's vehicle again and FOV 30° until the next segment
+            // start (oracle vs-s4 rows 20064–20066). Stage 6 with four marks or more
             // goes on with the other train set and traffic mask state 2 (0x4080d0).
             self.rules.vehicle_code = self.bonus_saved_vehicle.take();
+            self.rules.narrow_fov();
             let (stage, station) = (self.rules.stage().0, self.rules.station);
             let marks: i32 = self
                 .rules
