@@ -38,7 +38,7 @@ const SCENE_FROM_M: f32 = 70.0;
 const NEAR_ZERO: f32 = 1e-5;
 
 /// 0x4196c0: `v` moved `step` toward 0, clamped at 0.
-fn toward_zero(v: f32, step: f32) -> f32 {
+pub(crate) fn toward_zero(v: f32, step: f32) -> f32 {
     if v.abs() <= NEAR_ZERO {
         0.0
     } else if v > 0.0 {
@@ -68,6 +68,8 @@ pub struct ObstacleScene {
     /// Samples it plays (task +0x34): it runs `samples + 122` ticks, the time message on the
     /// one where the count reaches 0.
     pub samples: i32,
+    /// The first sample it plays (task +0x30): the first at or under 70 m.
+    pub start: usize,
 }
 
 /// The ring and its write position.
@@ -196,6 +198,7 @@ impl StopRecord {
         ObstacleScene {
             outcome,
             samples: count as i32 - skip as i32,
+            start: skip % RING_LEN,
         }
     }
 
@@ -215,6 +218,11 @@ impl StopRecord {
             *scale = if s < 1.0 { 1.0 } else { s };
             (ObstacleOutcome::StoppedShort, 0.0)
         }
+    }
+
+    /// The ring as the obstacle scene left it ([`StopRecord::obstacle_scene`]).
+    pub fn ring(&self) -> &[f32; RING_LEN] {
+        &self.samples
     }
 
     /// The sample the creation pose reads when [`StopRecord::replay`] came back empty.

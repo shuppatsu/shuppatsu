@@ -20,6 +20,7 @@ use shuppatsu_formats::result_camera::CouplingFlags;
 use shuppatsu_formats::stages::{CourseEvent, DIFFICULTY_COUNT, STAGE_COUNT, Stage, TimetableRow};
 
 use crate::coupling::{Coupling, CouplingEvent, CouplingInput, CouplingResult};
+use crate::obstacle_scene::{ObstacleSceneSim, SceneEvent, SceneSound};
 use crate::stop_replay::{ObstacleOutcome, ObstacleScene, RecordInput, StopRecord};
 use crate::traffic::{PassingSound, PassingTrain, SpawnRequest, WaitingSet};
 
@@ -127,6 +128,9 @@ const OBSTACLE_DRIVING_LEFT: u32 = 31;
 /// The obstacle scene (0x41ac50) ends when its counter is below −120 (`0x78`): it runs its
 /// samples plus 122 ticks.
 const OBSTACLE_SCENE_EXTRA: i32 = 122;
+/// `0x84c150` while driving (0x41cb00: 450.0) and after an obstacle scene (0x41b534: 300.0).
+const DRIVING_FOV_TENTHS: u16 = 450;
+const NARROW_FOV_TENTHS: u16 = 300;
 /// Statistic 9 (0x40dd60) for running into the obstacle.
 const OBSTACLE_HIT_STAT: i32 = 0x32;
 /// Extra standstill after stopping at the final station (0x40aaa5: 0x78 `Task_Tick`s).
@@ -807,6 +811,10 @@ impl TimeReason {
 /// Things the presentation layer and the trace care about.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RuleEvent {
+    /// A sound request of the obstacle scene (0x41a7b0 / 0x41ac50 / 0x41b520).
+    ObstacleSound(SceneSound),
+    /// The obstacle scene's HUD changes.
+    ObstacleScene(SceneEvent),
     /// A HUD time message; `seconds` is signed (0 = message without a number, no change).
     Time { reason: TimeReason, seconds: i32 },
     /// One second of lateness drained (0x40dad0), `seconds` negative.
@@ -1215,12 +1223,13 @@ pub struct Rules {
     pub obstacle_odo: f32,
     /// The obstacle scene playing in the hold after the obstacle stop, and its length.
     obstacle_scene: Option<(ObstacleScene, u32)>,
-    /// `0x855ff8 & 0x100`: the obstacle scene task is up (set by 0x41a7b0 at its creation,
-    /// cleared by its update 0x41ac50 on its last run, 0x41b1bb / 0x41b227).
-    obstacle_scene_up: bool,
-    /// The caption tasks saw `0x855ff8 & 0x100` this tick: they update before the scene task,
-    /// so on its last run they still see the flag that run then clears.
-    obstacle_captions_hidden: bool,
+    /// The scene task's update this tick, of how many (`(run, runs)`); `None` outside it.
+    obstacle_run: Option<(u32, u32)>,
+    /// The scene's replay: camera, obstacle, debris (0x41a7b0 / 0x41ac50).
+    obstacle_sim: Option<ObstacleSceneSim>,
+    /// The scene's destroy left `0x84c150 = 300.0` (30°); 0x41cb00 restores 45° at the next
+    /// segment start (oracle: snd-hit-s12, 2026-12-06).
+    narrow_fov: bool,
     /// The scene's time message, given after this tick's HUD transfer: the scene task
     /// (0x41ac50) runs after the HUD task in the task list (stage13 obstacle trace, 2026-12-03:
     /// a message on a transfer tick is first moved three ticks later).
@@ -1449,8 +1458,9 @@ impl Rules {
             obstacle_used: false,
             obstacle_odo: 0.0,
             obstacle_scene: None,
-            obstacle_scene_up: false,
-            obstacle_captions_hidden: false,
+            obstacle_run: None,
+            obstacle_sim: None,
+            narrow_fov: false,
             obstacle_time: None,
             passing_train: None,
             passing_spawn: None,
@@ -2615,14 +2625,43 @@ impl Rules {
     /// (0x41ac50, `runs` ticks, the time message when its counter reaches 0), then 0x40a0a0
     /// clears the ATS and the armed flag, and the wipers start (`0x84c2e0 = 1`) with the
     /// driving flag.
-    fn obstacle_scene_tick(&mut self, scene: ObstacleScene, runs: u32, done: u32) {
+    fn obstacle_scene_tick(
+        &mut self,
+        out: &mut TickOutput,
+        scene: ObstacleScene,
+        runs: u32,
+        done: u32,
+    ) {
         const BEFORE: u32 = 1;
-        // The flag is up from the scene's creation until its last update clears it: logged
-        // from its first run up to the run before its last (oracle: the five obstacle traces).
-        // The caption tasks (older, in the same list 3) update before the scene each tick.
-        self.obstacle_scene_up = (BEFORE..BEFORE + runs - 1).contains(&done);
-        self.obstacle_captions_hidden = (BEFORE..BEFORE + runs).contains(&done);
-        if let Some(run) = done.checked_sub(BEFORE).filter(|&r| r < runs)
+        let run = done.checked_sub(BEFORE).filter(|&r| r < runs);
+        self.obstacle_run = run.map(|r| (r, runs));
+        if let Some(run) = run {
+            if run == 0 {
+                // 0x41a7b0, after the hold's first `Task_Tick`; the ring was set up at the
+                // hold's start (`StopRecord::obstacle_scene`).
+                let (sim, sounds) = ObstacleSceneSim::new(&self.stop_record, scene);
+                self.obstacle_sim = Some(sim);
+                out.events
+                    .push(RuleEvent::ObstacleScene(SceneEvent::Started {
+                        outcome: scene.outcome,
+                        samples: scene.samples,
+                    }));
+                out.events
+                    .extend(sounds.into_iter().map(RuleEvent::ObstacleSound));
+            }
+            if let Some(sim) = self.obstacle_sim.as_mut() {
+                let (sounds, ended) = sim.update();
+                out.events
+                    .extend(sounds.into_iter().map(RuleEvent::ObstacleSound));
+                if ended {
+                    self.narrow_fov = true;
+                    out.events.push(RuleEvent::ObstacleScene(SceneEvent::Ended));
+                }
+            }
+        } else {
+            self.obstacle_sim = None;
+        }
+        if let Some(run) = run
             && i64::from(scene.samples) == i64::from(run)
         {
             if scene.outcome == ObstacleOutcome::StoppedShort {
@@ -2631,6 +2670,8 @@ impl Rules {
                 self.obstacle_time = Some((TimeReason::Horn, s));
             } else {
                 self.stat(9, OBSTACLE_HIT_STAT);
+                out.events
+                    .push(RuleEvent::ObstacleScene(SceneEvent::HitShown));
                 let s = self.table(&self.tables.obstacle_hit_s);
                 // Message 8 (the dead-section stop's), as 0x41ac50 shows it.
                 self.obstacle_time = Some((TimeReason::StoppedInDeadSection, s));
@@ -3588,6 +3629,8 @@ impl Rules {
     /// departure task for the first time (counter 0 → 1).
     pub fn segment_setup(&mut self, input: &TickInput) -> TickOutput {
         let mut out = TickOutput::default();
+        // 0x41cb00 (the segment's camera task): FOV 45°.
+        self.narrow_fov = false;
         self.latch_input(input);
         if self.signals_pending {
             self.build_blocks();
@@ -3700,15 +3743,48 @@ impl Rules {
         self.tables.stage_kind[self.stage]
     }
 
-    /// Whether the obstacle scene's flag `0x855ff8 & 0x100` is set after this tick.
+    /// The obstacle scene's update this tick and its number of updates.
+    fn obstacle_run(&self) -> Option<(u32, u32)> {
+        self.obstacle_run.filter(|_| self.in_obstacle_hold())
+    }
+
+    /// Whether the obstacle scene's flag `0x855ff8 & 0x100` is set after this tick: from its
+    /// creation until its last update clears it (oracle: the five obstacle traces).
     pub fn obstacle_scene_up(&self) -> bool {
-        self.obstacle_scene_up && self.in_obstacle_hold()
+        self.obstacle_run().is_some_and(|(r, n)| r + 1 < n)
     }
 
     /// Whether the caption, banner and landmark tasks (0x410620) saw the obstacle scene's flag
-    /// during this tick and hid their slots, as under a time message.
+    /// during this tick and hid their slots, as under a time message. They update before the
+    /// scene in list 3, so on its last update they still see the flag it then clears.
     pub fn obstacle_captions_hidden(&self) -> bool {
-        self.obstacle_captions_hidden && self.in_obstacle_hold()
+        self.obstacle_run().is_some()
+    }
+
+    /// Whether the HUD task saw the distance panel off this tick: every scene update writes
+    /// `0x856d0c = 0` after the HUD task ran, and its destroy writes 1.
+    pub fn obstacle_panel_off(&self) -> bool {
+        self.obstacle_run().is_some_and(|(r, _)| r >= 1)
+    }
+
+    /// The obstacle scene to draw instead of the cab view this tick: its task's draw callback
+    /// (0x41b260) runs while the task lives, i.e. not after its last update.
+    pub fn obstacle_view(&self) -> Option<&ObstacleSceneSim> {
+        self.obstacle_run()
+            .filter(|&(r, n)| r + 1 < n)
+            .and(self.obstacle_sim.as_ref())
+    }
+
+    /// `0x84c150` after this tick, in tenths of a degree: 40° during the obstacle scene, then 30°
+    /// (the scene's destroy) until the next segment start sets 45° again.
+    pub fn fov_tenths(&self) -> u16 {
+        if self.obstacle_view().is_some() {
+            crate::obstacle_scene::FOV_TENTHS
+        } else if self.narrow_fov {
+            NARROW_FOV_TENTHS
+        } else {
+            DRIVING_FOV_TENTHS
+        }
     }
 
     fn in_obstacle_hold(&self) -> bool {
@@ -3847,7 +3923,7 @@ impl Rules {
                 if then == AfterHold::ObstacleCleared
                     && let Some((scene, runs)) = self.obstacle_scene
                 {
-                    self.obstacle_scene_tick(scene, runs, OBSTACLE_HOLD + runs - ticks);
+                    self.obstacle_scene_tick(&mut out, scene, runs, OBSTACLE_HOLD + runs - ticks);
                 }
                 if then == AfterHold::ObstacleCleared && ticks == OBSTACLE_SIGNAL_AT {
                     // 0x40a0a0, obstacle branch: `Signal_Show(0, 0, 0, 5)`, a green block signal

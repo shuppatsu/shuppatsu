@@ -365,9 +365,23 @@ fn engine_values(d: &Drive, bases: (u32, u32)) -> Vec<(&'static str, Out)> {
     v.extend([
         // `0x855ff8 & 0x100`, read from `phase_flags` (see `compare`).
         ("obstacle_scene", I(r.obstacle_scene_up().into())),
+        ("fov", F(f32::from(r.fov_tenths()))),
         ("hint_ticks", I(hint.map_or(i64::MIN, |h| h.0.into()))),
         ("hint_delay", I(hint.map_or(i64::MIN, |h| h.1.into()))),
     ]);
+    // The obstacle scene's camera (0x84c10c..0x84c124), compared while its task draws.
+    if let Some(o) = r.obstacle_view() {
+        let [ex, ey, ez] = o.eye;
+        let [tx, ty, tz] = o.target;
+        v.extend([
+            ("cam_eye_x", F(ex)),
+            ("cam_eye_y", F(ey)),
+            ("cam_eye_z", F(ez)),
+            ("cam_target_x", F(tx)),
+            ("cam_target_y", F(ty)),
+            ("cam_target_z", F(tz)),
+        ]);
+    }
     // The bonus game's tasks (menus.md §12.1), compared while it runs.
     if let Some(b) = d.bonus() {
         v.extend([
