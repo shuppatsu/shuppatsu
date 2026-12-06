@@ -879,7 +879,10 @@ impl Play {
 
     /// Renders the current frame (cab view and HUD) to a PPM, headless.
     pub fn shot(&self, out: &std::path::Path) -> Result<()> {
-        if self.drive.bonus().is_some() || self.opening.is_some() {
+        if self.drive.bonus().is_some()
+            || self.opening.is_some()
+            || self.drive.rules().obstacle_view().is_some()
+        {
             return self.custom_shot(out);
         }
         let (texture_filtering, fog, square) = (
