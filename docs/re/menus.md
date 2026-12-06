@@ -928,7 +928,7 @@ logged, and stage11-bonus.csv; 2026-12-03, **confirmed**):
 Destroy 0x41c2e0: the stage's vehicle again, the slots cleared, flag 0x4000 cleared, FOV 30°.
 The derail pose table 0x4695f4, `0x8502e0` and 0x41c540's tables have no reader on PC.
 
-### 12.2 Ending 0x4040a0 — confirmed (code; full ending: oracle)
+### 12.2 Ending 0x4040a0 — confirmed (code and oracle)
 
 `Stage_Run` on a clear, after the report card and the clear mark: registry option bit 0x08
 clears `0x855ff8 & 0x40000000`, 0x10 sets it; `0x40eed0(area)`; if the stage difficulty
@@ -972,8 +972,14 @@ point match on every update, and the ending ends on the same update. Bit-exactne
 original's arithmetic: each ramp is `fld v (f32); fadd qword c; fstp v`, so the sum is rounded
 from f64 (+0.3 at 0x458af8, +0.2 at 0x458b30, +0.1 at 0x44e8e0). The jump multiplies by 0.1
 and then by 0x458b28, which is exactly 40000/37 (1081.0810810810810…). The earlier note's
-1081.081 put the camera one point behind for a tick at t = 845. The plain ending has not been
-traced yet.
+1081.081 put the camera one point behind for a tick at t = 845.
+
+**Plain ending against the original — confirmed** (oracle, 2026-12-06: stage 2 at difficulty
+0 cleared with the registry bit `0x855ff8 & 0x40000000` set, `end-plain-s2`, 4170 updates cut
+to `out/traces/ending-plain-s2.csv`, same test). Heading and track point match on every
+update, and the ending ends on the same one. Before either ending, `0x855ff8` reads `0x48` for
+280 ticks with the stage's last camera still in place; the ending task places its camera
+after that.
 
 **Plain ending** (BGM 0x19f, render mode 0): t from −160, the camera departs station 0 and
 accelerates +0.1 km/h per tick to 110; list 5 dies at t = 3540, the task ends at 4010. Its
@@ -1210,10 +1216,10 @@ Evidence: unit tests `screens::ranking::tests::timeout_filters_and_commits`,
    and the records viewer (§11.2, §5).
 10. Whether the A-button/horn end of the ranking page and the confirm of the name entry can
     collide with a key still held from the report card (both read edges, so probably not).
-5. Partly resolved. The demo drives (§2.4) and the full ending (§12.2) are confirmed by the
-   oracle, and so is the bonus game (§12.1). Still read from code only: the plain ending
-   (capture pending), the cold-start opening's camera (the +150-unit jump at the hand-off), and
-   the ending's mask words and credit timing (not logged; the camera is).
+5. Partly resolved. The demo drives (§2.4), both endings (§12.2) and the bonus game (§12.1)
+   are confirmed by the oracle. Still read from code only: the cold-start opening's camera
+   (the +150-unit jump at the hand-off), and the endings' mask words and credit timing (not
+   logged; the camera is).
 6. Sound code meanings (0xd, 0x13, 0x16–0x18, 0x23, 0x2d, 0x195, 0xf7–0xfe, jingles 0x1000–0x1004,
    BGM 0x19d/0x19e) are from context only; map them with the audio notes.
 7. `ExitConfirm_Run` return value: Ghidra lost it; confirm that はい = 1.
