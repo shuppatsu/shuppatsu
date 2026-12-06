@@ -140,7 +140,6 @@ pub struct BonusTrain {
     /// Ticks the cylinder moved (+0x58), for the brake-air sound.
     moving: u32,
     pub odometer: f32,
-    was_moving: bool,
 }
 
 impl BonusTrain {
@@ -162,7 +161,6 @@ impl BonusTrain {
             prev_brake: 0,
             moving: 0,
             odometer: 0.0,
-            was_moving: false,
         }
     }
 
@@ -176,13 +174,14 @@ impl BonusTrain {
         slippery: bool,
         out: &mut Vec<BonusEvent>,
     ) {
-        // The task posts the release every still tick; only the first one is passed on.
+        // The release goes out on every still tick (0x424243): it also cuts the main train
+        // task's hiss, which that task requests earlier in the same list when its own brakes
+        // move at the game's edges (oracle stage4/15-voices, audio-text.md open question 21).
         if self.moving == 1 {
             out.push(BonusEvent::Sound(snd::BRAKE_AIR));
-        } else if self.moving == 0 && self.was_moving {
+        } else if self.moving == 0 {
             out.push(BonusEvent::Release(snd::BRAKE_AIR));
         }
-        self.was_moving = self.moving > 0;
         if brake < self.prev_brake && brake == 0 {
             out.push(BonusEvent::Sound(snd::BRAKE_RELEASE));
         }

@@ -1327,6 +1327,7 @@ impl StageDriver {
             (false, None) => {}
         }
         self.bonus_running = drive.bonus().is_some();
+        bonus_event_sounds(&events, snd);
         self.stage.task_part(snd, &self.train, &info);
         let clicks = self.train.clicks.wrapping_sub(joints_before)
             + self.stage.take_turnout_clicks()
@@ -1338,15 +1339,27 @@ impl StageDriver {
 }
 
 /// The sounds that rule events play directly, whether or not a stage's sounds run: the
-/// coupling minigame (0x4093c0) and the bonus game play their own.
+/// coupling minigame (0x4093c0) plays its own. The bonus game's are [`bonus_event_sounds`].
 pub fn direct_event_sounds(events: &[RuleEvent], snd: &mut SoundSystem) {
-    use shuppatsu_engine::bonus::BonusEvent;
     use shuppatsu_engine::coupling::CouplingEvent;
     for e in events {
         match *e {
             RuleEvent::Coupling(CouplingEvent::Sound(code)) => snd.request(code),
             RuleEvent::Coupling(CouplingEvent::Music(code)) => snd.play_ungated(code),
             RuleEvent::Coupling(CouplingEvent::StopSounds) => snd.stop_all(),
+            _ => {}
+        }
+    }
+}
+
+/// The bonus game's sounds: its physics task (list 2) runs after the main train task and its
+/// screen task in list 3, so their requests follow the main train's of the same tick (the
+/// physics task's still-tick release of 0x14 cuts the main train's hiss; audio-text.md open
+/// question 21).
+fn bonus_event_sounds(events: &[RuleEvent], snd: &mut SoundSystem) {
+    use shuppatsu_engine::bonus::BonusEvent;
+    for e in events {
+        match *e {
             RuleEvent::Bonus(BonusEvent::Sound(code)) => snd.request(code),
             RuleEvent::Bonus(BonusEvent::Release(code)) => snd.release(code),
             RuleEvent::Bonus(BonusEvent::Music(code)) => snd.play_ungated(code),

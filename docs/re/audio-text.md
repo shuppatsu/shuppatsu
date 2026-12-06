@@ -737,8 +737,8 @@ columns.
   which the original had no free voice (question 19).
 * Status 2026-12-06, eleven traces (the three stage-12 obstacle runs and stages 1, 4, 6, 7,
   11, 14, 15 and 18 played back from replays, `stage<N>-voices`): every compared start lands
-  on the original's row; the port's only extra plays are the main train's brake air at the
-  bonus game's edges (question 21).
+  on the original's row and the port plays nothing extra (`trace::sound::tests::KNOWN` is
+  empty).
 
 ## Open questions
 
@@ -811,11 +811,16 @@ columns.
 20. ~~0x32 and 0x2f one row late~~: resolved. The turnout clatter 0x4204d0 sits in list 0 and
     its creator, the train task 0x422c20, in list 2, so the clatter's first click comes in the
     tick after it is created (vs-s1: 10 turnout bursts, all on the original's row since).
-21. The main train's brake air (0x14) at the edges of the bonus game: the train task 0x422c20
-    keeps running beside the game and its `+0x58` reaches 1 on the game's first update and when
-    the brakes go on near its end (vs-s4 rows 19197, 19858; vs-s15 21730, 22391), but the
-    original starts no 0x14 on those rows; the port plays it. No gate on `0x855ff8 & 0x4000`
-    found in 0x422c20 or 0x41fda0.
+21. ~~The main train's brake air (0x14) at the edges of the bonus game~~: resolved
+    2026-12-06. The bonus physics update 0x4241d0 has its own brake air with no brake-air flag
+    test (0x424232): it requests 0x14 when its `+0x58` is 1 and releases it when 0, so on every
+    still tick. It runs after the main train task in list 2, so at the game's start (the main
+    train's brakes come off) the release follows the main train's request in the same message
+    queue and the voice is freed before the hook logs it (vs-s4 row 19197: 0x13 lands in voice 3
+    with 0–2 free afterwards). At the end the main train's hiss is cut the same way and the
+    0x14 the original shows a row later is the locomotives' own. The port released only on the
+    first still tick and played the bonus sounds before the train's; both fixed, and
+    `trace-sound` counts a play the same row releases as none.
 22. ~~Departure voices~~: see 19.
 23. ~~The coupling minigame's sounds a row late~~: resolved 2026-12-06. Only the sounds
     0x4093c0 times by its own counters (BGM 0x19a, the intro loop's 0x11 / 0x34 / 0x3f / 0x40 /

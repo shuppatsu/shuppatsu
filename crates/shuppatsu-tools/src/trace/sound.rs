@@ -18,6 +18,9 @@
 //! skips for up to two ticks in a row when it runs late by the wall clock (`FramePacer_BeginFrame`
 //! 0x436fd0, main-loop.md). Their starts depend on the host's speed during the capture, so they
 //! are counted apart and not compared exactly.
+//!
+//! A play that the same row releases again counts as no play: the sound thread handles both
+//! messages before the hook logs the voices, so the original's voices never show it.
 
 use super::Trace;
 use super::drive::{RowCommands, SoundSetup, Tables, print_report, replay_with_sound};
@@ -50,8 +53,12 @@ fn port_rows(rows: &RowCommands) -> BTreeMap<i64, PortTick> {
     for (r, cmds) in rows {
         let t = out.entry(*r as i64).or_default();
         for c in cmds {
-            if let Command::Play(code) = *c {
-                t.plays.push(code);
+            match *c {
+                Command::Play(code) => t.plays.push(code),
+                // A play released again in the same row is over before the hook logs the
+                // voices (the bonus game's physics task cutting the main train's 0x14).
+                Command::Release(code) => t.plays.retain(|&p| p != code),
+                _ => {}
             }
         }
     }
@@ -380,10 +387,7 @@ mod tests {
 
     /// Differences still open (docs/re/audio-text.md §10.11): (kind, code, at most per trace).
     /// Anything else, or more of these, fails.
-    const KNOWN: &[(&str, u16, usize)] = &[
-        // The main train's brake air at the bonus game's edges (question 21).
-        ("extra", 0x14, 2),
-    ];
+    const KNOWN: &[(&str, u16, usize)] = &[];
 
     /// Every stage trace with voice columns in `SHUPPATSU_TRACE_DIR`: the stage sounds start on
     /// the original's rows, apart from [`KNOWN`]. Needs `SHUPPATSU_DATA_DIR`; skips without.
