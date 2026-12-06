@@ -40,7 +40,7 @@ English gloss is given where it helps; no screen text exists as character string
 | 0x4139c0 / 0x413b10 / 0x413d30 | `DepartureBoard_*` | Intro: departure-board roulette | confirmed |
 | 0x42b7f0 | `PauseMenu_Run` | Pause dialog sequence | confirmed |
 | 0x42b930 | `Dialog_Run` | Generic blocking list dialog (pause, confirmations, exit) | confirmed |
-| 0x42bb90 | `ExitConfirm_Run` | "終了しますか?" yes/no | likely (return value) |
+| 0x42bb90 | `ExitConfirm_Run` | "終了しますか?" yes/no; returns 1 for はい (`Dialog(0x47c848, cursor 1) == 0`; the caller 0x42a377 destroys the window on 1) | confirmed |
 | 0x413d90 / 0x413f30 / 0x4148b0 | `StationResult_*` | Per-station stop evaluation screen | confirmed |
 | 0x415ab0 / 0x415ba0 / 0x415e80 | `Continue_*` | Continue countdown | confirmed |
 | 0x4149d0 / 0x414b70 / 0x415050 | `ReportCard_*` | 運転評価 five-part grade screen | confirmed |
@@ -606,8 +606,10 @@ Order in `Stage_Run` 0x4080d0 after the route select (main-loop.md §5):
 1. **Lever check** 0x4137e0 (**analog-lever modes only**; digital modes just force P0/EB). Shows
    "仕業検査" (tbl 0x249, slot 10 at (224,108)), "各レバーをスタート位置に合わせて下さい" (tbl 0x248,
    slot 11 at (160,364)), controller picture tbl 0x50a (slot 0x11 at (156,160), palette 0x18) and
-   arrows tbl 0x3b/0x3c (only preloaded by 0x4317e0(0x465abc); 0x4137e0 images slots 10, 11 and
-   0x11 only and merely places 13, 14, 18, 19, so who draws the arrows is open). Ends when the brake has been ≥ 9 with power 0 on **50 ticks** (not
+   arrows tbl 0x3b/0x3c, which are only preloaded by 0x4317e0(0x465abc). 0x4137e0 images slots
+   10, 11 and 0x11 and places 10, 11, 13, 14, 18 and 19 from the table 0x463fb0. No code images tbl
+   0x3b or 0x3c (no immediate, and no image call on slots 13/14/18/19 outside other screens), so
+   **the arrows are never shown** (likely: static search). Ends when the brake has been ≥ 9 with power 0 on **50 ticks** (not
    necessarily consecutive) or after **400 ticks**. **confirmed**
 2. BGM 0x19e stopped, route data load `0x40ed90`, 15 ticks and one more.
 3. **Stage intro** 0x408ec0 (scene.md §9; skipped on retry): the fly-by 0x4091a0 (stages 1, 5–8,
@@ -669,7 +671,7 @@ Created after the arrival wait (rules.md §7.3 gives the deductions). Timing and
 
   | Tick | Slot / position | Content |
   |---|---|---|
-  | 0 | 0x4c (80,268), digits 0x3f–0x41 at x 296/328/360 | Overrun: tbl `0x4654ec[0x856fb8]` "オーバーラン m×N秒" + metres. Else: cm < 50 → tbl 0x1c9 "停止位置 nn Cm 合格!" with the cm digits (palette 4 if stopped short by > 1 cm, guess); cm ≥ 50 → tbl 0x1a6; cm = 0 with a clean mark → tbl 0x1cc "停止位置 EXCELLENT!" + voice 0x193 or 0x192 by route. Sound 0x18 starts |
+  | 0 | 0x4c (80,268), digits 0x3f–0x41 at x 296/328/360 | Overrun: tbl `0x4654ec[0x856fb8]` "オーバーラン m×N秒" + metres. Else: cm < 50 → tbl 0x1c9 "停止位置 nn Cm 合格!" with the cm digits (palette 4, or 5 when the train overran the mark by 1 cm or more: 0x414208 compares `0x85708c` with the double −0.01 at 0x4676d0, confirmed); cm ≥ 50 → tbl 0x1a6; cm = 0 with a clean mark → tbl 0x1cc "停止位置 EXCELLENT!" + voice 0x193 or 0x192 by route. Sound 0x18 starts |
   | 10 | 0x4d (80,308) tbl 0x1c0 駅構内再加速; 0x4e (320,308) tbl 0x1c4 減点; 0x4f (512,308) tbl 0x1bf 秒; digits 0x42/0x43 at 448/480 | re-power penalty, or tbl 0x1c3 なし in slot 0x42 |
   | 30 | 0x53 (80,348) tbl 0x1ca 非常制動停車; 0x54/0x55; digits 0x46/0x47 | EB penalty or なし (row skipped on lesson stages) |
   | 40 | 0x56 (80,380) tbl 0x1a9 "合計 マイナス … 秒"; digits 0x48–0x4a at 416/448/480 (y 396) | total (cap 999, lesson stages 20); the remaining time is reduced, +exact-stop bonus |
@@ -1110,8 +1112,8 @@ Approximated or left out:
 * Replays (`REPLAY.DAT`) are not implemented: R toggles the flag, no row ever shows the 自動運転
   mark, and leaving the select switches the flag off (what 0x436640 does without a replay).
 * Select stage 20 runs route 10 with its own clear mark (+0x34e) and the departure-board
-  destination; the other effects of `0x48ddf0` (replay slot 0x14 in 0x407900, the rules branch at
-  0x40aa42, which also reads the clear mark of the route) are not modelled.
+  destination. The rules branch at 0x40aa26/0x40aa42 is modelled (`Rules`, rules.md §7, final-station table); the
+  replay slot 0x14 in 0x407900 is not (no replays).
 * The vibration item shows while a pad that can vibrate is connected (input.md §11), and moving
   the cursor on its page plays a jolt at that strength (port addition). The Shift
   override's keyboard legends (0x829d08) are not drawn. The difficulty value page writes the
@@ -1219,8 +1221,9 @@ Evidence: unit tests `screens::ranking::tests::timeout_filters_and_commits`,
    stage 2 stays unknown (likely a placeholder). Stage 19 is described in §6.4: a complete,
    playable third 大曲〜盛岡 run that nothing in the original starts; why it was left out is
    unknown.
-11. Who draws the lever-check arrows tbl 0x3b / 0x3c (§7), and what 0x40aa42 does with a clear
-    mark of 3 at station 7 of the route-10 variant.
+11. ~~Lever-check arrows and 0x40aa42~~: resolved. Nothing draws tbl 0x3b / 0x3c (§7), and
+    0x40aa42 is the route-10 station-7 branch of rules.md §7 (marks of stations 1–8 ≥ 15 or
+    select stage 20 → on to station 17), already in the port.
 2. ~~`0x855ae8`~~: resolved, the cached pixel width of tbl 0x504 (§1.3).
 3. ~~Default ranking contents on first boot~~: resolved, the image at 0x467768/0x467790/0x467aa0
    copied by 0x418ef0 when the magic differs (§13.1).
@@ -1238,6 +1241,7 @@ Evidence: unit tests `screens::ranking::tests::timeout_filters_and_commits`,
    palette fades and the opening's studio phases A–D, F and G (not logged).
 6. Sound code meanings (0xd, 0x13, 0x16–0x18, 0x23, 0x2d, 0x195, 0xf7–0xfe, jingles 0x1000–0x1004,
    BGM 0x19d/0x19e) are from context only; map them with the audio notes.
-7. `ExitConfirm_Run` return value: Ghidra lost it; confirm that はい = 1.
-8. Whether the station-result palette choice (`dist > 0.01` → palette 4) reads the double at
-   0x4676d0 as 0.01 (low dword 0x47ae147b fits) — confirm in the disassembly.
+7. ~~`ExitConfirm_Run` return value~~: resolved, はい returns 1 (§1).
+8. ~~The station-result palette threshold~~: resolved. The double at 0x4676d0 is **−0.01**
+   (bytes 7b 14 ae 47 e1 7a 84 bf), so palette 4 holds unless the train overran by 1 cm or more
+   (§7). The port had +0.01 and is fixed (`screens/result.rs`).

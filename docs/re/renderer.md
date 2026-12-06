@@ -165,8 +165,9 @@ The CD check (`FUN_00425ca0`/`00425bf0`/`00425bc0`) was not looked at.
 | 0x425680 mode 2 | 45.0° | 1.25 | fixed look-at |
 
   The drive path stores 45.0° at 0x41cb33 (in 0x41cb00, segment start), and nothing else on that
-  path writes 0x84c150. The aspect stays 1.42. So the in-cab view is most likely **45° vertical,
-  aspect 1.42** (scene.md §3). Confirm with the oracle hook on `0x84c150`.
+  path writes 0x84c150. The aspect stays 1.42. So the in-cab view is **45° vertical, aspect
+  1.42** (scene.md §3). **confirmed** (oracle, 2026-12-06: `0x84c150` = 450.0 and `0x84c138` =
+  1.42 on all 3 272 driving ticks of a stage-2 run; the menus before it show 0, then 300.0).
 
 ## 5. Viewport and the 496×400 virtual screen — confirmed
 
@@ -341,7 +342,7 @@ before, 1 744 after. Tests: `camera::tests::depth_steps_merge_coplanar_and_keep_
 - `Track_DrawBufferStop` (0x41d400, buffer stops only, scene.md §2.8): draws only if the horizontal (XZ) distance² from the eye
   (`0x84c11c`, `0x84c124`) is ≤ **100.0** (double at 0x458b38), i.e. radius **10 units**. That
   equals the fog end (10.0). A radial test like this does not depend on aspect (confirmed).
-- Far plane 32.0, near 0.05 (world units; the metre scale is unknown, guess ≈ train-length units).
+- Far plane 32.0, near 0.05 (world units; 1 unit = 10 m, routes.md §3: far 320 m, near 0.5 m).
 - Track and scenery selection is resolved in scene.md: precomputed per-point lists, with no
   runtime yaw test, **but cut to the original 4:3 view**. Hor+ needs the widening of scene.md §5.
 - **Sky panorama** (0x401600) is a 2D strip, not geometry. Its horizontal scroll = yaw/2π
@@ -712,8 +713,11 @@ the screen as the camera turns. **decided** (port).
 
 ## Open questions
 
-1. Which camera function and FOV is the in-cab driving view (trace `0x84c150`/`0x84c138` with the hook).
-2. Track/scenery section visibility selection (§10 candidates).
-3. World unit scale (near 0.05 / far 32 / fog 10).
+1. ~~The in-cab FOV~~: resolved (§4, oracle): 45° vertical, aspect 1.42, set by 0x41cb00.
+2. ~~Track/scenery visibility selection~~: resolved in scene.md §5 (precomputed per-point lists
+   cut to the 4:3 view).
+3. ~~World unit scale~~: resolved, 1 unit = 10 m (routes.md §3): near 0.5 m, far 320 m, fog
+   end 100 m.
 4. Whether real DX6 drivers applied w-fog or z-fog to this projection; compare screenshots under Wine.
-5. Formats of `tbl.rom`/`cg.rom`/`parts*.rom` beyond what the render path shows (formats phase).
+5. ~~Formats of `tbl.rom`/`cg.rom`/`parts*.rom`~~: resolved in the formats phase (audio-text.md §7
+   for tbl/cg, models.md for parts).

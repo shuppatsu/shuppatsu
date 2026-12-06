@@ -131,7 +131,7 @@ use distance mode.
 | `0x856c70` | distance panel on (1) / "Professional" plate (0) | toggled by the confirm button (bit 0x100000 pressed) while the ATS is idle (0x40c4e0, 0x4080d0) |
 | `0x856d5c` | vehicle name/picture shown | 1 at HUD creation |
 | `0x856d00` | station captions/banners allowed | 1 when one is created, 0 at arrival |
-| `0x855ff8 & 0x100` | hides captions/banners | (phase flag) |
+| `0x855ff8 & 0x100` | obstacle scene up: hides captions, banners and landmarks like a time message (0x410620 takes the same branch) | set by the scene's creation 0x41a7b0 (0x41ab01), cleared on its last update (0x41b1bb / 0x41b227); `Rules::obstacle_scene_up` |
 | `0x856d38 ≠ 0` | a time message is up: hides captions, banners and landmarks | |
 | `0x856c80` | (see above) also cleared at the end of 0x40a0a0 and after the arrival hold (0x4080d0) | |
 | `0x855ff8 & 0x400` | time-up popup running: time messages end, the departure task ends, and 0x4080d0 loops `Task_Tick` until it clears before the continue screen | 0x4158b0 / destructor 0x415a80 |
@@ -1045,7 +1045,9 @@ sprite or a rect-layer fan; it is the first thing the drive task draws:
    3000-bandai exe. They may belong to the original Kōsoku-hen or be unused art. The E3
    coupling animation 0x411240 (also slot 0x61, §3.16) is drawn by the port (§3.17); no Wine
    capture of it yet.
-6. Failure-cause codes `0x856d84` for the time-up advice (§3.16).
+6. ~~Failure-cause codes `0x856d84`~~: resolved. It is the category of the last
+   `0x40dd60(cat, n)` call (0x40dd7b), reset to −1 by 0x40dd10; the categories are the
+   statistics of rules.md §9 (the port takes the highest when several rise in one tick).
 7. Resolved: the float is `0x84c40c` itself; the +2.5 m bump when it reads 50 or 51 makes the
    late/early advice fire once per leg (`Train::leg_marker`, `Rules::advice_hints`).
 8. ~~The signal display model from the code alone~~: confirmed by the oracle on 56 traces
@@ -1061,13 +1063,17 @@ sprite or a rect-layer fan; it is the first thing the drive task draws:
 10. ~~The continue screen overlapping the time-up banner~~: resolved (9324481): the stage flow
     waits for `CabHud`'s time-up to finish (`time_up_running`), as 0x4080d0 waits for
     `0x855ff8 & 0x400`.
-11. Phase flag `0x855ff8 & 0x100`, which also hides captions, banners and landmarks: its
-    setter is not identified; the port ignores it.
+11. ~~Phase flag `0x855ff8 & 0x100`~~: resolved. It is the obstacle scene's flag (table
+    above); the port now hides the captions under it. Confirmed from the code; the edge ticks
+    (first and last scene update) follow from the task order in list 3 (**likely**). No trace
+    has a caption up during an obstacle scene yet.
 12. ~~`0x85744c` and the 3D signals~~: wired (`Rules::signal_model`, traffic.md §7).
 13. ~~The ATC panel unreachable~~: the bonus sections are modelled (rules.md §7.5). The
     coupling minigame's screen (slots 0x3f–0x4b, captions, timer) is `coupling_hud.rs`.
 14. The handling-error hint (slots 0x2e/0x2f) counts ticks only in the train task's driving
-    branch and resets when `0x855ff8 & 0x200000` is set; that flag is not identified.
+    branch and resets when `0x855ff8 & 0x200000` is set (0x423f12). Resolved: nothing ever sets
+    that bit (no `or` or immediate store of 0x200000, and no register `or` that carries it,
+    into 0x855ff8), so the reset is dead code. **likely** (static search)
 15. Resolved: navigator reactions are drawn (§3.17, `navigator.rs`) and checked against the
     original for set C. Not yet compared with the original: set A and set B, the overrun
     trigger tick, and the emergency-stop signal (obstacle). The EB-held and slam conditions

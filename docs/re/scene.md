@@ -864,7 +864,7 @@ Decisions:
 
 - The winding/handedness conflict with models.md §6: verify in the viewer (one quad of a
   known part, front face CCW with `look_at_rh`).
-- 45° vs 30° driving FOV: confirm with the oracle (`0x84c150` while driving).
+- ~~45° vs 30° driving FOV~~: resolved, 45° (renderer.md §4, oracle).
 - The f32 at +16 and the u16 at +2 of a track run are still unknown. Buckets are cut to the
   4:3 view either way.
 - Animated object triggers (global 0x85744c, the proximity threshold) and class-11/≥ 23 drawing.

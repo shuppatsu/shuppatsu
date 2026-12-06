@@ -143,7 +143,8 @@ const TUNNEL_PROBE_MAX: usize = 27;
 pub const TARGET_LEAD_POINTS: usize = 1;
 /// Driving camera: vertical FOV 45.0° (float 450.0 tenths stored at 0x41cb33), projection aspect
 /// 1.42 (int 142 at 0x47c3e4 × 0.01, set at init and restored at 0x41c3ac), near 0.05, far 32.0
-/// (0x4254b0). renderer.md §4 for the 4.12 quantisation.
+/// (0x4254b0); both confirmed on every driving tick by the oracle. renderer.md §4 for the 4.12
+/// quantisation.
 pub const DRIVING_FOV_Y_DEG: f32 = 45.0;
 pub const DRIVING_ASPECT: f32 = 1.42;
 pub const NEAR: f32 = 0.05;

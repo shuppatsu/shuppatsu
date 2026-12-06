@@ -243,7 +243,10 @@ Bit sources (`[n]` = binding-table byte):
   Enter → 0x1000. **confirmed** (The port also passes Space → horn and Enter → A while driving:
   decided port behaviour, §10.3.)
 - Bits 0x200, 0x400 and 0x8000000 are tested (0x425680, 0x4253c0) but never produced. They are arcade
-  leftovers. **likely**
+  leftovers. **likely** (no `or`/store of bit 27 into an input word anywhere in the exe). 0x8000000 is
+  the TEST switch: when it is pressed and `0x856d60` is set, `Task_Tick` (0x4253fb) runs the arcade
+  test menu 0x421e10 (MONITOR / SWITCH / SOUND TEST / CONFIGURATION / …, table 0x471890), which is
+  therefore unreachable on PC.
 - **Shift override:** LShift (DIK 0x2a) or RShift (0x36) held → flag 0x829d08. The joystick poll is then skipped
   and the keyboard word becomes active. This is only allowed outside driving or while paused
   (`(0x855ff8 & 2)==0 || (0x855ffc & 4)`). **confirmed**

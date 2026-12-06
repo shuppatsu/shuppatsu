@@ -196,7 +196,9 @@ code reaches either case with the parameters the game sends. **confirmed** (code
   `g = (tbl[code] / 127) * (v / 127)`, `mB = −10000 − trunc(−10000 * g)`, clamped to [−10000, 0],
   then `IDirectSoundBuffer::SetVolume(mB)`.
   - `tbl[code]` = signed byte at `0x486b4e + 2*code`. It is a per-code "CODE VOLUME" table of 2-byte
-    records, and only the low byte is read (the high byte, mostly 0xff/0x01, is never referenced).
+    records, and only the low byte is read (the high byte, mostly 0xff/0x01, is never referenced:
+    the one access in the exe is the `movsx` of the low byte at 0x430da9, and no pointer into the
+    table exists in code or data).
     Typical values are 0x6b–0x7f. Constants: 1/127 at 0x47c8d8 (double), −10000 at 0x47c8d0
     (double). **confirmed**
   - This is **linear in millibels**: v = 64 on a 0x7f code gives about −50 dB. For cpal: amplitude
@@ -207,8 +209,10 @@ code reaches either case with the parameters the game sends. **confirmed** (code
   **likely**
 - At most 8 simultaneous SE voices and 2 BGM voices. **confirmed**
 - Pause (0x4301e0): Stop on every active buffer; un-pause calls Play(LOOPING) again. **confirmed**
-- The INI/command-line option `nosound` is bit 9 of 0x816840 (table 0x47c7a0, index 9). No reader
-  of that bit was found in the decompiled code. **guess**: it is unused.
+- The INI/command-line option `nosound` is bit 9 of 0x816840 (table 0x47c7a0, index 9). It is
+  **unused**: only the parser (0x42b763 / 0x42b7c5) writes 0x816840, and its readers test bits
+  0x8, 0x18, 0x20, 0x400, 0x800, 0x10000, 0x100000 and 0x200000, never 0x200. **confirmed**
+  (whole-exe disassembly)
 
 ## 5. Sequences (chained phrases: announcements, signal calls)
 
@@ -337,7 +341,9 @@ traction fade task+0x38, and `kmh` the f32 store `[esp+0x14] = v·3.6`. **confir
   except that 0x1a3 (a BGM-slot melody horn, stage 7) only plays if task+0x6c > 99, which then
   resets. Release edge → release, except for 0x1a3 and 8. task+0x6c counts every tick. The edges come
   from input bit 0x100 (0x48c42c pressed / 0x48c430 released) or the replay byte.
-- Code 0x1c is released here but no starter was found (open question 6).
+- Code 0x1c is released here (0x423eb2, 0x423f64, 0x424643) but nothing in a stage starts it
+  (open question 6, resolved: the only computed start that can reach it is the unreachable sound
+  test).
 
 ### 6.5 What the sounds probably are (guess)
 0x31 motor whine, 9 running/rail roar, 0x32 joint click, 0x14/0x13 brake air / release, 0x19
@@ -358,7 +364,10 @@ Each tick (before the physics) the class at the points 16 behind, 4 ahead and 24
     `>127 → 127, ≤0 → 1`. State 0: volume `(−x) & 0x7f`. State 2: pitch `x`, volume
     `(−y) & 0x7f`, and once `anchor − odo < −64`, release, anchor = −1, state = −1.
   - The anchor is an **i16** (0x856d94), so past 32767 m it wraps and the class-1 sound becomes
-    inaudible or is released at once. Faithful behaviour; whether any route reaches it is open.
+    inaudible or is released at once. Faithful behaviour (`train.rs` keeps the `i16`). Stages 1
+    and 2 run to about 41.8 km, but neither has a class-1 point past 32 767 m (oracle traces
+    stage1/2-replay-clear: every class-1 row is below it), and the other traced routes end
+    under 21.7 km, so the wrap is never heard in the traced stages. **confirmed** (traces)
   - Segment reset 0x40cf40: anchor = −1, state = 0.
 
 ## 7. Text: where Japanese comes from
@@ -705,17 +714,24 @@ request.
    shuppatsu-hook traces.
 2. ~~Sequence-delay unit~~: resolved (§5, oracle): half a `Task_Tick`.
 3. A full catalogue of which tbl.rom maps carry text, for translation.
-4. Whether `nosound` (bit 9 of 0x816840) is read anywhere outside the decompiled functions.
-5. The high byte of the 0x486b4e per-code records (unreferenced, maybe priority or a leftover).
-6. Who starts code 0x1c? It is only ever released (train task, stopped or not driving). Search
-   for a computed `snd_request` argument, or log 0x464 messages in the oracle. No course event
-   requests it (kind 1 codes checked on every stage).
+4. ~~`nosound`~~: resolved, never read (§4).
+5. ~~The high byte of the 0x486b4e records~~: resolved, never read (§4); a leftover.
+6. ~~Who starts code 0x1c?~~: resolved, **likely** nothing reachable. The three constant
+   `0x1c` pushes all go to the release 0x420650. Of the computed starts, the per-stage codes
+   (0x459e38 → 0x31, 0x459e60 → 0x32, 0x459e88 → 4/6/8/0x1a3) and the course events (kind 1,
+   every stage) never give 0x1c. The only start of an arbitrary code is the arcade **sound
+   test** 0x420760 ("SOUND CODE : %03XH"), an entry of the test-mode menu at 0x471890
+   (MONITOR / SWITCH / SOUND TEST / CONFIGURATION / HI-SCORE …). `Task_Tick` 0x4253fb enters
+   that menu (0x421e10) only on input bit 0x8000000 (the arcade TEST switch), which no PC input
+   produces (input.md §6). The sequence, signal-call and departure tables were not walked
+   entry by entry.
 7. Whether the offset-0 notification fires at Play (§2) under Wine and real DirectSound. If not,
    the original would play one half of stale data on every start.
 8. Win9x DirectSound resampling quality (nearest, linear or better) for the default
    `Interpolation`, and whether its software mixer clipped or wrapped when voices summed past
    full scale. We clamp.
-9. Does any route's odometer pass 32767 m, where the class-1 ambient anchor (i16) wraps (§6.6)?
+9. ~~Odometer past 32767 m~~: resolved (§6.6). Stages 1 and 2 pass it (≈ 41.8 km), but with no
+   class-1 point beyond it; the wrap is faithful and inaudible on the traced stages.
 10. ~~The per-station index source (0x856d58)~~: the stage's station-name id list 0x4860bc
     (§10.4); pairs `id` (approach call) and `90 + id` (course event 2) are the two name blocks.
     Still open: the phrases of entries 0–4 / 90–94 (suffixes; 2 and 3 are the pass / stop
