@@ -491,10 +491,10 @@ pub fn replay_with_sound(
 }
 
 /// The game's stage sounds beside the replayed drive.
-struct SoundTap {
+pub(super) struct SoundTap {
     snd: shuppatsu_audio::SoundSystem,
     driver: shuppatsu_audio::stage::StageDriver,
-    rows: RowCommands,
+    pub(super) rows: RowCommands,
     /// The sequencer's commands of the last tick. The original runs the sequencer from
     /// `PumpMessages` (0x42a130 → 0x430210) at the start of the next frame, before that tick's
     /// logic and the hook's row, so they belong to the next row; the game runs it at the end
@@ -503,7 +503,7 @@ struct SoundTap {
 }
 
 impl SoundTap {
-    fn new(setup: &SoundSetup, drive: &Drive) -> Self {
+    pub(super) fn new(setup: &SoundSetup, drive: &Drive) -> Self {
         let mut snd = shuppatsu_audio::SoundSystem::new(setup.tables.clone());
         // `Sound::begin_stage`: every voice stopped, then the train's sounds set up.
         snd.stop_all();
@@ -521,8 +521,13 @@ impl SoundTap {
         }
     }
 
+    /// `Sound::start_demo`: the demo creator's running noise and motor.
+    pub(super) fn start_demo(&mut self) {
+        self.driver.start_demo(&mut self.snd);
+    }
+
     /// `Sound::events` and `Sound::after_tick` for the tick of row `r`.
-    fn tick(
+    pub(super) fn tick(
         &mut self,
         r: usize,
         drive: &Drive,

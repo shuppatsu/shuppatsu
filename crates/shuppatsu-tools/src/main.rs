@@ -38,7 +38,7 @@ commands:
                                   --rules, the game rules; with --drive, the whole engine from
                                   the logged notches and buttons only; with --demo, each attract
                                   demo drive from the exe's input tables) and compare
-  trace-sound <trace.csv> [--rows A-B] [-v]
+  trace-sound <trace.csv> [--demo | --log <game sound log>] [--rows A-B] [-v]
                                   replay a trace's drive with the stage sounds and compare the
                                   sound starts with the original's voices (voice0..9 columns);
                                   --rows prints both sides of those rows
@@ -135,7 +135,15 @@ fn main() -> Result<()> {
                 }
                 None => None,
             };
-            if trace::sound::run(&path(1)?, &exe, &dirs.data, rows, verbose)? {
+            let demos = args.iter().skip(2).any(|a| a == "--demo");
+            let log = match args.iter().position(|a| a == "--log") {
+                Some(i) => Some(PathBuf::from(
+                    args.get(i + 1).context("--log needs a file")?,
+                )),
+                None => None,
+            };
+            let log = log.as_deref();
+            if trace::sound::run(&path(1)?, &exe, &dirs.data, rows, verbose, demos, log)? {
                 Ok(())
             } else {
                 bail!("sound mismatch")

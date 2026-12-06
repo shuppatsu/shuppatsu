@@ -14,7 +14,9 @@ use shuppatsu_engine::drive::Drive;
 use shuppatsu_formats::exe::Exe;
 use std::path::Path;
 
-use super::drive::{DriveReport, Tables, compare, data_loader, print_report};
+use super::drive::{
+    DriveReport, RowCommands, SoundSetup, SoundTap, Tables, compare, data_loader, print_report,
+};
 use super::rules::{paused, phase};
 use super::{Trace, Value};
 
@@ -134,6 +136,20 @@ pub fn replay(
     rows: DemoRows,
     verbose: bool,
 ) -> Result<DriveReport> {
+    Ok(replay_with_sound(t, tables, demo_tables, data_dir, rows, verbose, None)?.0)
+}
+
+/// [`replay`] with the stage sounds run beside it as the game's demo runs them
+/// (`Play::start_demo` / `demo_tick`): the mixer commands of every ticked row.
+pub fn replay_with_sound(
+    t: &Trace,
+    tables: &Tables,
+    demo_tables: &DemoTables,
+    data_dir: &Path,
+    rows: DemoRows,
+    verbose: bool,
+    sound: Option<&SoundSetup>,
+) -> Result<(DriveReport, RowCommands)> {
     let mut report = DriveReport::default();
     let difficulty = usize::try_from(
         t.i(rows.first, "difficulty")
@@ -157,6 +173,10 @@ pub fn replay(
         drive.set_global_tick((g as u32).wrapping_sub(1));
     }
     drive.start_demo(rows.kind, demo_tables);
+    let mut tap = sound.map(|s| SoundTap::new(s, &drive));
+    if let Some(tap) = tap.as_mut() {
+        tap.start_demo();
+    }
     let missing = inherit(t, before, &mut drive);
     if !missing.is_empty() {
         report.gaps.push(format!(
@@ -172,7 +192,14 @@ pub fn replay(
         if paused(t, r) {
             continue;
         }
+        let snap = tap
+            .is_some()
+            .then(|| shuppatsu_audio::stage::Snap::of(&drive));
         let tick = drive.tick(Default::default());
+        if let (Some(tap), Some(snap)) = (tap.as_mut(), snap) {
+            let horn = drive.demo_controls().unwrap_or_default().horn_held;
+            tap.tick(r, &drive, snap, &tick, horn);
+        }
         if verbose && !tick.events.is_empty() {
             println!("row {r}: events {:?}", tick.events);
         }
@@ -217,7 +244,7 @@ pub fn replay(
         }
     }
     report.fields.retain(|f| t.has(f.name) || f.name == "phase");
-    Ok(report)
+    Ok((report, tap.map(|t| t.rows).unwrap_or_default()))
 }
 
 /// CLI entry: every demo of the trace.

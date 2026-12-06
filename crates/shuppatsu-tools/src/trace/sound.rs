@@ -78,14 +78,14 @@ fn drive_start(t: &Trace) -> Result<usize> {
         .context("no rows before the first setup")
 }
 
-/// The codes in the original's voices on each row from `start` on, by row.
-fn oracle_voices(t: &Trace, start: usize) -> Result<BTreeMap<i64, [i64; VOICES]>> {
+/// The codes in the original's voices on each row of `rows`, by row.
+fn oracle_voices(t: &Trace, rows: std::ops::Range<usize>) -> Result<BTreeMap<i64, [i64; VOICES]>> {
     let names: Vec<String> = (0..VOICES).map(|i| format!("voice{i}")).collect();
     if !names.iter().all(|n| t.has(n)) {
         bail!("the trace has no voice0..9 columns");
     }
     let mut out = BTreeMap::new();
-    for r in start..t.rows.len() {
+    for r in rows {
         let mut v = [0; VOICES];
         for (i, n) in names.iter().enumerate() {
             v[i] = t.get(r, n).int().unwrap_or(0);
@@ -236,7 +236,7 @@ fn has_voices(t: &Trace) -> bool {
 /// Replays `t` with the stage sounds and compares their starts with the trace's voices.
 pub fn compare_trace(t: &Trace, exe: &Exe<'_>, data_dir: &Path) -> Result<TraceSounds> {
     let start = drive_start(t)?;
-    let oracle = oracle_voices(t, start)?;
+    let oracle = oracle_voices(t, start..t.rows.len())?;
     let s0 = (start..t.rows.len())
         .find(|&r| phase(t, r) & PRE_DEPARTURE != 0)
         .context("no pre-departure row")?;
@@ -251,11 +251,130 @@ pub fn compare_trace(t: &Trace, exe: &Exe<'_>, data_dir: &Path) -> Result<TraceS
         print_report(&drive);
         bail!("the drive replay does not match the trace; its sounds cannot be compared");
     }
+    Ok(classify(t, oracle, rows))
+}
+
+/// The demo drives' sounds: each demo of `t` replayed with the stage sounds
+/// (`trace-replay --demo`) and compared over its rows.
+pub fn compare_demos(
+    t: &Trace,
+    exe: &Exe<'_>,
+    data_dir: &Path,
+) -> Result<Vec<(super::demo::DemoRows, TraceSounds)>> {
+    use shuppatsu_engine::demo::DemoTables;
+    let tables = Tables::read(exe)?;
+    let demo_tables = DemoTables::read(exe)?;
+    let sound_tables = Arc::new(SoundTables::from_exe(exe)?);
+    let mut out = Vec::new();
+    for d in super::demo::find(t)? {
+        let setup = SoundSetup {
+            tables: sound_tables.clone(),
+            stage: StageTables::read(exe, d.stage)?,
+        };
+        let (drive, rows) = super::demo::replay_with_sound(
+            t,
+            &tables,
+            &demo_tables,
+            data_dir,
+            d,
+            false,
+            Some(&setup),
+        )?;
+        if drive.mismatches() != 0 {
+            print_report(&drive);
+            bail!(
+                "the demo at rows {}..={} does not replay; its sounds cannot be compared",
+                d.first,
+                d.last
+            );
+        }
+        // The row before the demo gives the voices its first row starts from.
+        let oracle = oracle_voices(t, d.first - 1..d.last + 1)?;
+        out.push((d, classify(t, oracle, rows)));
+    }
+    Ok(out)
+}
+
+/// The game's own sound log of the same run (`SHUPPATSU_SOUND_LOG`, `Sound::log_tick`: the
+/// global tick, the drive's tick count, the commands, `q` before the sequencer's): drive tick
+/// k is the trace's k-th unpaused row from the drive's start, and the sequencer's commands
+/// belong to the next row (as [`super::drive::SoundTap`] carries them). Everything the game
+/// plays is compared, the screens' sounds too.
+pub fn compare_log(t: &Trace, log: &str) -> Result<TraceSounds> {
+    use shuppatsu_audio::Command as C;
+    let start = drive_start(t)?;
+    let unpaused: Vec<usize> = (start..t.rows.len()).filter(|&r| !paused(t, r)).collect();
+    let mut by_row: BTreeMap<usize, (Vec<C>, Vec<C>)> = BTreeMap::new();
+    for (n, line) in log.lines().enumerate() {
+        let mut f = line.split_whitespace();
+        let (Some(_), Some(tick)) = (f.next(), f.next()) else {
+            bail!("log line {}: no tick numbers", n + 1);
+        };
+        let tick: usize = tick
+            .parse()
+            .with_context(|| format!("log line {}", n + 1))?;
+        let Some(&row) = tick.checked_sub(1).and_then(|k| unpaused.get(k)) else {
+            continue;
+        };
+        for w in f {
+            let (seq, w) = match w.strip_prefix('q') {
+                Some(rest) => (true, rest),
+                None => (false, w),
+            };
+            let hex = |s: &str| u16::from_str_radix(s, 16);
+            let cmd = match w.as_bytes().first() {
+                Some(b'P') => C::Play(hex(&w[1..])?),
+                Some(b'R') => C::Release(hex(&w[1..])?),
+                Some(b'X') => C::StopAll,
+                _ => continue,
+            };
+            let at = if seq {
+                unpaused
+                    .get(unpaused.partition_point(|&r| r <= row))
+                    .copied()
+            } else {
+                Some(row)
+            };
+            if let Some(at) = at {
+                let e = by_row.entry(at).or_default();
+                if seq { e.0.push(cmd) } else { e.1.push(cmd) }
+            }
+        }
+    }
+    // Each row: the carried sequencer step first, then the tick's own commands.
+    let rows: RowCommands = unpaused
+        .iter()
+        .map(|&r| {
+            let (q, d) = by_row.remove(&r).unwrap_or_default();
+            (r, q.into_iter().chain(d).collect())
+        })
+        .collect();
+    let last = rows
+        .iter()
+        .rev()
+        .find(|(_, c)| !c.is_empty())
+        .map_or(start, |&(r, _)| r);
+    let oracle = oracle_voices(t, start..last + 1)?;
+    Ok(classify_with(t, oracle, rows, false))
+}
+
+/// Compares the port's commands with the oracle's voices and sorts out what is not compared.
+fn classify(t: &Trace, oracle: BTreeMap<i64, [i64; VOICES]>, rows: RowCommands) -> TraceSounds {
+    classify_with(t, oracle, rows, true)
+}
+
+/// [`classify`]; `skip_screens`: starts on result-screen rows are not compared.
+fn classify_with(
+    t: &Trace,
+    oracle: BTreeMap<i64, [i64; VOICES]>,
+    rows: RowCommands,
+    skip_screens: bool,
+) -> TraceSounds {
     let mut report = compare(&oracle, &port_rows(&rows), None);
     let (screen, missing): (Vec<_>, Vec<_>) = report
         .missing
         .iter()
-        .partition(|&&(r, _)| phase(t, r as usize) & RESULT != 0);
+        .partition(|&&(r, _)| skip_screens && phase(t, r as usize) & RESULT != 0);
     report.missing = missing;
     let draw = |c: u16| DRAW_STEP_SOUNDS.contains(&c);
     let before = report.missing.len() + report.displaced.len() + report.extra.len();
@@ -272,14 +391,14 @@ pub fn compare_trace(t: &Trace, exe: &Exe<'_>, data_dir: &Path) -> Result<TraceS
     };
     let (no_voice, extra): (Vec<_>, Vec<_>) = report.extra.iter().partition(|&&(r, c)| full(r, c));
     report.extra = extra;
-    Ok(TraceSounds {
+    TraceSounds {
         report,
         screen,
         draw_step,
         no_voice,
         oracle,
         rows,
-    })
+    }
 }
 
 /// `rows_shown`: also print both sides of every row in the range.
@@ -289,10 +408,44 @@ pub fn run(
     data_dir: &Path,
     rows_shown: Option<(usize, usize)>,
     verbose: bool,
+    demos: bool,
+    log: Option<&Path>,
 ) -> Result<bool> {
     let t = Trace::load(trace_path)?;
+    if let Some(log) = log {
+        let text = std::fs::read_to_string(log)?;
+        let sounds = compare_log(&t, &text)?;
+        return Ok(print_sounds(&t, sounds, rows_shown, verbose));
+    }
     let bytes = std::fs::read(exe_path)?;
     let exe = Exe::parse(&bytes)?;
+    if demos {
+        let all = compare_demos(&t, &exe, data_dir)?;
+        if all.is_empty() {
+            println!("no demo drive in the trace");
+            return Ok(false);
+        }
+        let mut ok = true;
+        for (d, sounds) in all {
+            println!(
+                "{:?} demo, stage {}, rows {}..={}:",
+                d.kind, d.stage, d.first, d.last
+            );
+            ok &= print_sounds(&t, sounds, rows_shown, verbose);
+        }
+        return Ok(ok);
+    }
+    let sounds = compare_trace(&t, &exe, data_dir)?;
+    Ok(print_sounds(&t, sounds, rows_shown, verbose))
+}
+
+/// Prints a comparison; whether it is exact.
+fn print_sounds(
+    t: &Trace,
+    sounds: TraceSounds,
+    rows_shown: Option<(usize, usize)>,
+    verbose: bool,
+) -> bool {
     let TraceSounds {
         report: rep,
         screen,
@@ -300,7 +453,7 @@ pub fn run(
         no_voice,
         oracle,
         rows,
-    } = compare_trace(&t, &exe, data_dir)?;
+    } = sounds;
     let commands: HashMap<usize, &Vec<Command>> = rows.iter().map(|(r, c)| (*r, c)).collect();
     if let Some((a, b)) = rows_shown {
         for r in a..=b {
@@ -314,7 +467,7 @@ pub fn run(
                 .unwrap_or_else(|| "-".into());
             println!(
                 "  row {r} flags {:#x}: original {o}  port {cmds}",
-                phase(&t, r)
+                phase(t, r)
             );
         }
     }
@@ -378,7 +531,7 @@ pub fn run(
             gt(r)
         );
     }
-    Ok(rep.exact())
+    rep.exact()
 }
 
 #[cfg(test)]
