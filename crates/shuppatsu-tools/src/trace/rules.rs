@@ -1081,7 +1081,7 @@ approach_state,stop_count,stop_error_sum,block_index,stat5";
         let mut paths: Vec<_> = std::fs::read_dir(traces)
             .unwrap()
             .map(|e| e.unwrap().path())
-            .filter(|p| p.extension().is_some_and(|e| e == "csv"))
+            .filter(|p| crate::trace::is_stage_trace(p))
             .collect();
         paths.sort();
         for path in paths {

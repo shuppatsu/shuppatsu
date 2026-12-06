@@ -89,7 +89,7 @@ impl DriveReport {
         self.fields.iter().map(|f| f.compared).sum()
     }
 
-    fn note(&mut self, name: &'static str, ok: bool, detail: impl FnOnce() -> String) {
+    pub(super) fn note(&mut self, name: &'static str, ok: bool, detail: impl FnOnce() -> String) {
         let i = match self.fields.iter().position(|f| f.name == name) {
             Some(i) => i,
             None => {
@@ -367,7 +367,7 @@ fn engine_values(d: &Drive, bases: (u32, u32)) -> Vec<(&'static str, Out)> {
     v
 }
 
-fn compare(
+pub(super) fn compare(
     t: &Trace,
     r: usize,
     d: &Drive,
@@ -701,7 +701,7 @@ mod tests {
         let mut paths: Vec<_> = std::fs::read_dir(traces)
             .unwrap()
             .map(|e| e.unwrap().path())
-            .filter(|p| p.extension().is_some_and(|e| e == "csv"))
+            .filter(|p| crate::trace::is_stage_trace(p))
             .collect();
         paths.sort();
         let mut replayed = 0;

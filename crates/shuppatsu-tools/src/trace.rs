@@ -12,8 +12,17 @@ use shuppatsu_formats::exe::Exe;
 use std::collections::HashMap;
 use std::path::Path;
 
+pub mod demo;
 pub mod drive;
 pub mod rules;
+
+/// Whether `path` is a stage-run trace for the sweeping tests: a `.csv` that is not one of the
+/// scene traces (`demo-*`, the attract demos; `ending-*`, the endings) with their own tests.
+#[cfg(test)]
+pub(crate) fn is_stage_trace(path: &std::path::Path) -> bool {
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    name.ends_with(".csv") && !name.starts_with("demo-") && !name.starts_with("ending-")
+}
 
 /// One logged value.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -412,7 +421,7 @@ mod tests {
         let mut paths: Vec<_> = std::fs::read_dir(traces)
             .unwrap()
             .map(|e| e.unwrap().path())
-            .filter(|p| p.extension().is_some_and(|e| e == "csv"))
+            .filter(|p| is_stage_trace(p))
             .collect();
         paths.sort();
         for path in paths {

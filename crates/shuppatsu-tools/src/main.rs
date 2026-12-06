@@ -33,10 +33,11 @@ commands:
                                   per-screen frame times of SHUPPATSU_FRAME_TRACE files
                                   (docs/performance.md)
   check [-v]                      Phase 2 exit check: every file in $SHUPPATSU_DATA_DIR parsed or documented
-  trace-replay <trace.csv> [-v] [--rules | --drive]
+  trace-replay <trace.csv> [-v] [--rules | --drive | --demo]
                                   replay an oracle trace through the engine physics (or, with
                                   --rules, the game rules; with --drive, the whole engine from
-                                  the logged notches and buttons only) and compare
+                                  the logged notches and buttons only; with --demo, each attract
+                                  demo drive from the exe's input tables) and compare
   play-sound <code> [--wav FILE] [--rate HZ] [--seconds S] [--pitch P | --sweep FROM:TO]
                     [--volume V] [--release-after S] [--resampler linear|nearest|sinc]
                                   play a sound code (hex 0x31 / 31h or decimal; 0x1000|n =
@@ -107,7 +108,9 @@ fn main() -> Result<()> {
             let dirs = export::GameDirs::from_env()?;
             let flag = |f: &str| args.iter().skip(2).any(|a| a == f);
             let exe = dirs.bin.join("dengo3k.exe");
-            let ok = if flag("--drive") {
+            let ok = if flag("--demo") {
+                trace::demo::replay_demos(&path(1)?, &exe, &dirs.data, flag("-v"))?
+            } else if flag("--drive") {
                 trace::drive::replay_drive(&path(1)?, &exe, &dirs.data, flag("-v"))?
             } else if flag("--rules") {
                 trace::rules::replay_rules(&path(1)?, &exe, flag("-v"))?
