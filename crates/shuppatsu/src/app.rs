@@ -202,6 +202,9 @@ pub struct App {
     script: Script,
     canvas: shuppatsu_render::sprites::Composer,
     ticks: u64,
+    /// App ticks the Komachi movie took: its loop (0x428f00) runs no `Task_Tick`, so the
+    /// original's tick count (0x84c494) stands still meanwhile ([`App::task_ticks`]).
+    movie_ticks: u64,
     accumulator: Duration,
     last_frame: Instant,
     /// How the event loop waits between redraws.
@@ -385,6 +388,7 @@ impl App {
             script,
             canvas,
             ticks: 0,
+            movie_ticks: 0,
             accumulator: Duration::ZERO,
             last_frame: now,
             idle: crate::pacing::IdleWait::from_env(),
@@ -715,15 +719,24 @@ impl App {
         let mut play = Play::new(shared, opts)?;
         play.set_down(self.down);
         // 0x84c494 counts every tick since boot, menus included.
-        play.set_global_tick(self.ticks as u32);
-        // The run's polls are logged in app ticks.
-        play.set_tick_base(self.ticks);
+        play.set_global_tick(self.task_ticks() as u32);
+        // The run's polls are logged in the same count.
+        play.set_tick_base(self.task_ticks());
         Ok(play)
+    }
+
+    /// The original's `Task_Tick` count since boot (0x84c494): the app ticks without the
+    /// movie's.
+    fn task_ticks(&self) -> u64 {
+        self.ticks - self.movie_ticks
     }
 
     /// One 33 ms tick of the front end (a run ticks itself, see [`App::step_play`]).
     fn tick(&mut self) -> Result<()> {
         self.ticks += 1;
+        if matches!(self.screen, Screen::Movie(_)) {
+            self.movie_ticks += 1;
+        }
         let input = self.menu_input;
         let mut sfx = Vec::new();
         let env = self.env();
@@ -1535,10 +1548,14 @@ impl App {
             if matches!(self.screen, Screen::Play(_)) {
                 self.step_play()?;
             } else {
+                let movie = matches!(self.screen, Screen::Movie(_));
                 self.tick()?;
-                // A run logs its own ticks (`Play::tick`), with the global tick it was given.
-                let ticks = self.ticks;
-                if let Some(s) = self.res.as_mut().and_then(|r| r.sound.as_mut()) {
+                // A run logs its own ticks (`Play::tick`), with the global tick it was given;
+                // the movie's ticks are not the original's (`movie_ticks`).
+                let ticks = self.task_ticks();
+                if let Some(s) = self.res.as_mut().and_then(|r| r.sound.as_mut())
+                    && !movie
+                {
                     s.log_tick(ticks as u32, 0);
                 }
             }
