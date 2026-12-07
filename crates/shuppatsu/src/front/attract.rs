@@ -83,9 +83,9 @@ const TABLE_END_TICKS: i32 = 3;
 /// START on the title picture: the picture's task dies in the next `Task_Tick` (0x4027f6), one
 /// more runs (0x4027ff), sound 0x1e is posted and `Attract_Run` returns; `Game_MainFlow` then
 /// switches the sequencer off (0x41961e) and runs two `Task_Tick`s (0x41962d, 0x41963f) before
-/// the title menu 0x42a1c0 (oracle v25-full-s1: START seen on gt 1338, 0x1e on 1340, the title
-/// menu's 0x19e on 1342, the title call's 0x191 dropped).
-const START_TICKS: i32 = 4;
+/// the title menu 0x42a1c0, created between ticks (oracle v25-full-s1: START seen on gt 1338,
+/// 0x1e on 1340, the title menu's 0x19e on 1342, the title call's 0x191 dropped).
+const START_TICKS: i32 = 3;
 /// START during another item: the item's task ends in the next `Task_Tick`, then 0x402700
 /// runs one more before it restarts at the title.
 const ABORT_TICKS: i32 = 2;
@@ -772,7 +772,6 @@ mod tests {
                 vec![Sfx::PlayBetweenTicks(snd::START)]
             )
         );
-        assert_eq!(run(&mut a, &t, false).0, AttractStep::Running);
         assert_eq!(run(&mut a, &t, false).0, AttractStep::Running);
         assert_eq!(run(&mut a, &t, false).0, AttractStep::Title);
     }

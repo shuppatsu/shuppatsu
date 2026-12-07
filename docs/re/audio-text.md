@@ -785,6 +785,10 @@ columns.
     the hook's later legs): ending BGM 0x1a2, name entry 0x19d and the run-end banner's
     jingle sequence 0x1000 (0xfa, 0xf9) on the original's rows; the ending itself in
     ending-full-v-s1 (test `endings_match_the_oracle`).
+  - The menus (v26-menus: title menu, options cursor, records pages, route select, each left
+    with Esc): 28 of 28; the title menu's BGM starts with its first update whenever it is
+    created. The port's one extra start is its own seventh options row (Port settings), which
+    the original's cursor cannot reach.
 * Sequencer switch `0x84faf8`: off from the loop exit (0x408b19) and on again three ticks later
   (0x408b3e, before the report card), so jingles after a clear play; off when attract returns
   to the title menu (0x41961e) until `Stage_Run` (0x4080ee).

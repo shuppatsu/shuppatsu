@@ -493,8 +493,10 @@ impl App {
                 Screen::Attract(Attract::new(skip_opening, self.attract_counters))
             }
             Next::Title { cursor } => {
-                // TitleMenu_Run 0x42a1c0 starts the menu BGM.
-                sfx.push(Sfx::Play(snd::BGM_MENU));
+                // TitleMenu_Run 0x42a1c0 starts the menu BGM when it is created, between
+                // ticks: it starts with the menu's first update (oracle v26-menus, back from
+                // the records and the route select: 0x19e on the row after the cancel's).
+                sfx.push(Sfx::PlayBetweenTicks(snd::BGM_MENU));
                 Screen::Title(TitleMenu::new(cursor, self.defs.cursor_x))
             }
             Next::RouteSelect => {
@@ -517,7 +519,7 @@ impl App {
                 match Records::new(&self.defs.screens.ranking, true, layer) {
                     Some(r) => Screen::Records(r),
                     None => {
-                        sfx.push(Sfx::Play(snd::BGM_MENU));
+                        sfx.push(Sfx::PlayBetweenTicks(snd::BGM_MENU));
                         Screen::Title(TitleMenu::new(2, self.defs.cursor_x))
                     }
                 }
@@ -639,7 +641,7 @@ impl App {
                 Screen::Attract(a)
             }
             MovieFrom::Title => {
-                sfx.push(Sfx::Play(snd::BGM_MENU));
+                sfx.push(Sfx::PlayBetweenTicks(snd::BGM_MENU));
                 Screen::Title(TitleMenu::new(
                     TitleMenu::cursor_of(&env, &self.defs.front, TitleChoice::Movie),
                     self.defs.cursor_x,
@@ -985,7 +987,7 @@ impl App {
                     }
                     RecordsStep::Done => {
                         Records::destroy(&mut r.layer);
-                        sfx.push(Sfx::Play(snd::BGM_MENU));
+                        sfx.push(Sfx::PlayBetweenTicks(snd::BGM_MENU));
                         Screen::Title(TitleMenu::new(2, self.defs.cursor_x))
                     }
                 }
