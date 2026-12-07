@@ -476,7 +476,12 @@ impl TrainSound {
     /// The bonus game's physics task was created (0x4240d0): running noise at full pitch and
     /// the motor at pitch 1 (both literal codes there).
     pub fn bonus_start(&mut self, snd: &mut SoundSystem) {
-        self.bonus = Some(BonusSound::default());
+        // The creation sets task+0x90 to 1 (0x424177): the first moving update climbs to 2
+        // (oracle v30-s4 row 19204).
+        self.bonus = Some(BonusSound {
+            pitch: 1,
+            ..BonusSound::default()
+        });
         snd.request(RUNNING_NOISE);
         snd.set_pitch(RUNNING_NOISE, 0x7f);
         snd.request(BONUS_MOTOR);
@@ -556,7 +561,7 @@ const BONUS_MOTOR: u16 = 0x31;
 /// The bonus physics task's sound fields.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 struct BonusSound {
-    /// task+0x90: motor pitch (0 at creation).
+    /// task+0x90: motor pitch (1 at creation).
     pitch: i16,
     /// task+0x80: rail-joint click state.
     joint_state: i32,

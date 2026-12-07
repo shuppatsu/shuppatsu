@@ -134,6 +134,9 @@ impl BonusTables {
 pub struct BonusTrain {
     /// Speed, m/s (`0x84c43c`).
     pub speed: f32,
+    /// The task's own speed (+0x3c): this update's result, before the bonus task (list 3)
+    /// zeroes or overrides `0x84c43c` (the intro, the slide).
+    task_speed: f32,
     cylinder: f32,
     prev_power: u8,
     prev_brake: u8,
@@ -148,6 +151,12 @@ impl BonusTrain {
         self.cylinder
     }
 
+    /// The task's own speed (+0x3c), which its sounds test (0x424470); unlike [`Self::speed`]
+    /// the bonus task does not touch it.
+    pub fn task_speed(&self) -> f32 {
+        self.task_speed
+    }
+
     /// The notches of the last update (task `+0x60` / `+0x64`).
     pub fn last_notches(&self) -> (u8, u8) {
         (self.prev_power, self.prev_brake)
@@ -156,6 +165,7 @@ impl BonusTrain {
     fn new() -> Self {
         Self {
             speed: 0.0,
+            task_speed: 0.0,
             cylinder: CYL_RELEASED,
             prev_power: 0,
             prev_brake: 0,
@@ -224,6 +234,7 @@ impl BonusTrain {
             nv = 0.0;
         }
         self.speed = nv;
+        self.task_speed = nv;
         self.odometer = (f64::from(self.odometer) + f64::from(nv) * TICK_S) as f32;
         self.prev_power = power;
         self.prev_brake = brake;

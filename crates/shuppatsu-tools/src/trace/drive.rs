@@ -386,6 +386,7 @@ fn engine_values(d: &Drive, bases: (u32, u32)) -> Vec<(&'static str, Out)> {
     if let Some(b) = d.bonus() {
         v.extend([
             ("bonus_speed", F(b.train.speed)),
+            ("bonus_task_speed", F(b.train.task_speed())),
             ("bonus_pair_z", F(b.pair_z)),
             ("bonus_shock", I(b.shock.into())),
             ("bonus_count", I(b.count().into())),

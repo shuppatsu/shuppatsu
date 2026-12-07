@@ -1354,8 +1354,10 @@ impl StageDriver {
             (false, Some(_)) => {}
             (true, Some(_)) if !self.train.bonus_started() => self.train.bonus_start(snd),
             (true, Some(b)) => {
+                // The task tests its own speed (+0x3c), which the bonus task's intro does
+                // not zero (oracle v30-s4 rows 19263–19300).
                 bonus_clicks = self.train.bonus_tick(
-                    b.train.speed,
+                    b.train.task_speed(),
                     b.train.odometer,
                     b.train.last_notches().0,
                     rules.clock,

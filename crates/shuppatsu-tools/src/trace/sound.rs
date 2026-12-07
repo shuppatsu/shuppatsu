@@ -662,7 +662,9 @@ mod tests {
     const KNOWN: &[(&str, u16, usize)] = &[("displaced", 0x26, 1)];
 
     /// Every stage trace with voice columns in `SHUPPATSU_TRACE_DIR`: the stage sounds start on
-    /// the original's rows, apart from [`KNOWN`]. Needs `SHUPPATSU_DATA_DIR`; skips without.
+    /// the original's rows, apart from [`KNOWN`], and where the trace logs the voices' pitch and
+    /// volume, every sounding code's parameters match (on the row or next to it). Needs
+    /// `SHUPPATSU_DATA_DIR`; skips without.
     #[test]
     fn oracle_sounds_start_on_the_original_rows() {
         let (Some(traces), Some(data)) = (
@@ -716,6 +718,15 @@ mod tests {
                 assert!(
                     n <= allowed,
                     "{}: {n} × {kind} {code:#x} (allowed {allowed}); run trace-sound on it",
+                    path.display()
+                );
+            }
+            if let Some(p) = super::super::params::compare(&t, &s.rows) {
+                eprintln!("  parameters: {} voice rows", p.rows());
+                assert_eq!(
+                    p.wrong(),
+                    0,
+                    "{}: voice pitch/volume differ; run trace-sound -v on it",
                     path.display()
                 );
             }

@@ -905,7 +905,9 @@ at pitch 0x7f and motor 0x31 at pitch 1 (literal codes); they show on the row of
 update. Each update: horn 3 while the horn key is down, brake air 0x14 / brake release 0x13 as the
 train task does but with no brake-air flag test (0x424232: request at `+0x58` = 1, release at
 0, so on every still tick; it runs after the main train task in list 2, so the release also
-cuts the main train's hiss at the game's edges, audio-text.md open question 21); moving: the motor pitch `+0x90` climbs by 1 toward `last power·16 + 0x2f`
+cuts the main train's hiss at the game's edges, audio-text.md open question 21); moving (the task's own speed `+0x3c` > 0, 0x424470; the bonus task zeroes only the global
+`0x84c43c` during its intro, so the task keeps running here; oracle v30-s4 rows 19263–19300):
+the motor pitch `+0x90` (1 at creation, 0x424177) climbs by 1 toward `last power·16 + 0x2f`
 (≤ 0x7f), drops by 1 on even clock ticks (`0x8570b0`) while above it, not below 0x4f, set on the
 stage's motor `0x8570b6`; then the rail-joint clicks of the train task (0x422c20) with type 16's
 row of 0x471f88 (no joint-flag test), same 22.2 m/s skip. Standing: release 0x1c, 0x9 at 0x7f,

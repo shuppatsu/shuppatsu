@@ -814,7 +814,12 @@ columns.
   value one row away counts as late, the thread runs on its own clock). In the attract demos
   of v29b-movie all 14079 compared voice rows match, after two fixes: the motor's X and the
   noise target come from the speed before the tick's integration (0x857234), and the noise's
-  slow step reads the stage clock as the train task finds it (§6.3).
+  slow step reads the stage clock as the train task finds it (§6.3). Stage runs (batch 30,
+  replays played back, one per running-noise mode: stage 7 type 9, stage 10 type 5, stage 9
+  type 8, stage 4 type 10 with its bonus game; `out/traces/stage<N>-params-voices.csv`): every
+  row exact, 340279 voice rows, after the bonus fixes in menus.md §12.1 (the physics task's
+  motor starts at 1 and tests its own speed). `oracle_sounds_start_on_the_original_rows` now
+  fails on any parameter difference in a trace that logs them.
 * Sequencer switch `0x84faf8`: off from the loop exit (0x408b19) and on again three ticks later
   (0x408b3e, before the report card), so jingles after a clear play; off when attract returns
   to the title menu (0x41961e) until `Stage_Run` (0x4080ee).
@@ -826,7 +831,7 @@ columns.
 
 1. ~~Motor code source and the meaning of task+0x30~~: answered in §6.1/§6.3 (0x459e38; X = km/h ×
    39.84). Pitch and volume compared against the hook's voice columns (§10.11): exact in the
-   attract demos (noise mode 0); stage runs for modes 1–3 in progress.
+   attract demos and in stage runs of all four running-noise modes and the bonus game.
 2. ~~Sequence-delay unit~~: resolved (§5, oracle): half a `Task_Tick`.
 3. A full catalogue of which tbl.rom maps carry text, for translation.
 4. ~~`nosound`~~: resolved, never read (§4).
