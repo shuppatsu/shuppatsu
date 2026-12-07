@@ -1500,10 +1500,19 @@ impl Play {
                 self.flow.record_answered(yes);
             }
         }
+        let hud_was = self.flow.hud_visible();
         match self.flow.after_tick(&obs, &input, &mut sfx) {
             Some(Action::Ranking { cleared }) => self.start_ranking(cleared, &mut sfx),
             Some(action) => self.act(action)?,
             None => {}
+        }
+        if hud_was
+            && !self.flow.hud_visible()
+            && let Some(s) = self.sound.as_mut()
+        {
+            // The station loop's exit ticks are over (0x408b3e): the sequencer runs again, for
+            // the jingles of the report card, the name entry and the run-end banner.
+            s.sequences_on();
         }
         self.play(&sfx);
 

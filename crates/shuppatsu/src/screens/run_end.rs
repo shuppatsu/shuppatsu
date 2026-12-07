@@ -118,7 +118,9 @@ impl RunEndBanner {
             LAYER,
         );
         slots.full(SLOT_BANNER, TBL_CLEARED, bx, by, PALETTE, LAYER);
-        sfx.push(Sfx::Play(cleared_sound(&r)));
+        // Created between `Task_Tick`s after the name entry's last: the first step starts with
+        // the banner's first update (oracle v25-full-s1: 0xfa on row 32860, 0xf9 on 32911).
+        sfx.push(Sfx::PlayBetweenTicks(cleared_sound(&r)));
         let message = if r.grade == GRADE_PERFECT {
             Some(TBL_PERFECT)
         } else if r.grade >= GRADE_EXCELLENT {
