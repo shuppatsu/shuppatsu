@@ -302,8 +302,8 @@ pub fn compare_demos(
 /// k is the trace's k-th unpaused row from the drive's start, and the sequencer's commands
 /// belong to the next row (as [`super::drive::SoundTap`] carries them). Everything the game
 /// plays is compared, the screens' sounds too.
-/// One line of the game's sound log: its global tick, its drive tick and the play, release
-/// and stop-all commands, each with whether the sequencer's step sent it.
+/// One line of the game's sound log: its global tick, its drive tick and the play, release,
+/// stop-all, pitch and volume commands, each with whether the sequencer's step sent it.
 struct LogLine {
     global: usize,
     drive: usize,
@@ -333,6 +333,17 @@ fn parse_log(log: &str) -> Result<Vec<LogLine>> {
                 Some(b'P') => C::Play(hex(&w[1..])?),
                 Some(b'R') => C::Release(hex(&w[1..])?),
                 Some(b'X') => C::StopAll,
+                Some(&b @ (b'S' | b'V')) => {
+                    let (k, v) = w[1..]
+                        .split_once('=')
+                        .with_context(|| format!("log line {}: {w}", n + 1))?;
+                    let (k, v) = (hex(k)?, v.parse::<i16>()?);
+                    if b == b'S' {
+                        C::SetPitch(k, v)
+                    } else {
+                        C::SetVolume(k, v)
+                    }
+                }
                 _ => continue,
             };
             commands.push((seq, cmd));
@@ -553,6 +564,10 @@ fn print_sounds(
         oracle,
         rows,
     } = sounds;
+    // Informational until every traced stage matches (docs/re/audio-text.md §10.11).
+    if let Some(p) = super::params::compare(t, &rows) {
+        super::params::print(&p);
+    }
     let commands: HashMap<usize, &Vec<Command>> = rows.iter().map(|(r, c)| (*r, c)).collect();
     if let Some((a, b)) = rows_shown {
         for r in a..=b {

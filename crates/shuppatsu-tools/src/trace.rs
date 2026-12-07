@@ -14,6 +14,7 @@ use std::path::Path;
 
 pub mod demo;
 pub mod drive;
+pub mod params;
 pub mod rules;
 pub mod sound;
 

@@ -192,6 +192,27 @@ voice6              0x816a7c i16
 voice7              0x816a9c i16
 voice8              0x816abc i16
 voice9              0x816adc i16
+# --- sound voices: the last pitch (+0x1c) and volume (+0x1e) parameter each voice was set to (voice_set_pitch 0x430960, voice_set_volume 0x4309b0; audio-text.md §1) ---
+vpitch0             0x8169c4 i16
+vpitch1             0x8169e4 i16
+vpitch2             0x816a04 i16
+vpitch3             0x816a24 i16
+vpitch4             0x816a44 i16
+vpitch5             0x816a64 i16
+vpitch6             0x816a84 i16
+vpitch7             0x816aa4 i16
+vpitch8             0x816ac4 i16
+vpitch9             0x816ae4 i16
+vvol0               0x8169c6 i16
+vvol1               0x8169e6 i16
+vvol2               0x816a06 i16
+vvol3               0x816a26 i16
+vvol4               0x816a46 i16
+vvol5               0x816a66 i16
+vvol6               0x816a86 i16
+vvol7               0x816aa6 i16
+vvol8               0x816ac6 i16
+vvol9               0x816ae6 i16
 # --- camera eye, target and roll (renderer.md §4) ---
 cam_eye_x          0x84c11c f32
 cam_eye_y          0x84c120 f32
