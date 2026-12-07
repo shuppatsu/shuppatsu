@@ -761,6 +761,19 @@ columns.
   With `--log`, the game's whole runs of stages 1, 4, 6, 7, 11, 14, 15 and 18 match every
   start, result screens included; the attract demo in vs-s2 matches 27 of 27; the plain
   ending's 0x19f starts on its first row (`endings_match_the_oracle`).
+* Status 2026-12-07 (batch 24): 18 more voice traces, every one matching. Played back from
+  port replays, engine replay and `--log`: stage 2 with a clean coupling (the ATC slam
+  reactions on leg 0x18), stages 9, 10 and 17, stage 10 at difficulty 2, the failure runs
+  (stage 1 derailment, stage 2 failed coupling and dead stop, stage 4 overrun / EB / re-power
+  and buffer stop, stage 15 short stop with an idle bonus game and a 60 m overrun) and an
+  extra stage-4 run. Hook-driven, engine replay only: continues on stages 4 and 15, full
+  stages 12 and 13. Time-outs on stages 1 and 7 also in the game's whole run (continue
+  declined, report card, ranking BGM 0x19d), driven with the hook's own script: its ticks
+  count from the wait, three ticks before the port's (`tick + 3`; with `+ 4` every start
+  after the departure is a row late).
+* One start is allowed in `trace::sound::tests::KNOWN`: a +1 s click 0x26 the original's
+  sound thread started a row late, right after starting the 0x198 jingle
+  (stage4-fault-voices row 18880; 0x41011d requests it on the transfer row).
 
 ## Open questions
 
