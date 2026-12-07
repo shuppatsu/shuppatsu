@@ -324,9 +324,12 @@ impl TrainSound {
         let fade = t.traction_fade as f64;
         let v_prev = t.prev_speed as f64;
         let v = t.speed as f64;
-        let kmh_wide = v * 3.6;
-        // [esp+0x14] is the f32 store of the km/h value; task+0x30 continues from the
-        // unrounded product (constants 0x459420, 0x472638, 0x472630).
+        // Both come from the global speed 0x857234, which still holds the speed from before
+        // this tick's integration (task+0x3c has the new one): [esp+0x14] is the f32 store
+        // of the km/h value, task+0x30 continues from the unrounded product (constants
+        // 0x459420, 0x472638, 0x472630). Oracle v29b-movie's demos: with the new speed the
+        // noise pitch's slow step came up to two ticks early and the motor pitch a tick early.
+        let kmh_wide = v_prev * 3.6;
         let kmh = kmh_wide as f32 as f64;
         let motor_x = (kmh_wide * 34.6597 * 1.149425287) as f32 as f64;
         let top = t.top_speed_kmh as f64;

@@ -1329,7 +1329,10 @@ impl StageDriver {
                 brake_moving_ticks: t.brake_moving_ticks,
                 odometer: t.odometer,
                 curve_sharpness: t.curve_sharpness,
-                stage_tick: rules.clock,
+                // The train task runs before the clock's own update in the tick (0x4236d6
+                // reads 0x8570b0 as the last tick left it; oracle v29b-movie's demos: the
+                // noise pitch's slow step is a tick later than with this tick's clock).
+                stage_tick: info.before.clock,
                 // 0x423c79 tests `0x8570c2 != 0`, not bit 0 (stage 6 sets an even variant: its
                 // clicks follow row 20 there; stage6-voices).
                 joint_override: rules.signal_variant != 0,
