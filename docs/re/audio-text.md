@@ -807,7 +807,9 @@ columns.
   so the stop never arrives: the BGM playing at the switch keeps playing until something
   stops it later. The page's confirm 0x17 is posted before the switch, so it sounds when
   sound goes off and is dropped when sound comes back on. **confirmed** (v27). The port
-  plays the confirm the same way but stops every voice at the switch.
+  plays the confirm the same way but stops every voice at the switch: a deliberate difference
+  (decided 2026-12-07; sound off means silence at once), so the options walks v27 and v28
+  each show one start the port does not make.
 * Voice parameters (2026-12-07): the schema logs each voice's last pitch and volume
   (`vpitch0..9` = 0x8169a8 + 0x20·i + 0x1c, `vvol0..9` + 0x1e; `voice_play` resets them to 0
   and 0x7f). `trace-sound` compares them for every code the port also holds on the row (a
