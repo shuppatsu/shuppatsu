@@ -80,9 +80,12 @@ const FADES: [(u8, i32, u32); 3] = [
 ];
 /// At the end of the table: sprites cleared, then three ticks (0x402700).
 const TABLE_END_TICKS: i32 = 3;
-/// START from the title picture to the title menu: the attract task is killed between two
-/// `Task_Tick`s of `Game_MainFlow`.
-const START_TICKS: i32 = 2;
+/// START on the title picture: the picture's task dies in the next `Task_Tick` (0x4027f6), one
+/// more runs (0x4027ff), sound 0x1e is posted and `Attract_Run` returns; `Game_MainFlow` then
+/// switches the sequencer off (0x41961e) and runs two `Task_Tick`s (0x41962d, 0x41963f) before
+/// the title menu 0x42a1c0 (oracle v25-full-s1: START seen on gt 1338, 0x1e on 1340, the title
+/// menu's 0x19e on 1342, the title call's 0x191 dropped).
+const START_TICKS: i32 = 4;
 /// START during another item: the item's task ends in the next `Task_Tick`, then 0x402700
 /// runs one more before it restarts at the title.
 const ABORT_TICKS: i32 = 2;
@@ -282,6 +285,9 @@ pub enum AttractStep {
     KomachiMovie,
     /// Go to the title menu.
     Title,
+    /// `Attract_Run` has returned (START on the title picture): `Game_MainFlow` switches the
+    /// sequencer off (0x41961e); the title menu follows with [`AttractStep::Title`].
+    Returned,
     /// Run the cold-start opening, then call [`Attract::opening_done`].
     Opening,
     /// Run a demo drive of `stage`, then call [`Attract::demo_done`].
@@ -442,6 +448,11 @@ impl Attract {
                     return AttractStep::Title;
                 }
                 self.phase = Phase::Leaving(n - 1);
+                if n == START_TICKS {
+                    // After 0x4027ff: 0x1e posted between ticks, then the return.
+                    sfx.push(Sfx::PlayBetweenTicks(snd::START));
+                    return AttractStep::Returned;
+                }
                 AttractStep::Running
             }
             Phase::Gap(n, next) => {
@@ -460,7 +471,6 @@ impl Attract {
             Phase::Demo(_) | Phase::Opening(_) | Phase::Movie(_) => step,
             Phase::Picture(c) => {
                 if input.confirm {
-                    sfx.push(Sfx::Play(snd::START));
                     // Destroy 0x403d20 releases the opening's BGM.
                     sfx.push(Sfx::Stop(OPENING_MUSIC));
                     super::clear_all(l);
@@ -753,11 +763,16 @@ mod tests {
         assert_eq!(a.counters.walk, walk + 1);
         assert_eq!(
             (s, sfx),
+            (AttractStep::Running, vec![Sfx::Stop(OPENING_MUSIC)])
+        );
+        assert_eq!(
+            run(&mut a, &t, false),
             (
-                AttractStep::Running,
-                vec![Sfx::Play(snd::START), Sfx::Stop(OPENING_MUSIC)]
+                AttractStep::Returned,
+                vec![Sfx::PlayBetweenTicks(snd::START)]
             )
         );
+        assert_eq!(run(&mut a, &t, false).0, AttractStep::Running);
         assert_eq!(run(&mut a, &t, false).0, AttractStep::Running);
         assert_eq!(run(&mut a, &t, false).0, AttractStep::Title);
     }

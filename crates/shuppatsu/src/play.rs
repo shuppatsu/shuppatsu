@@ -1512,7 +1512,7 @@ impl Play {
         {
             // The station loop's exit ticks are over (0x408b3e): the sequencer runs again, for
             // the jingles of the report card, the name entry and the run-end banner.
-            s.sequences_on();
+            s.set_sequences(true);
         }
         self.play(&sfx);
 

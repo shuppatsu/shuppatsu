@@ -114,9 +114,11 @@ pub struct RouteSelect {
 impl RouteSelect {
     /// `0x435490`: BGM 0x19e (re)starts; the creation argument (EB + P3 held at the title) is
     /// never read. `unique` is setting `unique_routes`; `groups` the line level's rows
-    /// ([`FrontTables::group_count`]).
+    /// ([`FrontTables::group_count`]). `Stage_Run` creates it between ticks (0x408194, before
+    /// its `Task_Tick` at 0x4081aa), so the BGM starts with the first update (oracle
+    /// v25-full-s1: Arcade decided on gt 1443, 0x19e on 1478).
     pub fn new(cursor_x: i16, unique: bool, groups: usize, sfx: &mut Vec<Sfx>) -> Self {
-        sfx.push(Sfx::Play(snd::BGM_MENU));
+        sfx.push(Sfx::PlayBetweenTicks(snd::BGM_MENU));
         let groups = groups as i32;
         Self {
             level: 0,
@@ -469,7 +471,7 @@ mod tests {
         let mut replay = false;
         let mut sfx = vec![];
         let mut m = RouteSelect::new(0, true, GROUP_COUNT, &mut sfx);
-        assert_eq!(sfx, [Sfx::Play(snd::BGM_MENU)]);
+        assert_eq!(sfx, [Sfx::PlayBetweenTicks(snd::BGM_MENU)]);
         let down = press(|i| i.down = true);
         for _ in 0..10 {
             run(&mut m, down, &mut replay);

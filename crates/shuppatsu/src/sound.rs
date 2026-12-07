@@ -360,9 +360,10 @@ impl Sound {
         self.flush();
     }
 
-    /// `0x84faf8 = 1` after the stage loop (0x408b3e): sequences start again.
-    pub fn sequences_on(&mut self) {
-        self.snd.set_sequences_enabled(true);
+    /// The sequencer switch `0x84faf8`: on after the stage loop (0x408b3e), off when attract
+    /// returns to the title menu (0x41961e; running sequences drop at the next step).
+    pub fn set_sequences(&mut self, on: bool) {
+        self.snd.set_sequences_enabled(on);
     }
 
     /// `0x420660`: stops every voice (the end of a run). Running sequences keep stepping, as in

@@ -166,7 +166,10 @@ returns 1). While an item runs, the walk tests START unless the item handles it 
 next `Task_Tick` (0x4027f6), one more runs (0x4027ff), the walk counter goes up (0x402829), and
 then
 * with the title picture up (`0x855ffc & 0x20`, set by 0x4037f0): sound 0x1e and `Attract_Run`
-  returns, the title menu follows;
+  returns; `Game_MainFlow` switches the sequencer off (`0x84faf8 = 0` at 0x41961e, so the title
+  call's second half 0x191 is dropped; `Stage_Run` sets it again at 0x4080ee), runs two
+  `Task_Tick`s (0x41962d, 0x41963f) and creates the title menu, whose BGM 0x19e starts with its
+  first update (oracle v25-full-s1: START seen on gt 1338, 0x1e on 1340, 0x19e on 1342);
 * otherwise `0x855ffc |= 0x10` (0x40284c), one `Task_Tick` (0x40270c), and the walk restarts at
   item 2, whose title then skips the opening.
 Cancel (`0x2000`) during the title picture sets `0x48de00`, which nothing reads. **confirmed**
@@ -464,7 +467,10 @@ List of six items, label at (x0+96, y0+160+48·i) slot 0x90+i and current value 
 ### 6.1 Structure — confirmed
 
 Two levels in one task (`+0x30` level, `+0x38` cursor, `+0x34` item count, `+0x44` chosen line,
-`+0x48` chosen stage):
+`+0x48` chosen stage). `Stage_Run` creates it between ticks (0x408194, before the `Task_Tick` at
+0x4081aa), so BGM 0x19e starts with its first update: 35 ticks after アーケードモード is decided
+(30 blink ticks, three in 0x42a1c0, the press-START tick of 0x4122d0; oracle v25-full-s1 gt 1443
+→ 1478):
 
 * **Line select** (header 路線選択: descriptor 0x48c584 on tbl 0x54d): 5 groups. Each group box =
   frame pieces tbl 0x30b, 0x308, 0x30a, 0x309, a line-name header and up to 4 train thumbnails.

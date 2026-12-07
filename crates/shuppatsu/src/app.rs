@@ -430,7 +430,8 @@ impl App {
         for &c in sfx {
             match c {
                 Sfx::Play(code) if ungated => s.request_ungated(code),
-                Sfx::Play(code) | Sfx::PlayBetweenTicks(code) => s.request(code),
+                Sfx::Play(code) => s.request(code),
+                Sfx::PlayBetweenTicks(code) => s.request_between_ticks(code),
                 Sfx::Stop(code) => s.release(code),
             }
         }
@@ -776,6 +777,12 @@ impl App {
                 self.attract_counters = a.counters;
                 match step {
                     AttractStep::Running => Screen::Attract(a),
+                    AttractStep::Returned => {
+                        if let Some(s) = r.sound.as_mut() {
+                            s.set_sequences(false);
+                        }
+                        Screen::Attract(a)
+                    }
                     AttractStep::Demo { kind, stage } => {
                         demo = Some((Some(kind), stage));
                         Screen::Attract(a)
