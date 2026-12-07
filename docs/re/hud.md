@@ -1035,6 +1035,38 @@ sprite or a rect-layer fan; it is the first thing the drive task draws:
   so the panel fills the full window width at every `ui_scale` (a plain black rectangle,
   so this is filling, not stretching). At 4:3 and 1× it is the original layout.
 
+### 6.6 The 1024×768 arrangement (resolution mode 3) — confirmed
+
+Seen on the original (batch 32, 2026-12-07: `dengo3k.ini` `[default] vga_1024x768=1`, Wine
+virtual desktop 1024×768, stage 1 driven by the hook and the attract demos after it; shots in
+`out/shots/1024/`, gitignored). The 3D view is unchanged: the same 496×400 virtual screen
+stretched to the back buffer, so the drive mask (§6.5) is rows 0..180. The HUD art is not
+scaled (§1.1), and the extra room is used to put **every instrument inside that black band**
+instead of over the world. Static placements, mode-3 column of `0x464c90` (exe bytes) and what
+the shots show:
+
+| Element | Slots | 640×480 | 1024×768 |
+|---|---|---|---|
+| clocks and labels | 0x0a–0x17 | (66, 16..72), left | (389, 44..100), band centre-left |
+| remaining time, vehicle name | 0x18–0x1d | (233..361, 16..56) | (562..690, 44..84), band centre |
+| vehicle picture, plate frame | 0x1e, 0x86 | (411, 16), (403, 40) | (748, 44), (740, 68) |
+| distance panel and digits | 0x5a, 0x7c, 0x7d, 0x20–0x24 | (494..584, 408..440), bottom right | (840..928, 111..143), band right |
+| handle / ATC readouts | 0x75–0x78 | (17..232, 424..456), bottom left | (208..288, 37..69), band left; 0x75 at (424, 705) |
+| speedometer (Cab_Overlay) | 0x81 | bottom left | band left, x ≈ 235..355 (shots) |
+| signal | 0x60 | (528, 113) | (900, 252), right edge under the band |
+| gradient / limit signs | 0x5e, 0x5f | (528, 265) | (900, 404), right edge |
+| navigator animation | 0x61, 0x62 | (80, 145) | (27, 25), top-left corner of the band |
+| hint portrait and balloon | 0x34/0x35, 0x2e/0x2f | (376, 376), (152, 408) | (570, 654), (346, 686), bottom centre |
+
+The tasks that add the per-mode origin `0x463d78`/`0x463d88` (captions, banners, time
+messages, the departure strip, menus, screens) stay a centred 640×480 design at (200, 144), as
+the shots show (the route strip and the station caption under the band, the title screen
+boxed). No vertical station plates appeared in any shot (**likely** not drawn in mode 3; not
+checked in the code). Mode 2 (800×600) is the 640 design shifted by (88, 60), except the
+navigator (21, 320), which looks like a leftover.
+
+The port draws the 640×480 column only (§6.4); this arrangement is not reproduced.
+
 ## Open questions
 
 1. ~~The remaining-time blink below 15 s~~: resolved (§3.2, oracle): there is none; only the
@@ -1043,8 +1075,8 @@ sprite or a rect-layer fan; it is the first thing the drive task draws:
    last passed station (0x40d620 clears it); approach state 0 → 1 fires 50 m into the leg.
 3. ~~The durations passed through `__ftol`~~: resolved (§1.2): int arguments, stored unchanged
    (code at every creator; oracle hint-task fields).
-4. Resolution mode 3 (1024×768) uses a different HUD arrangement (e.g. distance digits at
-   y 143, signal at (900, 252)) that has not been viewed.
+4. ~~Resolution mode 3 (1024×768)~~: viewed (§6.6). Every instrument sits in the black band
+   at the top; signal and signs at the right edge, hints at the bottom. Not in the port.
 5. Resolved (§3.17): the 20 navigator animations and the per-stage sets. Still open: animations
    7, 9 and 12–19 (tilemaps 0x2af/0x2b1/0x2b6/0x2b7 and 0x185..0x197) have no caller in the
    3000-bandai exe. They may belong to the original Kōsoku-hen or be unused art. The E3
