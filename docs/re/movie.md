@@ -32,6 +32,17 @@ movie was shown in the game's 16-bit colour (**likely**; the port shows 24-bit).
 audio renderer at full level, beside the game's DirectSound voices; the game's sound option
 (`0x856356`) does not reach it.
 
+**Oracle — confirmed (2026-12-07).** With every clear mark set in a copy of `eeprom.dat`, an
+idle run from boot reaches item 3 and plays the movie (v29b-movie; v29c-skip with Enter during
+it, back at the title picture). The movie loop runs no `Task_Tick`, so the global tick 0x84c494
+stands still while it plays (the hook still logs a row per picture); the port leaves its movie
+ticks out of the run's global tick and the sound log (`App::task_ticks`), and both runs then
+match the original's sound starts from boot on. Under Wine this needs the GStreamer build
+(`wineWow64Packages.unstableFull`, in a prefix updated with it): without winegstreamer quartz
+has no MPEG-1 splitter (`Failed to create filter for "MPEG-I Stream Splitter", hr 0x80040154`),
+`OpenFile` fails and the walk goes straight on to item 4. With it, DirectShow's audio renderer
+still fails (`dsound_render_sink_connect … 0x80004001`), so the movie runs silent there.
+
 **End and skip — confirmed (0x428f00, 0x402700).** `Update` returning non-zero (end of stream)
 leaves the loop. The loop test is `test [0x48c42c], 0x1000; jne loop`: the input words are
 active low, so it loops while the confirm edge (Enter, input.md) is absent; a press skips and
