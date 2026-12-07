@@ -1200,6 +1200,8 @@ pub struct StageDriver {
     horn_was_held: bool,
     /// The bonus game ran in the last tick.
     bonus_running: bool,
+    /// The bonus game ended in the last tick: stop every sound after this one.
+    stop_after_bonus: bool,
     /// Rule events of the current tick, from [`StageDriver::events`].
     events: Vec<RuleEvent>,
 }
@@ -1223,6 +1225,7 @@ impl StageDriver {
             stage: StageSound::new(stage_tables),
             horn_was_held: false,
             bonus_running: false,
+            stop_after_bonus: false,
             events: Vec::new(),
         }
     }
@@ -1309,6 +1312,7 @@ impl StageDriver {
         // The bonus game's physics task (list 2, 0x4240d0 / 0x4241d0). The drive holds the
         // game from the idle load tick before its first update; the original's creation sounds
         // fall on the first update's row (oracle vs-s4 row 19197, vs-s15 row 21730).
+        let stop_all = std::mem::take(&mut self.stop_after_bonus);
         let mut bonus_clicks = 0;
         match (self.bonus_running, drive.bonus()) {
             (false, Some(_)) => {}
@@ -1322,7 +1326,10 @@ impl StageDriver {
                     snd,
                 );
             }
-            (true, None) => self.train.bonus_end(),
+            (true, None) => {
+                self.train.bonus_end();
+                self.stop_after_bonus = true;
+            }
             (false, None) => {}
         }
         self.bonus_running = drive.bonus().is_some();
@@ -1333,6 +1340,14 @@ impl StageDriver {
             + bonus_clicks;
         // The car tasks' draw step runs in the render list, after the task lists.
         traffic_sounds(drive.traffic_sounds(), snd);
+        if stop_all {
+            // After the bonus game 0x4080d0 reloads the stage's sets and stops every sound
+            // (`0x430160` in each branch after 0x408951) once the `Task_Tick` in which the game
+            // task ends is over, the tick after its last update (as drive.rs's extra-section
+            // switch): the brake air of the levers' reset to EB in that tick never sounds
+            // (stage15-fault-short-voices row 22564).
+            snd.stop_all();
+        }
         clicks
     }
 }

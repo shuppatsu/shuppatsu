@@ -58,6 +58,8 @@ fn port_rows(rows: &RowCommands) -> BTreeMap<i64, PortTick> {
                 // A play released again in the same row is over before the hook logs the
                 // voices (the bonus game's physics task cutting the main train's 0x14).
                 Command::Release(code) => t.plays.retain(|&p| p != code),
+                // Likewise every play before a stop-all of the same row.
+                Command::StopAll => t.plays.clear(),
                 _ => {}
             }
         }
