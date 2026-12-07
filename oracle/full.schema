@@ -221,3 +221,7 @@ cam_target_x       0x84c10c f32
 cam_target_y       0x84c110 f32
 cam_target_z       0x84c114 f32
 cam_roll           0x84c118 f32
+# --- PRO flag (menus.md §11.2): metres driven with the distance meter shown (Hud_Distance 0x4162c0), the run's flag (Stage_Run 0x408a97), the panel switch (0x40c8e6) ---
+pro_metres        0x8571f0 f32
+pro_flag          0x85723c i32
+dist_panel_on     0x856c70 i32

@@ -794,6 +794,25 @@ columns.
     with Esc): 28 of 28; the title menu's BGM starts with its first update whenever it is
     created. The port's one extra start is its own seventh options row (Port settings), which
     the original's cursor cannot reach.
+* Option values, calibration and the movie (2026-12-07, batches 27–29): the options pages'
+  value changes (v27-options, 29 of 30), the title menu in control mode 6 with a lever
+  (v28-mode6, 32 of 33), a full controller calibration and a cancelled one (v28c, 45 of 45),
+  and the attract walk with the Komachi movie, idle (v29b-movie, every one of 123 starts on
+  its row) and skipped with Enter (v29c-skip, 8 of 8 compared starts). The one start missing in
+  v27 and v28 is the same: see *Sound off* below.
+* Sound off (0x42a4dc): the original posts its stop-all to the sound thread and then sets the
+  mute byte 0x856356, and the thread drops every message while that byte is set (0x4305bd),
+  so the stop never arrives: the BGM playing at the switch keeps playing until something
+  stops it later. The page's confirm 0x17 is posted before the switch, so it sounds when
+  sound goes off and is dropped when sound comes back on. **confirmed** (v27). The port
+  plays the confirm the same way but stops every voice at the switch.
+* Voice parameters (2026-12-07): the schema logs each voice's last pitch and volume
+  (`vpitch0..9` = 0x8169a8 + 0x20·i + 0x1c, `vvol0..9` + 0x1e; `voice_play` resets them to 0
+  and 0x7f). `trace-sound` compares them for every code the port also holds on the row (a
+  value one row away counts as late, the thread runs on its own clock). In the attract demos
+  of v29b-movie all 14079 compared voice rows match, after two fixes: the motor's X and the
+  noise target come from the speed before the tick's integration (0x857234), and the noise's
+  slow step reads the stage clock as the last tick left it (§6.3).
 * Sequencer switch `0x84faf8`: off from the loop exit (0x408b19) and on again three ticks later
   (0x408b3e, before the report card), so jingles after a clear play; off when attract returns
   to the title menu (0x41961e) until `Stage_Run` (0x4080ee).
@@ -804,8 +823,8 @@ columns.
 ## Open questions
 
 1. ~~Motor code source and the meaning of task+0x30~~: answered in §6.1/§6.3 (0x459e38; X = km/h ×
-   39.84). Still to do: compare the motor/noise pitch and volume messages (0x467/0x468) against
-   shuppatsu-hook traces.
+   39.84). Pitch and volume compared against the hook's voice columns (§10.11): exact in the
+   attract demos (noise mode 0); stage runs for modes 1–3 in progress.
 2. ~~Sequence-delay unit~~: resolved (§5, oracle): half a `Task_Tick`.
 3. A full catalogue of which tbl.rom maps carry text, for translation.
 4. ~~`nosound`~~: resolved, never read (§4).
