@@ -300,7 +300,13 @@ impl App {
             crate::locale::install_label_font(&mut bank)?;
         }
         let mut sound = if headless || opts.mute {
-            None
+            // Debug aid `SHUPPATSU_SOUND_LOG`: one silent sound system for the whole run, so
+            // the log covers the front end and every run in app ticks.
+            if crate::sound::log_requested() {
+                Some(crate::sound::Sound::silent(&exe)?)
+            } else {
+                None
+            }
         } else {
             crate::sound::Sound::open_device(
                 data.data_dir(),
@@ -1508,6 +1514,11 @@ impl App {
                 self.step_play()?;
             } else {
                 self.tick()?;
+                // A run logs its own ticks (`Play::tick`), with the global tick it was given.
+                let ticks = self.ticks;
+                if let Some(s) = self.res.as_mut().and_then(|r| r.sound.as_mut()) {
+                    s.log_tick(ticks as u32, 0);
+                }
             }
             // Debug aid `SHUPPATSU_SPRITES_SEEN`.
             match (&self.screen, &self.res) {

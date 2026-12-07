@@ -790,8 +790,11 @@ impl Play {
     /// sprites cleared).
     pub fn into_shared(mut self) -> Shared {
         self.stop_rumble();
-        // A silent sound system (subtitles without a device) is not handed on.
-        let mut sound = self.sound.filter(crate::sound::Sound::has_device);
+        // A silent sound system (subtitles without a device) is not handed on, unless it keeps
+        // the whole run's `SHUPPATSU_SOUND_LOG`.
+        let mut sound = self
+            .sound
+            .filter(|s| s.has_device() || crate::sound::log_requested());
         if let Some(s) = sound.as_mut() {
             s.set_voice_log(false);
             // The intro's music runs on into the departure board (both kinds leave it).
