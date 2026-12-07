@@ -320,6 +320,24 @@ impl ButtonState {
 }
 
 impl Keyboard {
+    /// Takes over `old`'s hold counters, previous word and notches: the original keeps them in
+    /// globals (0x829b00, the edge word 0x48c42c), which a control-mode change (0x42a474 only
+    /// stores the mode) does not touch, so a key held across the change gives no new press.
+    pub fn keep_state_of(&mut self, old: &Keyboard) {
+        self.held = old.held;
+        self.lever_held = old.lever_held;
+        self.power_stepped = old.power_stepped;
+        self.prev_digits = old.prev_digits;
+        self.prev_word = old.prev_word;
+        self.power = old.power;
+        self.brake = old.brake;
+    }
+
+    /// The held word of the last poll.
+    pub fn last_word(&self) -> u32 {
+        self.prev_word
+    }
+
     pub fn new(bindings: &Bindings, mode: usize) -> Option<Self> {
         Some(Self {
             mode: KeyboardMode::from_index(mode)?,
@@ -589,6 +607,18 @@ pub(crate) mod tests {
         hold(&mut kb, 0xc8, 1);
         hold(&mut kb, 0xc8, 100);
         assert_eq!(kb.brake, REPEAT_BRAKE_MAX);
+    }
+
+    /// A key held across a control-mode change gives no second press (oracle v27-options:
+    /// the original applies keyboard B with one 0x17 and stays on the list page).
+    #[test]
+    fn a_mode_change_keeps_held_keys() {
+        let mut a = Keyboard::new(&bindings(), 0).unwrap();
+        assert!(a.poll(|c| c == DIK_SPACE).horn_pressed);
+        let mut b = Keyboard::new(&bindings(), 1).unwrap();
+        b.keep_state_of(&a);
+        let s = b.poll(|c| c == DIK_SPACE);
+        assert!(s.horn_held && !s.horn_pressed);
     }
 
     #[test]

@@ -1379,6 +1379,32 @@ struct Hybrid {
 }
 
 impl Controls {
+    /// Takes over `old`'s held keys and buttons, previous word and notches after a control-mode
+    /// change ([`Keyboard::keep_state_of`]; one word in the original whichever device made it).
+    pub fn keep_state_of(&mut self, old: &Controls) {
+        self.keyboard.keep_state_of(&old.keyboard);
+        if let (Some(h), Some(o)) = (self.hybrid.as_mut(), old.hybrid.as_ref()) {
+            h.prev_held = o.prev_held;
+            h.prev_north = o.prev_north;
+            h.menu = o.menu.clone();
+        }
+        let last = old
+            .joystick
+            .as_ref()
+            .map_or(old.keyboard.last_word(), |(j, _)| j.prev_word);
+        if let Some((j, _)) = self.joystick.as_mut() {
+            if let Some((o, _)) = old.joystick.as_ref() {
+                j.held = o.held;
+                j.eb_count = o.eb_count;
+            }
+            j.prev_word = last;
+            (j.power, j.brake) = match old.joystick.as_ref() {
+                Some((o, _)) => (o.power, o.brake),
+                None => (old.keyboard.power, old.keyboard.brake),
+            };
+        }
+    }
+
     /// `mode` is the control mode 0..=6. Joystick modes fall back to keyboard mode 0 when no
     /// gamepad is connected, as `input_init` does.
     pub fn new(exe: &Exe<'_>, mode: usize, opts: &PadOptions) -> Result<Self> {

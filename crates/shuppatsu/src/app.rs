@@ -1215,7 +1215,18 @@ impl App {
             SetEffect::ControlMode(mode) => self.rebuild_controls(mode)?,
             // On/off, or stereo/mono with data from the Dreamcast release.
             SetEffect::SoundOff | SetEffect::SoundOn => {
+                // The page's confirm 0x17 is posted before 0x42a4b7 flips the switch: it
+                // sounds when turning the sound off and is dropped when turning it back on
+                // (oracle v27-options).
                 let value = r.save.eeprom.options().sound;
+                if let Some(s) = r.sound.as_mut() {
+                    for &c in sfx.iter() {
+                        if let Sfx::Play(code) = c {
+                            s.request(code);
+                        }
+                    }
+                }
+                sfx.retain(|c| !matches!(c, Sfx::Play(_)));
                 if r.sound.as_mut().is_some_and(|s| s.set_option(value)) {
                     sfx.push(Sfx::Play(snd::BGM_MENU));
                 }
@@ -1232,7 +1243,9 @@ impl App {
         let exe = Exe::parse(&exe_bytes)?;
         let mut pad = self.opts.pad.clone();
         pad.joystick_dat = joystick_dat(&self.opts.pad);
-        self.res().controls = Controls::new(&exe, usize::from(mode), &pad)?;
+        let mut controls = Controls::new(&exe, usize::from(mode), &pad)?;
+        controls.keep_state_of(&self.res().controls);
+        self.res().controls = controls;
         Ok(())
     }
 
