@@ -139,7 +139,10 @@ Input words are active-low (input.md §6); "pressed" = the edge word `0x48c42c`.
 and sets `0x855ff8 & 4`; the walk runs `Task_Tick` while the bit stays set, then one more
 `Task_Tick`, then the next item. Items that only call a loader clear the bit at once and cost
 that one tick. At the end of the table the sprites are cleared (0x431790(0)), three ticks run,
-the walk counter `0x8573c8` goes up by one and the walk starts again at **item 0**.
+the walk counter `0x8573c8` goes up by one and the walk starts again at **item 0**. The end
+test (0x402804) follows the last item's closing tick at once: from the lesson demo's last row
+to the logo's first are six flag-0 rows (two of the demo's own, the closing tick, three), then
+the logo (oracle v25-idle rows 7233..7238). **confirmed**
 
 | # | Item | What it is | Length |
 |---|---|---|---|
@@ -356,7 +359,12 @@ the exe does that the code reading had missed:
 Tbl 0x410 (0x411 in res mode 2) full screen at (x0, y0), palette 0x17; palettes 0x17 / 0x16 /
 0x15 fade in from black over 0x40 / 0x50 / 0x50 ticks towards the palette data at 0x48b290 /
 0x488e90 / 0x488290 (task 0x4367c0 → 0x436820: each channel × `(n − remaining) / n`, truncated,
-the last tick an exact copy); the title call 0x1024 at tick 100; the item ends after 300 ticks.
+the last tick an exact copy); the title call 0x1024 at tick 100; the item ends after 300 ticks. Precisely: the task's counter
+`+0x30` is 0 in the set-up update (which sets `0x855ffc |= 0x20`), each later update tests it
+(0x4038ed: `== 0x64` calls 0x1024; `>= 0x12c` ends the task) before counting on, so there are
+301 updates, the call in the 101st. After the opening, phase G's last update returns 0x4037f0
+and the set-up runs in the same `Task_Tick` (oracle v25-idle: 0x20 from gt 1460, the opening's
+last update; 0x190 at gt 1560; the flag-4 bit clear at gt 1760). **confirmed**
 
 ## 3. Title menu (0x42a1c0, task 0x42b210)
 

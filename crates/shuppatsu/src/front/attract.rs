@@ -64,8 +64,10 @@ pub(super) const TITLE_PAPER: shuppatsu_render::sprites::Paper = shuppatsu_rende
 };
 const SLOT_TITLE: usize = 0xf;
 const PAL_TITLE: u8 = 0x17;
-const TITLE_TICKS: i32 = 300;
-const TITLE_CALL_TICK: i32 = 100;
+/// The title picture 0x4037f0 counts its updates from 0 (the set-up) and ends in the update
+/// that finds 0x12c: 301 updates (v25-idle gt 1460..=1760); the call 0x1024 at count 0x64.
+const TITLE_TICKS: i32 = 0x12c;
+const TITLE_CALL_TICK: i32 = 0x64;
 /// The opening's BGM, released by the title task's destroy 0x403d20.
 const OPENING_MUSIC: u16 = 0x1a1;
 /// Title call (sequence 0x24).
@@ -471,7 +473,7 @@ impl Attract {
                 if c == TITLE_CALL_TICK {
                     sfx.push(Sfx::Play(SND_TITLE_CALL));
                 }
-                if c >= TITLE_TICKS - 1 {
+                if c >= TITLE_TICKS {
                     // The task ends; its destroy 0x403d20 clears the sprites.
                     sfx.push(Sfx::Stop(OPENING_MUSIC));
                     super::clear_all(l);
@@ -512,9 +514,12 @@ impl Attract {
             }
             Phase::Item(i) => {
                 let Some(&f) = t.items.get(i) else {
+                    // 0x402804 tests the next item right after the last one's closing
+                    // `Task_Tick`, so this tick is the first of the three (lesson demo end to
+                    // the logo: 6 ticks, v25-idle rows 7233..7238).
                     super::clear_all(l);
                     self.counters.walk += 1;
-                    self.phase = Phase::Gap(TABLE_END_TICKS, 0);
+                    self.phase = Phase::Gap(TABLE_END_TICKS - 1, 0);
                     return step;
                 };
                 self.current = i;

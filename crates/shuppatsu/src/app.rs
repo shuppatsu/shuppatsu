@@ -1365,11 +1365,16 @@ impl App {
         if !p.left() {
             return Ok(());
         }
+        // The opening's last phase hands its task over to the title picture (0x403750 returns
+        // 0x4037f0), whose first update runs in the same `Task_Tick` (menus.md §2.6).
+        let mut title_now = false;
         let next = match self.demo_attract.take() {
             Some(mut a) => {
                 // The demo task's destroy (0x40e670), then attract's own `Task_Tick`.
                 if p.in_opening() {
-                    a.opening_done(p.opening_ended_by_start());
+                    let start = p.opening_ended_by_start();
+                    a.opening_done(start);
+                    title_now = !start;
                 } else {
                     a.demo_done(p.demo_ended_by_start());
                 }
@@ -1398,7 +1403,33 @@ impl App {
         self.menu_input = MenuInput::NONE;
         self.accumulator = Duration::ZERO;
         self.last_frame = Instant::now();
+        if title_now {
+            self.title_after_opening();
+        }
         Ok(())
+    }
+
+    /// The title picture's first update, in the tick the opening ended in.
+    fn title_after_opening(&mut self) {
+        let (Screen::Attract(a), Some(r)) = (&mut self.screen, self.res.as_mut()) else {
+            return;
+        };
+        let marks = |route| r.save.eeprom.clear_mark(route);
+        let aenv = AttractEnv {
+            komachi: komachi_unlocked(&self.defs.front, marks),
+            difficulty: r.save.eeprom.difficulty(),
+        };
+        let mut sfx = Vec::new();
+        let step = a.tick(
+            &MenuInput::NONE,
+            &self.defs.attract,
+            aenv,
+            &mut r.layer,
+            &mut sfx,
+        );
+        debug_assert_eq!(step, AttractStep::Running);
+        self.attract_counters = a.counters;
+        self.play_sfx(&sfx);
     }
 
     /// The screen's name in the frame trace ([`shuppatsu_render::perf`]).
