@@ -301,15 +301,17 @@ traction fade task+0x38, and `kmh` the f32 store `[esp+0x14] = v·3.6`. **confir
    f32(`v₀·3.6·34.6597·1.149425287`) (0x459420, 0x472638, 0x472630). Here and in `T` below
    the km/h come from `v₀`, the global speed 0x857234 still holding the speed from before this
    tick's integration (task+0x3c has the new `v`). **confirmed** (oracle v29b-movie: with these
-   and the stage clock as the last tick left it (the slow step), the motor and noise pitch of
-   every compared row in the attract demos match exactly). `k` = 0.0005 (0x472660) in
+   and the stage clock as the train task finds it (the slow step), the motor and noise pitch of
+   every compared row in the attract demos and in a stage-7 run match exactly). `k` = 0.0005 (0x472660) in
    mode 2 and 1/3000 (0x472698) otherwise. With code 0x31's inversion the motor plays at
    `rate·(129 + p)/256`, so it rises from 0.51× at rest to 1.0× at about 75 km/h (mode 0, full
    fade).
 3. Noise pitch `np` (task+0x94) uses a target `T(d) = 128 − kmh/(top·d)·fade·127`, where top is the
    P5 speed of the current type (0x471aec), and a "slow step" divisor
-   `D = 1 − trunc(rate)` (as i16), tested against the stage clock 0x8570b0 as the last tick
-   left it (the train task runs before the clock's update):
+   `D = 1 − trunc(rate)` (as i16), tested against the stage clock 0x8570b0 as the train task
+   finds it: already advanced in a stage (the loop body runs before `Task_Tick`), the last
+   tick's in an attract demo (the demo task 0x40e630 advances it after the train task)
+   **confirmed** (v30-s7, v29b-movie):
    - **mode 0**: T(1.4) clamped to [1, 127], with rate = `v·(−0.1176470588)` (0x472678). If
      `stage_tick % D == 0` and np > T: np −1. If np > T and |T − np| > 32 (0x472670): np −1. If
      np < T: np +1. Then the coast step below.
@@ -812,7 +814,7 @@ columns.
   value one row away counts as late, the thread runs on its own clock). In the attract demos
   of v29b-movie all 14079 compared voice rows match, after two fixes: the motor's X and the
   noise target come from the speed before the tick's integration (0x857234), and the noise's
-  slow step reads the stage clock as the last tick left it (§6.3).
+  slow step reads the stage clock as the train task finds it (§6.3).
 * Sequencer switch `0x84faf8`: off from the loop exit (0x408b19) and on again three ticks later
   (0x408b3e, before the report card), so jingles after a clear play; off when attract returns
   to the title menu (0x41961e) until `Stage_Run` (0x4080ee).

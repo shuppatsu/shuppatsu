@@ -30,9 +30,13 @@ pub struct CodeParams {
     /// Largest difference on a row that matched neither on the row nor next to it.
     pub max_pitch: i64,
     pub max_volume: i64,
-    /// The first such row: (row, the original's (pitch, volume), the port's).
-    pub first: Option<(usize, Params, Params)>,
+    /// The first such rows (at most [`LISTED`]): (row, the original's (pitch, volume), the
+    /// port's).
+    pub wrong_rows: Vec<(usize, Params, Params)>,
 }
+
+/// How many wrong rows a code keeps for `-v`.
+const LISTED: usize = 40;
 
 /// The whole comparison, by code.
 #[derive(Debug, Default)]
@@ -122,14 +126,17 @@ pub fn compare(t: &Trace, rows: &RowCommands) -> Option<ParamReport> {
             }
             s.max_pitch = s.max_pitch.max((mine.0 - theirs.0).abs());
             s.max_volume = s.max_volume.max((mine.1 - theirs.1).abs());
-            s.first.get_or_insert((r, theirs, mine));
+            if s.wrong_rows.len() < LISTED {
+                s.wrong_rows.push((r, theirs, mine));
+            }
         }
     }
     Some(report)
 }
 
-/// Prints the report; whether every compared row matched (on the row or next to it).
-pub fn print(report: &ParamReport) -> bool {
+/// Prints the report (with `verbose`, each code's first wrong rows); whether every compared
+/// row matched (on the row or next to it).
+pub fn print(report: &ParamReport, verbose: bool) -> bool {
     println!(
         "parameters: {} voice rows compared, {} wrong",
         report.rows(),
@@ -141,13 +148,18 @@ pub fn print(report: &ParamReport) -> bool {
             "  {code:#x}: {} rows, {} exact, {} a row off, {wrong} wrong",
             c.rows, c.exact, c.late
         );
-        if let Some((r, theirs, mine)) = c.first {
+        if let Some(&(r, theirs, mine)) = c.wrong_rows.first() {
             print!(
                 " (max |Δpitch| {}, |Δvolume| {}; first row {r}: original {theirs:?}, port {mine:?})",
                 c.max_pitch, c.max_volume
             );
         }
         println!();
+        if verbose {
+            for (r, theirs, mine) in &c.wrong_rows {
+                println!("    row {r}: original {theirs:?}, port {mine:?}");
+            }
+        }
     }
     report.wrong() == 0
 }

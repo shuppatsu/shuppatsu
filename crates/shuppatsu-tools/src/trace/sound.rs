@@ -566,7 +566,7 @@ fn print_sounds(
     } = sounds;
     // Informational until every traced stage matches (docs/re/audio-text.md §10.11).
     if let Some(p) = super::params::compare(t, &rows) {
-        super::params::print(&p);
+        super::params::print(&p, verbose);
     }
     let commands: HashMap<usize, &Vec<Command>> = rows.iter().map(|(r, c)| (*r, c)).collect();
     if let Some((a, b)) = rows_shown {
