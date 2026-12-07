@@ -200,7 +200,9 @@ The thresholds are code constants in 0x4341c0. The power side always forces brak
   - Mascon pass: 6 prompts (sprites 0x4b1..0x4b6). Each waits for a confirm edge (bit 0x1000) and stores
     the current Y. A cancel edge (0x2000) aborts without saving.
   - Brake pass: 10 prompts (sprites 0x4a7..0x4b0), storing X. Entry 10 duplicates entry 9.
-  - Sound 0x17 plays per sample and 0x13 on abort. **likely** (ids passed to 0x41fda0).
+  - Sound 0x17 plays per sample and 0x13 on abort. **confirmed** (ids passed to 0x41fda0;
+    oracle v28c-calibrate with a virtual uinput lever: a full calibration and one cancelled
+    after a sample, every start on the original's row).
   - Writes **`joystick.dat`** ("wb", relative path = current directory): **24 bytes = 6×i32 LE mascon Y**,
     then **44 bytes = 11×i32 LE brake X**. Total 68 bytes, no header. **confirmed**
   - The raw axes (0x8298b0/b4) are only refreshed by the joystick poll, which runs only in modes 4–6 without
@@ -242,6 +244,17 @@ Bit sources (`[n]` = binding-table byte):
 - In joystick mode the keyboard still contributes: Esc → 0x802000 (pause + cancel), R → 0x4000,
   Enter → 0x1000. **confirmed** (The port also passes Space → horn and Enter → A while driving:
   decided port behaviour, §10.3.)
+- **Control-mode changes** (options, `Options_Set` 0x42a474 only stores the mode). **confirmed**
+  (oracle v27-options, v28-calibrate):
+  - Between keyboard modes the hold counters and the previous word carry on: the Enter that
+    applies the new mode does not press again.
+  - Into a joystick mode the first poll reads nothing (no buttons, the notches stay as the
+    keyboard left them), and the next poll takes its edges from the joystick decoder's own
+    previous word: a key still held presses again. So applying mode 6 with Enter moves the
+    options cursor to the old keyboard power notch (P5 after six presses of ↓ on the value
+    page: 距離メーター) and opens that page a tick later. Why the first read is empty is a
+    **guess** (the device's first read after the change fails). The port does the same
+    (`Controls::keep_state_of`).
 - Bits 0x200, 0x400 and 0x8000000 are tested (0x425680, 0x4253c0) but never produced. They are arcade
   leftovers. **likely** (no `or`/store of bit 27 into an input word anywhere in the exe). 0x8000000 is
   the TEST switch: when it is pressed and `0x856d60` is set, `Task_Tick` (0x4253fb) runs the arcade

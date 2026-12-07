@@ -1354,6 +1354,14 @@ pub struct Controls {
     scripted: Option<Option<PadSample>>,
     /// The pad sample the last poll read (`hybrid_input`), for the input log.
     last_pad: Option<PadSample>,
+    /// A joystick mode (4–6) with its device: the original then takes the edges from the
+    /// joystick decoder's own previous word (0x829900), not the keyboard's.
+    joystick_path: bool,
+    /// The first poll after a change into a joystick mode reads nothing: no buttons, and the
+    /// notches stay as the keyboard left them (oracle v28: after mode 6 is applied with Enter
+    /// the options list follows the old power notch for one tick and the held Enter presses
+    /// again a tick later; likely the joystick's first read after the change fails).
+    hold_levers: bool,
 }
 
 /// The state of `hybrid_input` (input.md §10.6). The keyboard's notches are the shared ones:
@@ -1381,27 +1389,26 @@ struct Hybrid {
 impl Controls {
     /// Takes over `old`'s held keys and buttons, previous word and notches after a control-mode
     /// change ([`Keyboard::keep_state_of`]; one word in the original whichever device made it).
+    ///
+    /// Between a keyboard mode and a joystick mode the edges come from the other decoder's
+    /// word, which the port starts afresh: a key held across the change presses again (oracle
+    /// v28: applying mode 6 with Enter also opens the page under the moved cursor).
     pub fn keep_state_of(&mut self, old: &Controls) {
         self.keyboard.keep_state_of(&old.keyboard);
+        if self.joystick_path != old.joystick_path {
+            self.hold_levers = self.joystick_path;
+            return;
+        }
         if let (Some(h), Some(o)) = (self.hybrid.as_mut(), old.hybrid.as_ref()) {
             h.prev_held = o.prev_held;
             h.prev_north = o.prev_north;
             h.menu = o.menu.clone();
         }
-        let last = old
-            .joystick
-            .as_ref()
-            .map_or(old.keyboard.last_word(), |(j, _)| j.prev_word);
-        if let Some((j, _)) = self.joystick.as_mut() {
-            if let Some((o, _)) = old.joystick.as_ref() {
-                j.held = o.held;
-                j.eb_count = o.eb_count;
-            }
-            j.prev_word = last;
-            (j.power, j.brake) = match old.joystick.as_ref() {
-                Some((o, _)) => (o.power, o.brake),
-                None => (old.keyboard.power, old.keyboard.brake),
-            };
+        if let (Some((j, _)), Some((o, _))) = (self.joystick.as_mut(), old.joystick.as_ref()) {
+            j.held = o.held;
+            j.prev_word = o.prev_word;
+            j.eb_count = o.eb_count;
+            (j.power, j.brake) = (o.power, o.brake);
         }
     }
 
@@ -1421,6 +1428,8 @@ impl Controls {
                 hint_override: None,
                 scripted: None,
                 last_pad: None,
+                joystick_path: false,
+                hold_levers: false,
             });
         }
         let (joy_mode, profile) = Self::profile(mode, opts)?;
@@ -1442,6 +1451,8 @@ impl Controls {
                 hint_override: None,
                 scripted: None,
                 last_pad: None,
+                joystick_path: false,
+                hold_levers: false,
             });
         };
         let tables = JoyTables::read(exe)?;
@@ -1458,6 +1469,8 @@ impl Controls {
             hint_override: None,
             scripted: None,
             last_pad: None,
+            joystick_path: true,
+            hold_levers: false,
         })
     }
 
@@ -1539,6 +1552,8 @@ impl Controls {
             // Before the first scripted poll: connected and at rest, or not.
             scripted: opts.scripted_pad.map(|on| on.then(PadSample::default)),
             last_pad: None,
+            joystick_path: joy_mode.is_some(),
+            hold_levers: false,
         };
         controls.reset_levers();
         Ok(controls)
@@ -1650,7 +1665,10 @@ impl Controls {
 
         let before = [self.keyboard.power, self.keyboard.brake];
         let kb = self.keyboard.poll_with(down, levers);
-        if let Some((joy, arbiter)) = &mut h.analog {
+        let hold = std::mem::take(&mut self.hold_levers);
+        if hold {
+            [self.keyboard.power, self.keyboard.brake] = before;
+        } else if let Some((joy, arbiter)) = &mut h.analog {
             let stepped = [self.keyboard.power, self.keyboard.brake];
             let handle = [joy.power, joy.brake];
             let ticks = [0, 1].map(|i| HandleTick {
@@ -1662,6 +1680,10 @@ impl Controls {
             [self.keyboard.power, self.keyboard.brake] = arbiter.tick(ticks, deadband);
         }
 
+        if hold {
+            h.prev_held = 0;
+            return ButtonState::from_word(ButtonWord::new(0, 0));
+        }
         let held = h.menu.merge(&[kb.word.held, pad_word]);
         let word = ButtonWord::new(h.prev_held, held);
         h.prev_held = held;
@@ -2713,9 +2735,35 @@ mod tests {
             hint_override: None,
             scripted: None,
             last_pad: None,
+            joystick_path: false,
+            hold_levers: false,
         };
         c.reset_levers();
         c
+    }
+
+    /// A control-mode change: within the keyboard modes a held Enter does not press again
+    /// (oracle v27-options); into mode 6 the first poll reads nothing and keeps the notches,
+    /// and the held Enter presses on the next (oracle v28-calibrate).
+    #[test]
+    fn mode_changes_and_held_keys() {
+        use crate::input::tests::DIK_RETURN;
+        let enter = |c: u8| c == DIK_RETURN;
+        let mut a = hybrid(0, None);
+        assert!(a.poll(enter, true).menu_confirm_pressed);
+        let mut b = hybrid(1, None);
+        b.keep_state_of(&a);
+        assert!(!b.poll(enter, true).menu_confirm_pressed);
+
+        a.keyboard.power = 5;
+        let mut j = hybrid(0, Some(JoyMode::TwoHandle));
+        j.joystick_path = true;
+        j.feed_pad(Some(PadSample::default()));
+        j.keep_state_of(&a);
+        let first = j.poll(enter, true);
+        assert_eq!(first.word.held, 0);
+        assert_eq!(j.power(), 5, "the old notch for one poll");
+        assert!(j.poll(enter, true).menu_confirm_pressed);
     }
 
     fn xpad(f: impl FnOnce(&mut GenericInputs)) -> Option<(JoyState, GenericInputs)> {
@@ -3136,6 +3184,8 @@ mod tests {
             hint_override: Some(HintDevice::Pad),
             scripted: None,
             last_pad: None,
+            joystick_path: false,
+            hold_levers: false,
         };
         assert_eq!(c.hint_device(), None);
         let mut a = Keyboard::new(&bindings(), 0).unwrap();

@@ -333,11 +333,6 @@ impl Keyboard {
         self.brake = old.brake;
     }
 
-    /// The held word of the last poll.
-    pub fn last_word(&self) -> u32 {
-        self.prev_word
-    }
-
     pub fn new(bindings: &Bindings, mode: usize) -> Option<Self> {
         Some(Self {
             mode: KeyboardMode::from_index(mode)?,
