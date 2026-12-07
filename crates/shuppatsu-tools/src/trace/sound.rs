@@ -621,6 +621,58 @@ mod tests {
         eprintln!("{checked} traces with voices");
     }
 
+    /// Every attract demo in a `demo-*.csv` trace with voice columns: its sounds start on the
+    /// original's rows. Needs `SHUPPATSU_DATA_DIR`; skips without.
+    #[test]
+    fn oracle_demo_sounds_start_on_the_original_rows() {
+        let (Some(traces), Some(data)) = (
+            std::env::var_os("SHUPPATSU_TRACE_DIR"),
+            std::env::var_os("SHUPPATSU_DATA_DIR"),
+        ) else {
+            eprintln!("skipped: SHUPPATSU_TRACE_DIR or SHUPPATSU_DATA_DIR not set");
+            return;
+        };
+        let install = std::path::PathBuf::from(data).join("install/Program_Executable_Files");
+        let bytes = std::fs::read(install.join("BIN/dengo3k.exe")).unwrap();
+        let exe = Exe::parse(&bytes).unwrap();
+        let mut paths: Vec<_> = std::fs::read_dir(traces)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.starts_with("demo-") && n.ends_with(".csv"))
+            })
+            .collect();
+        paths.sort();
+        let mut checked = 0;
+        for path in paths {
+            let t = Trace::load(&path).unwrap();
+            if !has_voices(&t) {
+                continue;
+            }
+            for (d, s) in compare_demos(&t, &exe, &install.join("DATA")).unwrap() {
+                let r = &s.report;
+                eprintln!(
+                    "{}: {:?} demo, stage {}: {} of {} starts on the original's row",
+                    path.display(),
+                    d.kind,
+                    d.stage,
+                    r.matched,
+                    r.starts
+                );
+                assert!(
+                    r.missing.is_empty() && r.extra.is_empty() && r.displaced.is_empty(),
+                    "{} rows {}..: run trace-sound --demo on it",
+                    path.display(),
+                    d.first
+                );
+                checked += 1;
+            }
+        }
+        eprintln!("{checked} demos with voices");
+    }
+
     fn voices(codes: &[i64]) -> [i64; VOICES] {
         let mut v = [0; VOICES];
         v[..codes.len()].copy_from_slice(codes);
