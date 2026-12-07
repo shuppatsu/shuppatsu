@@ -973,7 +973,12 @@ clears `0x855ff8 & 0x40000000`, 0x10 sets it; `0x40eed0(area)`; if the stage dif
 `0x4656c4[stage]` is above 3 (stages 1, 2, 6, 7, 12, 14, 16): `0x855ffc |= 0x800` and
 `Ending_Run(full = !(0x855ff8 & 0x40000000))` (rules.md §7.5 for who sets the bit). It runs the
 full ending 0x404110 (task 0x4042b0, list 4) or the plain one 0x404920 (task 0x404a80, list 3),
-waits on `0x855ff8 & 8`, kills lists 5, 4 and 7, two ticks; then the ranking follows.
+waits on `0x855ff8 & 8`, kills lists 5, 4 and 7, two ticks; then the ranking follows. Measured
+around it (oracle v25-full-s1): the report card clears `0x40` on row 26985 and the ending's
+first update, with its BGM, is row 26987 (one tick more than from the report card to the name
+entry after a game over); the ending's flag-0 row 31776, then 0x19d on 31779 (the two ticks,
+the stop-all 0x408d0a, the name entry created between ticks). On its last row the credit
+slots are empty and the masks back at 94 / 268.
 
 **Credits** (both): text tables 0x45811c / 0x457a5c, 0x30-byte records of four 12-byte
 sub-records (one per resolution mode) `{tbl (0 blank, −1 end), x, y, fade kind, n, duration}`.

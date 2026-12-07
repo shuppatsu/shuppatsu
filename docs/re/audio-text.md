@@ -771,6 +771,23 @@ columns.
   declined, report card, ranking BGM 0x19d), driven with the hook's own script: its ticks
   count from the wait, three ticks before the port's (`tick + 3`; with `+ 4` every start
   after the departure is a row late).
+* Status 2026-12-07 (batch 25), from boot: `trace-sound <capture> --log <log> --global` lines
+  a headless run of the game (`shuppatsu --shot`, the log then covers the front end and every
+  run in app ticks) up with a capture by global tick; the port boots 425 ticks faster.
+  - Idle, 15 minutes (v25-idle): logos, opening, title call, four route and four lesson demos
+    and the photos, 548 of 548 starts (four 0x33 draw steps not compared). The attract demos
+    alone: `trace-sound --demo`, test `oracle_demo_sounds_start_on_the_original_rows`
+    (demo-idle-voices).
+  - The menu walk of a stage-1 run (v25-full-s1, the capture's held buttons as the script, one
+    tick before the row that shows them): opening skipped with START, title picture START,
+    title menu, route select, stage intro, departure board, 21 of 21.
+  - After a clear, anchored on the report card's 0x18 (the same run cannot be replayed through
+    the hook's later legs): ending BGM 0x1a2, name entry 0x19d and the run-end banner's
+    jingle sequence 0x1000 (0xfa, 0xf9) on the original's rows; the ending itself in
+    ending-full-v-s1 (test `endings_match_the_oracle`).
+* Sequencer switch `0x84faf8`: off from the loop exit (0x408b19) and on again three ticks later
+  (0x408b3e, before the report card), so jingles after a clear play; off when attract returns
+  to the title menu (0x41961e) until `Stage_Run` (0x4080ee).
 * One start is allowed in `trace::sound::tests::KNOWN`: a +1 s click 0x26 the original's
   sound thread started a row late, right after starting the 0x198 jingle
   (stage4-fault-voices row 18880; 0x41011d requests it on the transfer row).
