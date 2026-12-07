@@ -772,7 +772,13 @@ timer digits, on the same black. Shots in `out/explain/name_entry/`.
   `+= 0x857234 × (f64 0x4676f0 ≈ 1/30)`, and `0x857234` is the speed in m/s, so it is **metres
   driven with the distance meter shown**. The flag therefore marks a run driven (almost) entirely
   with the 停止位置 meter hidden, i.e. with the "Professional" plate tbl 0x2c7 showing; the badge
-  on the ranking page is tbl 0x2c8. **confirmed** (code), meaning **likely** (not seen in a run).
+  on the ranking page is tbl 0x2c8. **confirmed** (code and oracle v31: stage 1 at difficulty
+  0 cleared by the hook twice. With the distance meter option 0 (hidden, the plate showing)
+  `0x8571f0` stays 0 and `Stage_Run` sets the flag at the end of the station loop (row 26684).
+  With option 2 (m) and the panel on throughout, 277.3 m are counted and the flag stays 0.
+  `0x40d040` clears both again at the next demo, row 34334. The ranking itself could not be
+  read back: the original writes `eeprom.dat` only at exit, and the runs end with the process
+  killed).
   It survives continues (0x40d040 is not called on a continue).
 * Insert position: first row whose score is lower, or equal with a lower PRO flag; not in the
   top 10 → skip (a tie with row 10 does not enter). Rows below shift down with their PRO flags;
@@ -1261,9 +1267,8 @@ Evidence: unit tests `screens::ranking::tests::timeout_filters_and_commits`,
 2. ~~`0x855ae8`~~: resolved, the cached pixel width of tbl 0x504 (§1.3).
 3. ~~Default ranking contents on first boot~~: resolved, the image at 0x467768/0x467790/0x467aa0
    copied by 0x418ef0 when the magic differs (§13.1).
-4. The PRO flag (`0x8571f0 ≤ 30.0`, metres driven with the distance meter drawn, §11.2): the
-   code is clear; that it is meant as "driven with the Professional plate" is still to be seen
-   in a run with the meter on and off.
+4. ~~The PRO flag~~: resolved (§11.2, oracle v31). A run with the meter hidden sets it; with
+   the meter shown, the metres driven count past 30 and it stays clear.
 9. ~~Whether the name-entry art leaves the 3D view undimmed~~: resolved, there is no 3D view
    after the run (§11.4); 0x428990(0x70, 0x7070) is the grey clear colour of the ranking page
    and the records viewer (§11.2, §5).
