@@ -600,7 +600,7 @@ module-level `#![allow(dead_code)]` until these calls exist; remove it then.
 
 ## Coverage of `en.toml`
 
-601 sprite entries (485 tilemaps and 116 string-sheet labels), 65 station-plate names and 30
+617 sprite entries (501 tilemaps and 116 string-sheet labels), 65 station-plate names and 30
 landmark names.
 
 * HUD: time labels, remaining time, line/vehicle plates (15), distance-panel headers (m and
@@ -618,7 +618,8 @@ landmark names.
   departure board (header and all 37 flaps), route select (groups, difficulty, rank badges,
   Shizukuishi tags), records (header, 7 line and 13 series plates, legends), press START,
   the seven control-mode diagrams of Options → Controls (callouts only; the controller
-  pictures 0x493–0x498 and 0x4a1 are not text), the ending's staff roll (32 credits, "Staff
+  pictures 0x493–0x498 and 0x4a1 are not text), the controller calibration's 16 step prompts
+  (0x52c–0x53b; the A-button picture stays), the ending's staff roll (32 credits, "Staff
   roll" below).
 * Sheets: title items (5), options labels and values (2 × 31), pause/dialog texts (27), screen
   headers (13), name-entry legends (3), legend words (5: 選択 / キャンセル / 決定 / おわり /
@@ -660,6 +661,18 @@ class name such as 485系, the 3000番台 badge 0x123 / 0x443 of the title logo)
 the shock meter 0x2da (the `grid` backdrop). Two left on purpose: 終 (0x289, the name-entry
 wheel's end key, whose legend おわり is already "End") and the 3000番台 badge (product
 branding, like the title logo).
+
+Survey 2026-12-07, over the paths the first one did not drive: the failure runs (overruns with
+EB and re-power, dead stop, failed coupling, short stop with the idle bonus game, 60 m overrun,
+derailment, buffer stop), the obstacle runs on stages 10 (all four difficulties), 14 and 15, a
+continue, the stage 1 and 7 time-outs, an extra stage-4 run, and from boot the idle attract
+with the Komachi movie and its skip, the menu walks, every options value page and a full
+controller calibration in control mode 6. 536 tilemaps shown, 341 only as art, every one
+checked on contact sheets: all by design as above except the calibration's step prompts
+0x52c–0x53b (「マスコンレバーを 切 にして Ⓐボタンを押してください。」), which the first
+survey's calibration run never reached (each appears only after the previous step's sample);
+now catalogued. Scripts: the port's `SHUPPATSU_SPRITES_SEEN` over `play <stage> --inputs
+<autopilot keys>` and front-end `--inputs` runs (keys from oracle captures, input.md).
 
 ## Staff roll
 

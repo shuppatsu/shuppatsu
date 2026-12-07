@@ -1015,6 +1015,30 @@ name = "English"
 0x11a = "Shin-Hanamaki"   # name 89, plain
 0x11b = "Shin-Hanamaki"   # name 89, banner
 
+# ---------------------------------------------------------------------------------------------
+# Controller calibration prompts (0x434a00, input.md §5), 480×112: the navigator's balloon
+# 「マスコンレバーを 切 にして / Ⓐボタンを押してください。」 per step (power Off, 1–5; brake Release,
+# 1–8, Emergency). Line 1 is lettering at x 110–300, y 48–61; line 2's at x 141–299, y 78–91,
+# after the A-button picture (x 109–138), which stays, so the parts read "… and press Ⓐ to
+# confirm." (measured from the art; the [ui] calibrate_* strings are the same steps on
+# Dreamcast data). Found by the sprite survey of 2026-12-07.
+0x52c = { parts = [{ region = [108, 46, 196, 18], ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "Set the power lever to Off and press" }, { region = [140, 76, 162, 18], align = "left", ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "to confirm." }] }   # 切
+0x52d = { parts = [{ region = [108, 46, 196, 18], ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "Set the power lever to 1 and press" }, { region = [140, 76, 162, 18], align = "left", ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "to confirm." }] }   # 1
+0x52e = { parts = [{ region = [108, 46, 196, 18], ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "Set the power lever to 2 and press" }, { region = [140, 76, 162, 18], align = "left", ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "to confirm." }] }   # 2
+0x52f = { parts = [{ region = [108, 46, 196, 18], ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "Set the power lever to 3 and press" }, { region = [140, 76, 162, 18], align = "left", ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "to confirm." }] }   # 3
+0x530 = { parts = [{ region = [108, 46, 196, 18], ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "Set the power lever to 4 and press" }, { region = [140, 76, 162, 18], align = "left", ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "to confirm." }] }   # 4
+0x531 = { parts = [{ region = [108, 46, 196, 18], ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "Set the power lever to 5 and press" }, { region = [140, 76, 162, 18], align = "left", ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "to confirm." }] }   # 5
+0x532 = { parts = [{ region = [108, 46, 196, 18], ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "Set the brake lever to Release and press" }, { region = [140, 76, 162, 18], align = "left", ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "to confirm." }] }   # 解除
+0x533 = { parts = [{ region = [108, 46, 196, 18], ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "Set the brake lever to 1 and press" }, { region = [140, 76, 162, 18], align = "left", ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "to confirm." }] }   # 1
+0x534 = { parts = [{ region = [108, 46, 196, 18], ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "Set the brake lever to 2 and press" }, { region = [140, 76, 162, 18], align = "left", ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "to confirm." }] }   # 2
+0x535 = { parts = [{ region = [108, 46, 196, 18], ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "Set the brake lever to 3 and press" }, { region = [140, 76, 162, 18], align = "left", ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "to confirm." }] }   # 3
+0x536 = { parts = [{ region = [108, 46, 196, 18], ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "Set the brake lever to 4 and press" }, { region = [140, 76, 162, 18], align = "left", ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "to confirm." }] }   # 4
+0x537 = { parts = [{ region = [108, 46, 196, 18], ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "Set the brake lever to 5 and press" }, { region = [140, 76, 162, 18], align = "left", ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "to confirm." }] }   # 5
+0x538 = { parts = [{ region = [108, 46, 196, 18], ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "Set the brake lever to 6 and press" }, { region = [140, 76, 162, 18], align = "left", ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "to confirm." }] }   # 6
+0x539 = { parts = [{ region = [108, 46, 196, 18], ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "Set the brake lever to 7 and press" }, { region = [140, 76, 162, 18], align = "left", ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "to confirm." }] }   # 7
+0x53a = { parts = [{ region = [108, 46, 196, 18], ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "Set the brake lever to 8 and press" }, { region = [140, 76, 162, 18], align = "left", ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "to confirm." }] }   # 8
+0x53b = { parts = [{ region = [108, 46, 196, 18], ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "Set the brake lever to Emergency and press" }, { region = [140, 76, 162, 18], align = "left", ink = [110, 48, 64, 14], shared_group = "calibrate.prompt", text = "to confirm." }] }   # 非常
+
 # =============================================================================================
 # String sheets (menus.md §1.2). Integer keys are descriptor indices into the sheet's table in
 # the exe (see SHEETS in crates/shuppatsu/src/locale.rs); named keys give the rectangle in tiles.

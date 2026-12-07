@@ -24,6 +24,27 @@ pub struct Allow {
     pub why: &'static str,
 }
 
+/// The controller calibration's 16 prompts (power Off, 1–5; brake Release, 1–8, Emergency),
+/// whose A-button picture before the second line stays.
+const CALIBRATE_PROMPTS: &[&str] = &[
+    "tbl 0x52c",
+    "tbl 0x52d",
+    "tbl 0x52e",
+    "tbl 0x52f",
+    "tbl 0x530",
+    "tbl 0x531",
+    "tbl 0x532",
+    "tbl 0x533",
+    "tbl 0x534",
+    "tbl 0x535",
+    "tbl 0x536",
+    "tbl 0x537",
+    "tbl 0x538",
+    "tbl 0x539",
+    "tbl 0x53a",
+    "tbl 0x53b",
+];
+
 /// The departure-board flaps and the remaining-time 秒 box, whose split-flap gap goes with the
 /// lettering.
 const GAPPED: &[&str] = &[
@@ -216,6 +237,12 @@ pub const ALLOW: &[Allow] = &[
         class: "border",
         why: "on the Dreamcast's sign the split-flap gap crosses the 特急 badge too; it goes with \
               the kanji",
+    },
+    Allow {
+        keys: CALIBRATE_PROMPTS,
+        part: 1,
+        class: "nearby",
+        why: "the A-button picture before the second line stays (\"… and press Ⓐ to confirm.\")",
     },
     Allow {
         keys: &["tbl 0x2da"],

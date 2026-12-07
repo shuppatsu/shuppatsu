@@ -835,7 +835,9 @@ columns.
    39.84). Pitch and volume compared against the hook's voice columns (§10.11): exact in the
    attract demos and in stage runs of all four running-noise modes and the bonus game.
 2. ~~Sequence-delay unit~~: resolved (§5, oracle): half a `Task_Tick`.
-3. A full catalogue of which tbl.rom maps carry text, for translation.
+3. ~~A full catalogue of which tbl.rom maps carry text~~: resolved by the sprite surveys of
+   docs/localisation.md ("Finding untranslated sprites", 2026-11-30 and 2026-12-07): every
+   tilemap a run can show is either in `locales/en.toml` or art by design.
 4. ~~`nosound`~~: resolved, never read (§4).
 5. ~~The high byte of the 0x486b4e records~~: resolved, never read (§4); a leftover.
 6. ~~Who starts code 0x1c?~~: resolved, **likely** nothing reachable. The three constant
