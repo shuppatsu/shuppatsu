@@ -597,11 +597,14 @@ impl CabHud {
         };
         self.hud.cab_overlay(&state, layer);
 
-        // The time-up popup is created after the 20th `Task_Tick` past the game over; its first
-        // update is in the next tick.
+        // 0x4158b0 creates the time-up popup between two `Task_Tick`s, so the next one is its
+        // first update; that is the 20th tick counted here, as the stage sounds' popup timers
+        // (stage audio `leave_loop`). Created at the end of the 19th, its 0x96 updates end on
+        // the row the original clears `0x855ff8 & 0x400` (150 rows in every time-out trace;
+        // stage1-timeout-voices rows 7386..7535).
         if let Some(n) = self.game_over_ticks.as_mut() {
             *n += 1;
-            if *n == TIME_UP_AFTER_TICKS {
+            if *n + 1 == TIME_UP_AFTER_TICKS {
                 self.time_up(s, layer);
             }
         }
