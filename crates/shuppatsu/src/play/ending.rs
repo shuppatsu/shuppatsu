@@ -271,7 +271,22 @@ pub(super) struct Ending {
     credits: Option<CreditScreen>,
     /// Enter / Esc ended it.
     pub(super) done: bool,
+    /// Idle ticks before the first update, the BGM posted between ticks after the last.
+    wait: u32,
+    /// Idle ticks left after the last update before the ranking (`Ending_Run`).
+    after: u32,
 }
+
+/// `Ending_Run` 0x4040a0 after its wait on `0x855ff8 & 8`: lists 5, 4 and 7 killed, then two
+/// `Task_Tick`s (0x4040f8 and the tail jump at 0x404107) before `Stage_Run` stops every sound
+/// (0x408d0a) and creates the name entry (oracle v25-full-s1: the ending's flag-0 row 31776,
+/// BGM 0x19d on 31779).
+const AFTER_TICKS: u32 = 2;
+/// From a run, the ending's first update (and its BGM) is the second tick after the report
+/// card's last: on a clear one more tick than to the name entry after a game over (oracle
+/// v25-full-s1: `0x40` cleared on row 26985, BGM 0x1a2 and the first update on 26987;
+/// stage1-timeout-voices: cleared on 8251, 0x19d on 8252).
+pub(super) const WAIT_AFTER_REPORT: u32 = 1;
 
 impl Play {
     /// `Ending_Run`: whether the stage gets one, by the stage difficulty (`0x4656c4 > 3`).
@@ -279,8 +294,9 @@ impl Play {
         self.drive.rules().stage_rank() > 3
     }
 
-    /// Starts the ending (0x404110 / 0x404920 after 0x4040a0).
-    pub(super) fn start_ending(&mut self, variant: Option<bool>) -> Result<()> {
+    /// Starts the ending (0x404110 / 0x404920 after 0x4040a0), its first update `wait` ticks
+    /// after the next.
+    pub(super) fn start_ending(&mut self, variant: Option<bool>, wait: u32) -> Result<()> {
         let exe_bytes = self.data.exe()?;
         let exe = Exe::parse(&exe_bytes)?;
         let tables = EndingTables::read(&exe)?;
@@ -293,7 +309,9 @@ impl Play {
             .fill(shuppatsu_render::sprites::Slot::CLEAR);
         self.layer.widgets.clear();
         self.drive.ending_place(0)?;
-        if let Some(s) = self.sound.as_mut() {
+        if wait == 0
+            && let Some(s) = self.sound.as_mut()
+        {
             s.request(if full { BGM_FULL } else { BGM_PLAIN });
         }
         eprintln!(
@@ -329,8 +347,14 @@ impl Play {
             roll,
             credits: None,
             done: false,
+            wait,
+            after: AFTER_TICKS,
         });
-        self.world = WorldView::Cab;
+        self.world = if wait == 0 {
+            WorldView::Cab
+        } else {
+            WorldView::Hidden
+        };
         Ok(())
     }
 
@@ -376,6 +400,16 @@ impl Play {
         let (Some(mut e), Some(tables)) = (self.ending.take(), self.ending_tables.take()) else {
             return Ok(());
         };
+        if e.wait > 0 || e.done {
+            self.ending_idle_tick(&mut e);
+            let finished = e.done && e.after == 0;
+            self.ending = Some(e);
+            self.ending_tables = Some(tables);
+            if finished {
+                self.ending_finished()?;
+            }
+            return Ok(());
+        }
         let input = self.menu_input;
         if let Some(f) = e.fade_in.as_mut()
             && !f.tick(&mut self.layer)
@@ -441,13 +475,36 @@ impl Play {
             c.draw(&mut self.layer);
         }
         self.canvas.compose(&self.layer, &self.bank, None);
-        let done = e.done;
         self.ending = Some(e);
         self.ending_tables = Some(tables);
-        if done {
-            self.ending_finished()?;
-        }
         Ok(())
+    }
+
+    /// A `Task_Tick` around the ending's updates (before the first, [`WAIT_AFTER_REPORT`];
+    /// after the last, [`AFTER_TICKS`]): nothing on screen but the clear colour.
+    fn ending_idle_tick(&mut self, e: &mut Ending) {
+        if e.wait > 0 {
+            e.wait -= 1;
+        } else {
+            e.after -= 1;
+        }
+        self.drive.idle_global_tick();
+        if let Some(s) = self.sound.as_mut() {
+            s.menu_frame();
+            if e.wait == 0 && !e.done {
+                // 0x404110 / 0x404920 post the BGM between ticks; it starts with the first
+                // update.
+                s.request_between_ticks(if e.full { BGM_FULL } else { BGM_PLAIN });
+            }
+        }
+        self.world = if e.wait == 0 && !e.done {
+            WorldView::Cab
+        } else {
+            WorldView::Hidden
+        };
+        self.poll();
+        self.layer.widgets.clear();
+        self.canvas.compose(&self.layer, &self.bank, None);
     }
 
     /// The credits (shared by both tasks).
@@ -744,15 +801,22 @@ impl Play {
         }
     }
 
-    /// Destroy 0x4048a0 / 0x404ca0: panels hidden, the music released, every non-keep slot
-    /// cleared.
+    /// Destroy 0x4048a0 / 0x404ca0: panels hidden, the music released, every slot cleared and
+    /// the masks back at the cab's band (the last row of ending-full-s1 and ending-plain-s2:
+    /// credit slot 0x6e empty, masks 94 / 268).
     fn ending_destroy(&mut self, e: &mut Ending) {
         self.ending_hide_panels(e);
         e.credits = None;
         if let Some(s) = self.sound.as_mut() {
             s.release(BGM_FULL);
         }
-        crate::front::clear_all(&mut self.layer);
+        self.layer
+            .slots
+            .fill(shuppatsu_render::sprites::Slot::CLEAR);
+        self.layer.widgets.clear();
+        self.layer.fans.clear();
+        e.top = MASK_TOP;
+        e.bottom = MASK_BOTTOM_PLAIN;
     }
 
     /// The letterbox masks over the 3D band (0x486160 top, 0x486ec4 bottom; depth 0, black).

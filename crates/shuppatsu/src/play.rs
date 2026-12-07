@@ -485,7 +485,7 @@ pub fn run(mut opts: PlayOptions) -> Result<()> {
         app.set_global_tick(t);
     }
     if let Some(full) = app.opts.ending {
-        app.start_ending(Some(full))?;
+        app.start_ending(Some(full), 0)?;
     }
     if app.opts.intro && !app.start_stage_intro()? {
         eprintln!("stage {} has no stage intro", app.opts.stage);
@@ -1596,7 +1596,7 @@ impl Play {
         }
         if cleared && self.has_ending() {
             // Stage_Run: the ending (0x4040a0) between the clear mark and the ranking.
-            match self.start_ending(None) {
+            match self.start_ending(None, ending::WAIT_AFTER_REPORT) {
                 Ok(()) => return,
                 Err(e) => eprintln!("ending: {e:#}"),
             }
@@ -2826,7 +2826,7 @@ mod tests {
                 sound.record_commands();
                 play.sound = Some(sound);
             }
-            play.start_ending(Some(full)).unwrap();
+            play.start_ending(Some(full), 0).unwrap();
             let mut port = Vec::new();
             for (i, &(h, p, s)) in rows.iter().enumerate() {
                 assert!(!play.ending.as_ref().unwrap().done, "{name}: ended at {i}");
