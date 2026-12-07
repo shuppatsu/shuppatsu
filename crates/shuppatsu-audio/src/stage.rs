@@ -601,10 +601,13 @@ impl StageSound {
                     aspect,
                     forced,
                     display,
+                    ticks: 0,
                     ..
                 } if loop_body && !forced => {
-                    // 0x40c010: a sighting. Display 3 is the repeater path, which calls even
-                    // when the display is a no-op; see below.
+                    // 0x40c010: a sighting, always shown with no tick count. A show with one is
+                    // scripted (the lesson demo's red starting signal, 0x40e860 counter 0x1e)
+                    // and makes no call (v25-idle rows 4013, 10826: no 0xd2). Display 3 is the
+                    // repeater path, which calls even when the display is a no-op; see below.
                     if display == 3 {
                         repeater_done = true;
                         self.repeater_call(snd, a);
@@ -725,7 +728,7 @@ impl StageSound {
         }
         self.navi.update(&self.tables.navi, &mut navi_sound);
         self.departure_task(snd, t);
-        self.hud(snd, b, a);
+        self.hud(snd, b, a, t.demo);
         if let Some((jingle, hold)) = self.arrival {
             if hold > 0 {
                 self.arrival = Some((jingle, hold - 1));
@@ -1167,9 +1170,13 @@ impl StageSound {
 
     /// `Hud_Update` 0x40ff20: the passing countdown of the clock drawing and the remaining-time
     /// transfer clicks.
-    fn hud(&mut self, snd: &mut SoundSystem, b: &Snap, a: &Snap) {
+    fn hud(&mut self, snd: &mut SoundSystem, b: &Snap, a: &Snap, demo: bool) {
         if self.clock_freeze == 0 {
-            let left = a.scheduled - a.clock + 30;
+            // A demo task (list 4) advances the clock after the HUD (list 3) has drawn it:
+            // the lesson demo's countdown starts a row after the clock reaches 5 s left
+            // (v25-idle rows 7073.., clock 643681 against 643800).
+            let clock = if demo { b.clock } else { a.clock };
+            let left = a.scheduled - clock + 30;
             if !a.target_stops && left > 0 && left / 30 < 6 && left % 30 == 0 {
                 // Clock_Draw runs for the clock and for the scheduled time; the test reads
                 // globals, so both calls request it.
