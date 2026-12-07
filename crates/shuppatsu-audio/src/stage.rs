@@ -452,6 +452,9 @@ pub struct StageSound {
     last_stat: i32,
     /// The stage loop was left; sequences re-enable when the next segment loads.
     sequences_off: bool,
+    /// Ticks until a game over's loop exit turns the sequences on again: 0x4080d0 runs two
+    /// `Task_Tick`s after `0x84faf8 = 0` (0x408685, 0x408791), then sets it to 1 (0x40879b).
+    sequences_on_in: Option<u8>,
 }
 
 impl StageSound {
@@ -473,6 +476,7 @@ impl StageSound {
             game_over_ticks: None,
             last_stat: -1,
             sequences_off: false,
+            sequences_on_in: None,
         }
     }
 
@@ -492,8 +496,21 @@ impl StageSound {
     /// on a segment's first tick.
     pub fn loop_part(&mut self, snd: &mut SoundSystem, train: &mut TrainSound, t: &TickInfo<'_>) {
         let (b, a) = (&t.before, &t.after);
-        if self.sequences_off && (a.loading || t.segment_started) {
-            // 0x4080d0 sets 0x84faf8 again after the station result (0x40d340).
+        let game_over_on = match self.sequences_on_in {
+            Some(0) => {
+                self.sequences_on_in = None;
+                true
+            }
+            Some(n) => {
+                self.sequences_on_in = Some(n - 1);
+                false
+            }
+            None => false,
+        };
+        if self.sequences_off && (a.loading || t.segment_started || game_over_on) {
+            // 0x4080d0 sets 0x84faf8 again after the station result (0x40d340), and after a
+            // game over's two `Task_Tick`s: a navigator voice started after the loop exit still
+            // plays (stage1-fault-derail-voices row 20315).
             self.sequences_off = false;
             snd.set_sequences_enabled(true);
         }
@@ -1044,6 +1061,9 @@ impl StageSound {
         // 0x84faf8 = 0 drops running sequences at the next sequencer tick.
         snd.set_sequences_enabled(false);
         self.sequences_off = true;
+        if game_over {
+            self.sequences_on_in = Some(1);
+        }
         if arrived {
             // Stage still active (0x855ff8 & 2): release the running noise.
             snd.release(RUNNING_NOISE);

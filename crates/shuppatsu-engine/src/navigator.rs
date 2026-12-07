@@ -563,7 +563,10 @@ pub fn calls(t: &NaviTick<'_>, tables: &NaviTables) -> Vec<Call> {
     if all_clear || hold_end || arrived || t.loop_exit {
         calls.push(Call::Cancel);
     }
-    if a.slams > b.slams && a.phase != Phase::GameOver && !t.game_over {
+    // The train task skips the reaction only under the coast flags `0x855ff8 & 0x410`
+    // (`Rules::slam_reactions`), not right after a game over: the B8 forced the tick after a
+    // derailment slams (stage1-fault-derail-voices row 20291).
+    if a.slams > b.slams {
         calls.push(show(1));
     }
     calls
