@@ -302,22 +302,27 @@ pub fn compare_demos(
 /// k is the trace's k-th unpaused row from the drive's start, and the sequencer's commands
 /// belong to the next row (as [`super::drive::SoundTap`] carries them). Everything the game
 /// plays is compared, the screens' sounds too.
-pub fn compare_log(t: &Trace, log: &str) -> Result<TraceSounds> {
+/// One line of the game's sound log: its global tick, its drive tick and the play, release
+/// and stop-all commands, each with whether the sequencer's step sent it.
+struct LogLine {
+    global: usize,
+    drive: usize,
+    commands: Vec<(bool, shuppatsu_audio::Command)>,
+}
+
+fn parse_log(log: &str) -> Result<Vec<LogLine>> {
     use shuppatsu_audio::Command as C;
-    let start = drive_start(t)?;
-    let unpaused: Vec<usize> = (start..t.rows.len()).filter(|&r| !paused(t, r)).collect();
-    let mut by_row: BTreeMap<usize, (Vec<C>, Vec<C>)> = BTreeMap::new();
+    let mut out = Vec::new();
     for (n, line) in log.lines().enumerate() {
         let mut f = line.split_whitespace();
-        let (Some(_), Some(tick)) = (f.next(), f.next()) else {
+        let (Some(global), Some(drive)) = (f.next(), f.next()) else {
             bail!("log line {}: no tick numbers", n + 1);
         };
-        let tick: usize = tick
-            .parse()
-            .with_context(|| format!("log line {}", n + 1))?;
-        let Some(&row) = tick.checked_sub(1).and_then(|k| unpaused.get(k)) else {
-            continue;
+        let tick = |s: &str| {
+            s.parse::<usize>()
+                .with_context(|| format!("log line {}", n + 1))
         };
+        let mut commands = Vec::new();
         for w in f {
             let (seq, w) = match w.strip_prefix('q') {
                 Some(rest) => (true, rest),
@@ -330,6 +335,84 @@ pub fn compare_log(t: &Trace, log: &str) -> Result<TraceSounds> {
                 Some(b'X') => C::StopAll,
                 _ => continue,
             };
+            commands.push((seq, cmd));
+        }
+        out.push(LogLine {
+            global: tick(global)?,
+            drive: tick(drive)?,
+            commands,
+        });
+    }
+    Ok(out)
+}
+
+/// A whole headless run's log (`shuppatsu --shot` from boot) against a capture from boot, by
+/// global tick: the port's boot is shorter, so the offset comes from the first start of the
+/// capture (outside the draw-step sounds) and the port's first play of that code.
+pub fn compare_log_global(t: &Trace, log: &str) -> Result<TraceSounds> {
+    use shuppatsu_audio::Command as C;
+    let lines = parse_log(log)?;
+    let all = oracle_voices(t, 0..t.rows.len())?;
+    let first = all
+        .iter()
+        .zip(all.iter().skip(1))
+        .find_map(|((_, a), (&r, b))| {
+            b.iter()
+                .zip(a)
+                .find(|&(&n, &o)| n > 0 && n != o && !DRAW_STEP_SOUNDS.contains(&(n as u16)))
+                .map(|(&n, _)| (r as usize, n as u16))
+        })
+        .context("the capture starts no sound")?;
+    let port = lines
+        .iter()
+        .find_map(|l| {
+            l.commands
+                .iter()
+                .find(|&&(_, c)| c == C::Play(first.1))
+                .map(|&(seq, _)| l.global + usize::from(seq))
+        })
+        .with_context(|| format!("the log never plays {:#x}", first.1))?;
+    let gt = |r: usize| t.get(r, "global_tick").int().map(|g| g as usize);
+    let offset = gt(first.0)
+        .context("the trace has no global_tick")?
+        .checked_sub(port)
+        .context("the port's first start is later than the capture's")?;
+    let row_of: HashMap<usize, usize> = (0..t.rows.len())
+        .filter_map(|r| gt(r).map(|g| (g, r)))
+        .collect();
+    let mut by_row: BTreeMap<usize, (Vec<C>, Vec<C>)> = BTreeMap::new();
+    let mut last = 0;
+    for l in &lines {
+        let Some(&row) = row_of.get(&(l.global + offset)) else {
+            continue;
+        };
+        last = last.max(row);
+        for &(seq, cmd) in &l.commands {
+            let e = by_row.entry(row + usize::from(seq)).or_default();
+            if seq { e.0.push(cmd) } else { e.1.push(cmd) }
+        }
+    }
+    println!("boot offset: port app tick + {offset} = the capture's global tick");
+    let rows: RowCommands = (1..=last)
+        .map(|r| {
+            let (q, d) = by_row.remove(&r).unwrap_or_default();
+            (r, q.into_iter().chain(d).collect())
+        })
+        .collect();
+    let oracle = oracle_voices(t, 0..last + 1)?;
+    Ok(classify_with(t, oracle, rows, false))
+}
+
+pub fn compare_log(t: &Trace, log: &str) -> Result<TraceSounds> {
+    use shuppatsu_audio::Command as C;
+    let start = drive_start(t)?;
+    let unpaused: Vec<usize> = (start..t.rows.len()).filter(|&r| !paused(t, r)).collect();
+    let mut by_row: BTreeMap<usize, (Vec<C>, Vec<C>)> = BTreeMap::new();
+    for l in parse_log(log)? {
+        let Some(&row) = l.drive.checked_sub(1).and_then(|k| unpaused.get(k)) else {
+            continue;
+        };
+        for (seq, cmd) in l.commands {
             let at = if seq {
                 unpaused
                     .get(unpaused.partition_point(|&r| r <= row))
@@ -420,12 +503,17 @@ pub fn run(
     rows_shown: Option<(usize, usize)>,
     verbose: bool,
     demos: bool,
-    log: Option<&Path>,
+    // The game's sound log, and whether to compare it by global tick (`--global`).
+    log: Option<(&Path, bool)>,
 ) -> Result<bool> {
     let t = Trace::load(trace_path)?;
-    if let Some(log) = log {
+    if let Some((log, global)) = log {
         let text = std::fs::read_to_string(log)?;
-        let sounds = compare_log(&t, &text)?;
+        let sounds = if global {
+            compare_log_global(&t, &text)?
+        } else {
+            compare_log(&t, &text)?
+        };
         return Ok(print_sounds(&t, sounds, rows_shown, verbose));
     }
     let bytes = std::fs::read(exe_path)?;

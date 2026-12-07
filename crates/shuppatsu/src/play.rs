@@ -1316,7 +1316,13 @@ impl Play {
         let r = self.tick_sim();
         self.rumble_tick();
         if let Some(s) = self.sound.as_mut() {
-            s.log_tick(self.drive.global_tick(), self.drive.tick_count());
+            // Under the front end, the app tick: the tick that leaves the run does not tick the
+            // drive, and its commands (the closing stop-all) belong to it, not the last drive row.
+            let global = match self.tick_base {
+                Some(base) => (base + self.ticks) as u32,
+                None => self.drive.global_tick(),
+            };
+            s.log_tick(global, self.drive.tick_count());
         }
         r
     }

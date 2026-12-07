@@ -38,10 +38,12 @@ commands:
                                   --rules, the game rules; with --drive, the whole engine from
                                   the logged notches and buttons only; with --demo, each attract
                                   demo drive from the exe's input tables) and compare
-  trace-sound <trace.csv> [--demo | --log <game sound log>] [--rows A-B] [-v]
+  trace-sound <trace.csv> [--demo | --log <game sound log> [--global]] [--rows A-B] [-v]
                                   replay a trace's drive with the stage sounds and compare the
                                   sound starts with the original's voices (voice0..9 columns);
-                                  --rows prints both sides of those rows
+                                  --rows prints both sides of those rows; --log compares the
+                                  game's own run (SHUPPATSU_SOUND_LOG), by drive tick, or with
+                                  --global a headless run from boot by global tick
   play-sound <code> [--wav FILE] [--rate HZ] [--seconds S] [--pitch P | --sweep FROM:TO]
                     [--volume V] [--release-after S] [--resampler linear|nearest|sinc]
                                   play a sound code (hex 0x31 / 31h or decimal; 0x1000|n =
@@ -142,7 +144,8 @@ fn main() -> Result<()> {
                 )),
                 None => None,
             };
-            let log = log.as_deref();
+            let global = args.iter().skip(2).any(|a| a == "--global");
+            let log = log.as_deref().map(|l| (l, global));
             if trace::sound::run(&path(1)?, &exe, &dirs.data, rows, verbose, demos, log)? {
                 Ok(())
             } else {
