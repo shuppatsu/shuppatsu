@@ -1065,7 +1065,8 @@ boxed). No vertical station plates appeared in any shot (**likely** not drawn in
 checked in the code). Mode 2 (800×600) is the 640 design shifted by (88, 60), except the
 navigator (21, 320), which looks like a leftover.
 
-The port draws the 640×480 column only (§6.4); this arrangement is not reproduced.
+The port draws the 640×480 column only (§6.4); this arrangement is not reproduced and not
+planned (user decision 2026-12-08: the `enhanced` layout covers wide screens).
 
 ## Open questions
 
