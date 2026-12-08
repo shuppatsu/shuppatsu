@@ -7,6 +7,10 @@ user's decisions; turning a setting back gives the original's behaviour for that
 and leaves the rest alone. `eeprom.dat` keeps the original's own options byte for byte; these
 settings live only in the port's `config.toml`.
 
+One decided deviation has no setting, by the user's choice (2026-12-08): **sound off stops
+every voice at once**. The original drops its stop-all and lets the music play on until the
+next sound command (audio-text.md, *Sound off*); the port silences everything at the switch.
+
 ## Where a setting comes from
 
 * `config.toml` in the user's config dir, next to `eeprom.dat`: `$XDG_CONFIG_HOME/shuppatsu/`
