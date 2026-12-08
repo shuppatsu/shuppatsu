@@ -102,7 +102,7 @@ Supported discs:
 * **3000-bandai (2000)**: supported, developed and tested against it. Your copy can be checked
   against [`data-manifest/3000-bandai.toml`](data-manifest/3000-bandai.toml) (SHA-256 hashes
   only).
-* **Kōsoku-hen (1999)**, the first PC release: a goal, not supported yet.
+* **Kōsoku-hen (1999)**, the first PC release: not supported.
 
 ## Why a new engine
 
@@ -163,7 +163,6 @@ Every route is playable from start to finish in English and Japanese.
 | Windows 10/11, DirectX 12 | built and its tests run under Wine; not yet tested on real Windows |
 | Xbox-style gamepads | implemented and unit-tested; not yet tested on hardware |
 | Densha de GO! controllers | implemented and unit-tested; not yet tested on hardware |
-| Kōsoku-hen (1999) disc | not supported yet |
 
 Reports from real hardware are very welcome (see [Contributing](#contributing)).
 

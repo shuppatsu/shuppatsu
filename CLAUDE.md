@@ -3,8 +3,7 @@
 ## Goal
 
 A native, open-source reimplementation of the Windows version of **Densha de GO! 2 Kōsoku-hen**
-(Unbalance, 1999), targeting the **3000-bandai** update and also supporting the original
-Kōsoku-hen release. The program reads the original game data from the user's own disc
+(Unbalance, 1999), targeting the **3000-bandai** update. The program reads the original game data from the user's own disc
 at runtime. It is a new engine, not a wrapper around the original exe.
 
 Must-haves:
