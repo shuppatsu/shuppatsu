@@ -9,7 +9,7 @@ settings live only in the port's `config.toml`.
 
 One decided deviation has no setting, by the user's choice (2026-12-08): **sound off stops
 every voice at once**. The original drops its stop-all and lets the music play on until the
-next sound command (audio-text.md, *Sound off*); the port silences everything at the switch.
+thread is told to stop it again with sound on (audio-text.md, *Sound off*); the port silences everything at the switch.
 
 ## Where a setting comes from
 
