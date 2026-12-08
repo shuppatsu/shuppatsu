@@ -226,8 +226,9 @@ wide_weather = true       # and the other switches of settings.md
   or `ja` = the original art) and written to `config.toml` as `lang` (an existing file keeps its
   other lines and comments; a corrupt one is moved to `config.toml.bad`). It sets only the
   language: the HUD layout keeps its own setting (default `original`).
-* Changing it later: `--lang en|ja` for one run, or edit `lang` in `config.toml` (removing the
-  line brings the screen back). An options entry comes with the Phase 6 config UI.
+* Changing it later: the settings screen's first item (`lang`, group Text, applied at once),
+  `--lang en|ja` for one run, or `lang` in `config.toml` (removing the line brings the screen
+  back).
 * Checking: the hidden flag `--first-run` forces the screen, also in headless shots
   (`shuppatsu --first-run --size 1280x800 --shot 12:out.ppm`); headless runs never write the file.
 * Code: `crates/shuppatsu/src/config.rs` (`PortConfig`, `layered`, `store_lang`),
