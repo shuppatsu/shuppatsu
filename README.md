@@ -161,7 +161,7 @@ Every route is playable from start to finish in English and Japanese.
 | NixOS, `nix run` | tested |
 | Other Linux distributions via Nix | should work; may need [nixGL](https://github.com/nix-community/nixGL) |
 | Windows 10/11, DirectX 12 | built and its tests run under Wine; not yet tested on real Windows |
-| Xbox-style gamepads | implemented and unit-tested; not yet tested on hardware |
+| Xbox-style gamepads | tested with an Xbox controller on Linux |
 | Densha de GO! controllers | implemented and unit-tested; not yet tested on hardware |
 
 Reports from real hardware are very welcome (see [Contributing](#contributing)).
