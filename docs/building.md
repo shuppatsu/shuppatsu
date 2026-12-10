@@ -272,10 +272,12 @@ docs/recomplauncher-listing.md, "Screenshots"):
 
 | Part | What |
 |---|---|
-| Opener (19 s) | the port alone, full screen with the screenshots' settings at 60 fps: stage 11 at sunset (the title over it, naming both discs it plays from), stage 13 at speed through the city, stage 14 from the signal call over a truss bridge into the city |
-| The same game (12 s) | stage 15: the original under Wine beside the port with every setting at the original's value, both rendered at 640×480 and 30 fps and enlarged the same way |
-| Widescreen, English, 60 fps (12 s) | stage 9: the original beside the port at 16:9, enhanced HUD, English, interpolated |
+| Opener (19 s) | the port alone, full screen with the screenshots' settings at 60 fps, each shot's line and train in a caption: stage 11 at sunset (the title over it, naming both discs it plays from), stage 13 at speed through the city, stage 14 from the signal call over a truss bridge into the city |
+| The same game (12 s) | stage 15: the original under Wine beside the port with every setting at the original's value (`voice_ducking` too), both rendered at 640×480 and 30 fps and enlarged the same way |
+| Widescreen and ultrawide (12 + 6 s) | stage 9: the original beside the port at 16:9, enhanced HUD, English, interpolated; then the same run on at 21:9, full width |
+| Menus in English (11 s) | the whole game from start-up (`shuppatsu --record`, app ticks): the main menu, the line select, the train select, at 4:3 with labels beside it. The menu music is left out (`SHUPPATSU_SOUND_WAV_NO_MUSIC`), so none of the video's sound is the game's music |
 | Farther, sharper 3D (12 s) | stage 16 towards Yūrakuchō (the README's before/after moment), full height at 4:3: a divider sweeps between the original under Wine, scaled up, and the port with the screenshots' settings (both at 30 fps, so the halves show the same tick); Tokyo Tower and the far city appear beyond the original's 320 m |
+| Also in Shuppatsu (6 s) | a card with what the video cannot show: window shapes, refresh rates, English text, controllers, the measured physics |
 | End card (8 s) | the call to action: download it from GitHub, the systems it runs on, the discs it takes (Windows or Dreamcast); long enough for YouTube's end screen |
 
 How it is made:
@@ -287,8 +289,10 @@ How it is made:
    `SHUPPATSU_SOUND_WAV=<file>` mixes the run's sound into a 48 kHz WAV, 1/30 s per tick, so
    it keeps time with the frames. The sound is always the port's: the original runs muted,
    and its sound commands match the port's in the oracle traces (docs/re/audio-text.md §10).
-   Every scene's sound has the `voice_ducking` setting on, since the game's own balance puts
-   the voices a few dB under the motor.
+   The scenes' sound has the `voice_ducking` setting on, since the game's own balance puts the
+   voices a few dB under the motor; not "The same game", whose port side has every setting at
+   the original's. `shuppatsu --inputs <keys> --shot <tick>:<file> --record <from>-<to>:<dir>`
+   records the menus the same way, one frame per app tick.
 2. `scripts/showcase/original.sh` drives the original under Wine with the same levers through
    the oracle hook (no replay, so no "Auto" mark), on its own Xvfb, with the hook logging
    `wall_us` (the host's clock) per row. ffmpeg x11grab records the screen around the wanted
@@ -304,7 +308,10 @@ How it is made:
    then area-averaged to their panel; a 30 fps side shows each frame twice. Each part gets its
    captions, the station-board logo in the corner, and its sound. The parts are joined with
    0.5 s crossfades in one encode to YouTube's recommended settings: H.264 High, two B-frames,
-   a keyframe every 0.5 s, BT.709, at most 68 Mbit/s, AAC 384 kbit/s.
+   a keyframe every 0.5 s, BT.709, at most 68 Mbit/s, AAC 384 kbit/s. The sound is measured
+   first and brought to YouTube's loudness in the same encode (−14 LUFS in one linear step,
+   true peaks at most −1 dBTP); YouTube turns louder videos down but quieter ones not up. The
+   wipe's sound fades out over its last second, before the silent cards.
 
 Each capture of the original takes a few minutes. `--reuse-original` keeps the last one for a
 scene when its lever script and clock range are unchanged; the drives are deterministic, so they

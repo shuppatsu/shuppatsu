@@ -133,6 +133,7 @@ mod tests {
             inputs,
             save_file,
             replays_file: None,
+            record: None,
             shot: Some((0, std::env::temp_dir().join("shuppatsu-unused.ppm"))),
             locale: crate::locale::LocaleConfig {
                 lang: "en".into(),

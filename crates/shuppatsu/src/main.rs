@@ -73,6 +73,7 @@ use winit::window::WindowId;
 const USAGE: &str = "\
 usage: shuppatsu [options] [--joystick-dat <file>] [--combo <file>] [--mute]
                 [--inputs <script>] [--shot <ticks>:<file.ppm>] [--save <eeprom.dat>]
+                [--record <from>-<to>:<dir>]  (with --shot: those app ticks as PPMs)
        shuppatsu play <stage 0..19> [--difficulty <0..3, default: the save's>] [--station <n>] [--keys <0..6>] [options]
                      [--joystick-dat <file>] [--combo <file>]
                      [--inputs <script>] [--shot <ticks>:<file.ppm>] [--speedometer <0|1|2>]
@@ -343,6 +344,7 @@ fn parse_app_args() -> Result<app::AppOptions> {
         save_file: None,
         replays_file: None,
         shot: None,
+        record: None,
         locale,
     };
     let mut rest = args.iter();
@@ -367,6 +369,11 @@ fn parse_app_args() -> Result<app::AppOptions> {
                 let (t, f) = s.split_once(':').context("--shot needs TICKS:FILE")?;
                 opts.shot = Some((t.parse()?, f.into()));
             }
+            "--record" => {
+                let s = value("FROM-TO:DIR")?;
+                shot::Recording::parse(&s)?;
+                opts.record = Some(s);
+            }
             "--size" => {
                 let s = value("WxH")?;
                 let (w, h) = s.split_once('x').context("--size needs WxH")?;
@@ -374,6 +381,9 @@ fn parse_app_args() -> Result<app::AppOptions> {
             }
             other => bail!("unknown option {other}\n\n{USAGE}"),
         }
+    }
+    if opts.record.is_some() && opts.shot.is_none() {
+        bail!("--record needs --shot (the headless run and its last tick)");
     }
     opts.locale.fit_height(opts.size.1);
     shot::set_ui_scaling(opts.locale.ui_scaling);

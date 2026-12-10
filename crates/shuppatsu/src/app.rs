@@ -94,6 +94,9 @@ pub struct AppOptions {
     pub replays_file: Option<PathBuf>,
     /// Headless: run this many app ticks, render one frame to a PPM and exit.
     pub shot: Option<(u64, PathBuf)>,
+    /// Headless, with `shot`: every frame of a range of app ticks as PPMs (`--record`, its
+    /// `FROM-TO:DIR`, checked by [`crate::shot::Recording::parse`]).
+    pub record: Option<String>,
     pub locale: crate::locale::LocaleConfig,
     /// The settings a flag or the environment fixes for the run (the port settings screen
     /// shows them locked).
@@ -306,7 +309,9 @@ impl App {
             // Debug aid `SHUPPATSU_SOUND_LOG`: one silent sound system for the whole run, so
             // the log covers the front end and every run in app ticks.
             if crate::sound::log_requested() {
-                Some(crate::sound::Sound::silent(&exe)?)
+                let mut s = crate::sound::Sound::silent(&exe)?;
+                s.set_mix(crate::sound::MixSettings::new(&opts.locale, &opts.settings));
+                Some(s)
             } else {
                 None
             }
@@ -1544,8 +1549,13 @@ impl App {
         Ok(())
     }
 
-    /// Headless: runs `ticks` app ticks and renders the frame.
+    /// Headless: runs `ticks` app ticks and renders the frame, and with `--record` every
+    /// frame of its range on the way.
     fn shot(mut self, ticks: u64, out: &std::path::Path) -> Result<()> {
+        let mut record = match self.opts.record.take() {
+            Some(s) => Some(crate::shot::Recording::parse(&s)?),
+            None => None,
+        };
         while self.ticks < ticks && !self.quitting() {
             if matches!(self.screen, Screen::Play(_)) {
                 self.step_play()?;
@@ -1570,8 +1580,24 @@ impl App {
                 (_, Some(r)) => crate::shot::record_seen(&r.layer, &r.bank, self.ticks),
                 _ => {}
             }
+            if let Some(r) = record.as_mut().filter(|r| r.wants(self.ticks)) {
+                let state = crate::shot::FrameState {
+                    stage_clock: 0,
+                    global_tick: self.task_ticks() as u32,
+                    speed_kmh: 0.0,
+                };
+                let path = r.frame(self.ticks, state)?;
+                self.render_frame(&path)?;
+            }
         }
         crate::shot::write_seen()?;
+        self.render_frame(out)?;
+        eprintln!("wrote {} at app tick {}", out.display(), self.ticks);
+        Ok(())
+    }
+
+    /// Headless: the current frame as a PPM.
+    fn render_frame(&self, out: &std::path::Path) -> Result<()> {
         match &self.screen {
             Screen::Play(p) => p.shot(out)?,
             Screen::Movie(m) => {
@@ -1597,7 +1623,6 @@ impl App {
                 crate::shot::render_to_ppm(None, self.opts.size, |_| {}, hud, out)?
             }
         }
-        eprintln!("wrote {} at app tick {}", out.display(), self.ticks);
         Ok(())
     }
 
@@ -2067,6 +2092,7 @@ mod tests {
             save_file: None,
             replays_file: None,
             shot: Some((0, std::env::temp_dir().join("shuppatsu-unused.ppm"))),
+            record: None,
             locale: crate::locale::LocaleConfig::default(),
             locks: crate::config::Locks::default(),
             first_run: false,
@@ -2136,6 +2162,7 @@ mod tests {
             save_file: None,
             replays_file: None,
             shot: Some((0, std::env::temp_dir().join("shuppatsu-unused.ppm"))),
+            record: None,
             locale: crate::locale::LocaleConfig::default(),
             locks: crate::config::Locks::default(),
             first_run: false,

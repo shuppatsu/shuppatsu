@@ -89,9 +89,11 @@ pub fn log_requested() -> bool {
 /// Debug aid `SHUPPATSU_SOUND_WAV=<file>`: the silent sound system's commands mixed as a device
 /// mixes them (the default mix settings), 1/30 s of samples per tick so the sound keeps time
 /// with frames recorded one a tick (`play --record`, scripts/showcase/), written as a 48 kHz
-/// stereo WAV when the sound system goes.
+/// stereo WAV when the sound system goes. With `SHUPPATSU_SOUND_WAV_NO_MUSIC` set as well, the
+/// music (the BGM codes, bgm.rom) is left out of it and only the effects and voices are mixed.
 struct WavCapture {
     path: std::path::PathBuf,
+    no_music: bool,
     mixer: shuppatsu_audio::Mixer,
     pcm: Vec<u8>,
     ticks: u64,
@@ -109,6 +111,7 @@ impl WavCapture {
         match bank {
             Ok(bank) => Some(Self {
                 path: path.into(),
+                no_music: std::env::var_os("SHUPPATSU_SOUND_WAV_NO_MUSIC").is_some(),
                 mixer: shuppatsu_audio::Mixer::new(
                     Arc::new(bank),
                     tables.code_volume.clone(),
@@ -524,8 +527,17 @@ impl Sound {
             r.extend(commands.iter().copied());
         }
         if let Some(w) = self.wav.as_mut() {
+            use shuppatsu_audio::mixer::Command as C;
             for &c in &commands {
-                w.mixer.apply(c);
+                let music = match c {
+                    C::Play(k) | C::Release(k) | C::SetPitch(k, _) | C::SetVolume(k, _) => {
+                        k > shuppatsu_audio::code::LAST_EFFECT_CODE
+                    }
+                    C::StopAll | C::Pause(_) => false,
+                };
+                if !(w.no_music && music) {
+                    w.mixer.apply(c);
+                }
             }
         }
         let Some(out) = self.out.as_mut() else {
