@@ -296,6 +296,7 @@ pub(crate) mod tests {
             save_file: None,
             global_tick: None,
             shot: None,
+            record: None,
             speedometer: None,
             variant: false,
             ending: None,

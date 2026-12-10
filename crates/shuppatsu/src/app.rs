@@ -692,6 +692,7 @@ impl App {
             save_file: None,
             global_tick: None,
             shot: None,
+            record: None,
             speedometer: None,
             variant: chosen.variant,
             ending: None,

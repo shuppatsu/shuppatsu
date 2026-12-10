@@ -93,6 +93,9 @@ pub struct PlayOptions {
     pub global_tick: Option<u32>,
     /// Headless: run this many play ticks, render one frame with the HUD to a PPM and exit.
     pub shot: Option<(u64, std::path::PathBuf)>,
+    /// With `shot`: also render every play tick of a range to its own PPM
+    /// ([`crate::shot::Recording`]), for videos.
+    pub record: Option<crate::shot::Recording>,
     /// Overrides the save's speedometer option (0 none, 1 analog, 2 digital).
     pub speedometer: Option<u8>,
     /// Select stage 20: route 10 with `0x48ddf0 = 1`, whose clear mark is the 21st byte.
@@ -491,12 +494,21 @@ pub fn run(mut opts: PlayOptions) -> Result<()> {
         eprintln!("stage {} has no stage intro", app.opts.stage);
     }
     if let Some((ticks, out)) = app.opts.shot.clone() {
+        let mut record = app.opts.record.take();
         while app.ticks < ticks && !app.leave {
             app.tick()?;
             // Debug aid `SHUPPATSU_SPRITES_SEEN`.
             crate::shot::record_seen(&app.layer, &app.bank, app.ticks);
+            if let Some(r) = record.as_mut().filter(|r| r.wants(app.ticks)) {
+                let path = r.frame(app.ticks, app.drive.rules().clock)?;
+                app.shot(&path)?;
+            }
         }
         crate::shot::write_seen()?;
+        // A headless run writes replays only to a file it was given (`--replays`).
+        if app.opts.replays_file.is_some() {
+            app.save.write_replays();
+        }
         app.shot(&out)?;
         eprintln!("wrote {} at play tick {}", out.display(), app.ticks);
         return Ok(());
@@ -2611,6 +2623,7 @@ mod tests {
             save_file: None,
             global_tick: None,
             shot: None,
+            record: None,
             speedometer: None,
             variant: false,
             ending: None,

@@ -77,6 +77,7 @@ usage: shuppatsu [options] [--joystick-dat <file>] [--combo <file>] [--mute]
                      [--joystick-dat <file>] [--combo <file>]
                      [--inputs <script>] [--shot <ticks>:<file.ppm>] [--speedometer <0|1|2>]
                      [--save <eeprom.dat>] [--global-tick <n>] [--replay] [--replays <REPLAY.DAT>]
+                     [--record <from>-<to>:<dir>]  (with --shot: every tick of the range as a PPM)
        shuppatsu view <route.com> [options]
        shuppatsu shot <route.com> --at <metres> --out <file.ppm> [options]
        shuppatsu pad <monitor|calibrate|learn> [--mode <4..6>] [--joystick-dat <file>] [--combo <file>]
@@ -257,6 +258,7 @@ fn parse_play_args() -> Result<play::PlayOptions> {
         save_file: None,
         global_tick: None,
         shot: None,
+        record: None,
         speedometer: None,
         variant: false,
         ending: None,
@@ -300,6 +302,10 @@ fn parse_play_args() -> Result<play::PlayOptions> {
                 let (t, f) = s.split_once(':').context("--shot needs TICKS:FILE")?;
                 opts.shot = Some((t.parse()?, f.into()));
             }
+            "--record" => {
+                let s = value("FROM-TO:DIR")?;
+                opts.record = Some(shot::Recording::parse(&s)?);
+            }
             "--size" => {
                 let s = value("WxH")?;
                 let (w, h) = s.split_once('x').context("--size needs WxH")?;
@@ -307,6 +313,9 @@ fn parse_play_args() -> Result<play::PlayOptions> {
             }
             other => bail!("unknown option {other}\n\n{USAGE}"),
         }
+    }
+    if opts.record.is_some() && opts.shot.is_none() {
+        bail!("--record needs --shot (the headless run and its last tick)");
     }
     opts.locale.fit_height(opts.size.1);
     shot::set_ui_scaling(opts.locale.ui_scaling);

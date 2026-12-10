@@ -376,3 +376,72 @@ mod tests {
         assert_eq!(lines.len(), 5);
     }
 }
+
+/// `--record <from>-<to>:<dir>`: every play tick of `from..=to` rendered like a shot to
+/// `<dir>/<tick>.ppm`, with `<dir>/frames.csv` giving each frame's stage clock (0x8570b0), the
+/// column a trace of the original is lined up on (scripts/showcase/).
+#[derive(Debug)]
+pub struct Recording {
+    from: u64,
+    to: u64,
+    dir: std::path::PathBuf,
+    index: Option<std::io::BufWriter<std::fs::File>>,
+}
+
+impl Recording {
+    pub fn parse(s: &str) -> Result<Self> {
+        let (range, dir) = s.split_once(':').context("--record needs FROM-TO:DIR")?;
+        let (from, to) = range
+            .split_once('-')
+            .context("--record needs FROM-TO:DIR")?;
+        let (from, to) = (from.parse()?, to.parse()?);
+        anyhow::ensure!(from <= to, "--record: {from} is after {to}");
+        Ok(Self {
+            from,
+            to,
+            dir: dir.into(),
+            index: None,
+        })
+    }
+
+    /// Whether play tick `tick` is recorded.
+    pub fn wants(&self, tick: u64) -> bool {
+        (self.from..=self.to).contains(&tick)
+    }
+
+    /// Where the frame of `tick` goes.
+    pub fn frame_path(&self, tick: u64) -> std::path::PathBuf {
+        self.dir.join(format!("{tick:06}.ppm"))
+    }
+
+    /// Adds the frame of `tick` to the index (created with the folder on the first frame) and
+    /// returns where to write it.
+    pub fn frame(&mut self, tick: u64, stage_clock: i32) -> Result<std::path::PathBuf> {
+        use std::io::Write as _;
+        if self.index.is_none() {
+            std::fs::create_dir_all(&self.dir)?;
+            let mut w =
+                std::io::BufWriter::new(std::fs::File::create(self.dir.join("frames.csv"))?);
+            writeln!(w, "tick,stage_clock")?;
+            self.index = Some(w);
+        }
+        let w = self.index.as_mut().expect("just opened");
+        writeln!(w, "{tick},{stage_clock}")?;
+        w.flush()?;
+        Ok(self.frame_path(tick))
+    }
+}
+
+#[cfg(test)]
+mod recording_tests {
+    use super::Recording;
+
+    #[test]
+    fn parses_a_range_and_names_frames() {
+        let r = Recording::parse("10-12:out/rec").unwrap();
+        assert!(!r.wants(9) && r.wants(10) && r.wants(12) && !r.wants(13));
+        assert_eq!(r.frame_path(11), std::path::Path::new("out/rec/000011.ppm"));
+        assert!(Recording::parse("12-10:x").is_err());
+        assert!(Recording::parse("10:x").is_err());
+    }
+}
