@@ -377,13 +377,16 @@ mod tests {
     }
 }
 
-/// `--record <from>-<to>:<dir>`: every play tick of `from..=to` rendered like a shot to
-/// `<dir>/<tick>.ppm`, with `<dir>/frames.csv` giving each frame's stage clock (0x8570b0), the
-/// column a trace of the original is lined up on (scripts/showcase/).
+/// `--record <from>-<to>[/<n>]:<dir>`: every play tick of `from..=to` rendered like a shot to
+/// `<dir>/<tick>.ppm`, with `<dir>/frames.csv` giving each tick's stage clock (0x8570b0), the
+/// column a trace of the original is lined up on (scripts/showcase/). With `n` > 1, each tick
+/// after the first is `n` frames, `<tick>-<k>.ppm` for k = 1..=n, the k-th at k/n of the way
+/// from the previous tick (`interpolate`; k = n is the tick itself): 60 fps for n = 2.
 #[derive(Debug)]
 pub struct Recording {
     from: u64,
     to: u64,
+    per_tick: u32,
     dir: std::path::PathBuf,
     index: Option<std::io::BufWriter<std::fs::File>>,
 }
@@ -391,14 +394,23 @@ pub struct Recording {
 impl Recording {
     pub fn parse(s: &str) -> Result<Self> {
         let (range, dir) = s.split_once(':').context("--record needs FROM-TO:DIR")?;
+        let (range, per_tick) = match range.split_once('/') {
+            Some((r, n)) => (r, n.parse()?),
+            None => (range, 1),
+        };
         let (from, to) = range
             .split_once('-')
             .context("--record needs FROM-TO:DIR")?;
         let (from, to) = (from.parse()?, to.parse()?);
         anyhow::ensure!(from <= to, "--record: {from} is after {to}");
+        anyhow::ensure!(
+            (1..=8).contains(&per_tick),
+            "--record: 1 to 8 frames a tick"
+        );
         Ok(Self {
             from,
             to,
+            per_tick,
             dir: dir.into(),
             index: None,
         })
@@ -409,13 +421,30 @@ impl Recording {
         (self.from..=self.to).contains(&tick)
     }
 
-    /// Where the frame of `tick` goes.
-    pub fn frame_path(&self, tick: u64) -> std::path::PathBuf {
-        self.dir.join(format!("{tick:06}.ppm"))
+    /// Where frame `k` of `tick` goes (k = n: the tick itself; k < n: the frames before it).
+    pub fn frame_path(&self, tick: u64, k: u32) -> std::path::PathBuf {
+        if self.per_tick == 1 {
+            self.dir.join(format!("{tick:06}.ppm"))
+        } else {
+            self.dir.join(format!("{tick:06}-{k}.ppm"))
+        }
     }
 
-    /// Adds the frame of `tick` to the index (created with the folder on the first frame) and
-    /// returns where to write it.
+    /// The frames between the previous tick and `tick` (none for the first tick, or at one
+    /// frame a tick): their paths and how far along they are.
+    pub fn between(&mut self, tick: u64) -> Result<Vec<(std::path::PathBuf, f32)>> {
+        if tick == self.from || self.per_tick == 1 {
+            return Ok(Vec::new());
+        }
+        std::fs::create_dir_all(&self.dir)?;
+        let n = self.per_tick;
+        Ok((1..n)
+            .map(|k| (self.frame_path(tick, k), k as f32 / n as f32))
+            .collect())
+    }
+
+    /// Adds `tick` to the index (created with the folder on the first frame) and returns where
+    /// its frame goes.
     pub fn frame(&mut self, tick: u64, stage_clock: i32) -> Result<std::path::PathBuf> {
         use std::io::Write as _;
         if self.index.is_none() {
@@ -428,7 +457,7 @@ impl Recording {
         let w = self.index.as_mut().expect("just opened");
         writeln!(w, "{tick},{stage_clock}")?;
         w.flush()?;
-        Ok(self.frame_path(tick))
+        Ok(self.frame_path(tick, self.per_tick))
     }
 }
 
@@ -440,8 +469,25 @@ mod recording_tests {
     fn parses_a_range_and_names_frames() {
         let r = Recording::parse("10-12:out/rec").unwrap();
         assert!(!r.wants(9) && r.wants(10) && r.wants(12) && !r.wants(13));
-        assert_eq!(r.frame_path(11), std::path::Path::new("out/rec/000011.ppm"));
+        assert_eq!(
+            r.frame_path(11, 1),
+            std::path::Path::new("out/rec/000011.ppm")
+        );
         assert!(Recording::parse("12-10:x").is_err());
         assert!(Recording::parse("10:x").is_err());
+        assert!(Recording::parse("10-12/0:x").is_err());
+    }
+
+    #[test]
+    fn two_frames_a_tick_after_the_first() {
+        let dir = std::env::temp_dir().join(format!("shuppatsu-rec-{}", std::process::id()));
+        let mut r = Recording::parse(&format!("10-12/2:{}", dir.display())).unwrap();
+        assert!(r.between(10).unwrap().is_empty());
+        assert_eq!(r.frame(10, 7).unwrap(), dir.join("000010-2.ppm"));
+        assert_eq!(
+            r.between(11).unwrap(),
+            vec![(dir.join("000011-1.ppm"), 0.5)]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

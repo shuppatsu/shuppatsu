@@ -500,8 +500,12 @@ pub fn run(mut opts: PlayOptions) -> Result<()> {
             // Debug aid `SHUPPATSU_SPRITES_SEEN`.
             crate::shot::record_seen(&app.layer, &app.bank, app.ticks);
             if let Some(r) = record.as_mut().filter(|r| r.wants(app.ticks)) {
+                // Frames between the previous tick and this one first (not before the first).
+                for (path, alpha) in r.between(app.ticks)? {
+                    app.shot_between(&path, alpha)?;
+                }
                 let path = r.frame(app.ticks, app.drive.rules().clock)?;
-                app.shot(&path)?;
+                app.shot_between(&path, 1.0)?;
             }
         }
         crate::shot::write_seen()?;
@@ -905,6 +909,29 @@ impl Play {
 
     /// Renders the current frame (cab view and HUD) to a PPM, headless.
     pub fn shot(&self, out: &std::path::Path) -> Result<()> {
+        self.shot_at(out, self.drive.pos(), 1.0)
+    }
+
+    /// [`Play::shot`] at `alpha` of the way from the previous tick to the last one, as a
+    /// window's frame between ticks shows it with `interpolate` (camera along the track, AI
+    /// trains, speedometer needle, wiper and snow scroll); without `interpolate`, or across a
+    /// segment change, the last tick as [`Play::shot`]. For `--record` at more than 30 fps.
+    pub fn shot_between(&mut self, out: &std::path::Path, alpha: f32) -> Result<()> {
+        let smooth = self.opts.settings.interpolate && self.interpolate && !self.flow.paused();
+        if !smooth {
+            return self.shot(out);
+        }
+        let (prev, cur) = (units(self.drive.prev_pos()), units(self.drive.pos()));
+        let pos = track_pos(prev + (cur - prev) * alpha);
+        self.scene.traffic = self.drive.traffic_poses(alpha);
+        if self.world == WorldView::Cab && self.needle.frame(alpha, &mut self.layer) {
+            self.canvas.compose(&self.layer, &self.bank, None);
+        }
+        self.shot_at(out, pos, alpha)
+    }
+
+    /// [`Play::shot`] with the cab camera at `pos` and the effects at `fx_alpha`.
+    fn shot_at(&self, out: &std::path::Path, pos: TrackPos, fx_alpha: f32) -> Result<()> {
         if self.drive.bonus().is_some()
             || self.opening.is_some()
             || self.drive.rules().obstacle_view().is_some()
@@ -967,13 +994,18 @@ impl Play {
             band_aspect,
             &mut effects,
         );
-        self.weather
-            .compose(&self.scene, &self.drive, band_aspect, 1.0, &mut effects);
+        self.weather.compose(
+            &self.scene,
+            &self.drive,
+            band_aspect,
+            fx_alpha,
+            &mut effects,
+        );
         Self::ending_masks(self.ending.as_ref(), &mut effects);
         let fog = fog && self.weather.fog();
         let render = |hud: Option<crate::shot::Canvas<'_>>, path: &std::path::Path| {
             crate::shot::render_to_ppm(
-                Some((&self.scene, self.drive.pos())),
+                Some((&self.scene, pos)),
                 self.opts.size,
                 |r| {
                     r.texture_filtering = texture_filtering;

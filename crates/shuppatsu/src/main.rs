@@ -77,7 +77,7 @@ usage: shuppatsu [options] [--joystick-dat <file>] [--combo <file>] [--mute]
                      [--joystick-dat <file>] [--combo <file>]
                      [--inputs <script>] [--shot <ticks>:<file.ppm>] [--speedometer <0|1|2>]
                      [--save <eeprom.dat>] [--global-tick <n>] [--replay] [--replays <REPLAY.DAT>]
-                     [--record <from>-<to>:<dir>]  (with --shot: every tick of the range as a PPM)
+                     [--record <from>-<to>[/<frames a tick>]:<dir>]  (with --shot: the range as PPMs)
        shuppatsu view <route.com> [options]
        shuppatsu shot <route.com> --at <metres> --out <file.ppm> [options]
        shuppatsu pad <monitor|calibrate|learn> [--mode <4..6>] [--joystick-dat <file>] [--combo <file>]

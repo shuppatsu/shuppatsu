@@ -261,34 +261,43 @@ stdio), use `wine start /wait /unix "$PWD/shuppatsu.exe" …` with `WINEPREFIX=$
 ## Showcase video
 
 `scripts/showcase/make.sh` (inside `nix develop`) builds `out/showcase/shuppatsu-showcase.mp4`,
-a 45-second 1920×1080 video: a title card, three side-by-side segments and an end card. It is
-made from scratch each time, so running it again after changes shows the port as it is then.
-The video shows game data, so it stays in `out/` and is never committed.
+a 45-second video at 3840×2160 and 60 frames a second: a title card, the three scenes of the
+README's screenshots side by side, and an end card. It is made from scratch each time, so
+running it again after changes shows the port as it is then. The video shows game data, so it
+stays in `out/` and is never committed.
 
-| Segment | Left | Right |
+Each scene is driven like the screenshots (power notch 5 from tick 200; play ticks 2820–3179,
+around the screenshots' tick 3000):
+
+| Scene | Left | Right |
 |---|---|---|
-| The same game | the original under Wine | the port, every setting at the original's value |
-| Widescreen and English | the original | the port at 16:9, `hud_layout = "enhanced"`, English |
-| Sharper 3D and HUD | the port, original settings | `msaa 8`, `anisotropic 16`, `ground_detiling`, `ground_variation`, `hud_upscale`, no fog |
+| Stage 15, Tōkaidō Line near Amagasaki | the original under Wine | the port, every setting at the original's value |
+| Stage 9, Hokuhoku Line at 131 km/h | the original | the port at 16:9, enhanced HUD, English, interpolated |
+| Stage 18, Akita Shinkansen in snow | the port, original settings | the screenshots' settings (MSAA, anisotropic, far view, upscaled HUD), interpolated |
+
+A side at the original's 30 frames a second (the original, and the port without
+`interpolate`) shows each frame twice. The interpolated sides have a real frame between ticks.
 
 How it is made:
 
-1. The engine's autopilot drives stage 1 at difficulty 0 and writes its inputs.
-2. `shuppatsu play --inputs … --replays …` plays them headless and writes the run as a
-   REPLAY.DAT.
-3. The port plays the replay back headless once per look. `--record <from>-<to>:<dir>`
-   renders every play tick of a range to a PPM and lists each frame's stage clock
-   (0x8570b0) in `frames.csv`.
-4. `scripts/showcase/original.sh` plays the same REPLAY.DAT in the original under Wine on its
+1. For the scenes with the original, the port drives the inputs headless and writes the run
+   as a REPLAY.DAT (`play --inputs … --replays … --keep-failed-replay`). Both sides play that
+   replay, so they show the same run, with the replay's "Auto" mark.
+2. The port renders every tick of the scene: `--record <from>-<to>[/<n>]:<dir>` writes each
+   play tick as a PPM, with `/2` also the frame halfway from the previous tick (as a window
+   shows it with `interpolate`), and lists each tick's stage clock (0x8570b0) in
+   `frames.csv`.
+3. `scripts/showcase/original.sh` plays the same REPLAY.DAT in the original under Wine on its
    own Xvfb, with the oracle hook logging `wall_us` (the host's clock) per row. ffmpeg
-   x11grab records the screen around the wanted clock ranges, naming each frame by its
-   capture time. `scripts/showcase/align.sh` then picks, for each of the port's frames, the
-   first capture after the trace row with the same stage clock. Both sides show the same tick.
-   The game's sound streams are muted for the whole run, and the game is stopped if one stays
-   audible. The prefix's `REPLAY.DAT` and `eeprom.dat` are put back afterwards.
-5. ffmpeg composes the segments, captions (font `assets/fonts/Mplus2-Medium.otf`) and cards
-   (logo `assets/logo/header-dark.svg`). The title card shows `git describe`.
+   x11grab records the screen around the wanted clock range, naming each frame by its capture
+   time. `scripts/showcase/align.sh` then picks, for each of the port's ticks, the first
+   capture after the trace row with the same stage clock. The game's sound streams are muted
+   for the whole run, and the game is stopped if one stays audible. The prefix's `REPLAY.DAT`
+   and `eeprom.dat` are put back afterwards.
+4. ffmpeg composes each scene at 60 fps with captions (font `assets/fonts/Mplus2-Medium.otf`),
+   and the cards (logo `assets/logo/header-dark.svg`, `git describe` on the title card).
 
-The capture of the original takes a few minutes. `--reuse-original` keeps the last capture
-when the replay and clock ranges are unchanged; the autopilot is deterministic, so they usually
-are. The work files in `out/showcase/work/` take about 4.5 GB.
+Each capture of the original takes a few minutes. `--reuse-original` keeps the last one for a
+scene when its replay and clock range are unchanged; the drive is deterministic, so they usually
+are. The port's frames (up to 6 GB a scene at 4K) are deleted once their scene is encoded; the
+video is about 230 MB.
