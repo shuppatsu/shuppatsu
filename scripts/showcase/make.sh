@@ -16,8 +16,8 @@
 # Every drive is the README screenshots' (docs/recomplauncher-listing.md, "Screenshots"): power
 # notch 5 from tick 200, difficulty 1.
 #   opener  full screen, the port with the screenshots' settings at 60 fps, the title over the
-#           first shot: stage 11 at sunset, stage 13 beside a Shinkansen, stage 14 over a truss
-#           bridge
+#           first shot: stage 11 at sunset, stage 13 at speed through the city, stage 14 over a
+#           truss bridge into the city
 #   same    stage 15, Tōkaidō Line near Amagasaki: the original beside the port with every
 #           setting at the original's value, both at the original's 640x480 and 30 frames a
 #           second, enlarged the same way
@@ -174,7 +174,7 @@ pair() {
     f+="[y]$(text "$head" '(w-text_w)/2' 170 104),$(text "$lc" "48+(1584-text_w)/2" 1614 64),"
     f+="$(text "$rc" "1680+(2112-text_w)/2" 1614 64)[t];"
   fi
-  f+="[t][3:v]overlay=W-w-64:H-h-48,format=yuv420p,$(hold)[v];[2:a]apad[a]"
+  f+="[t][3:v]overlay=W-w-64:H-h,format=yuv420p,$(hold)[v];[2:a]apad[a]"
   # shellcheck disable=SC2046 # sound() gives separate options
   ffmpeg -framerate "$lr" -pattern_type glob -i "$work/$l/*.ppm" \
     -framerate "$rr" -pattern_type glob -i "$work/$r/*.ppm" \
@@ -183,10 +183,11 @@ pair() {
 }
 
 nix shell nixpkgs#librsvg -c rsvg-convert -w 1920 assets/logo/header-dark.svg -o "$work/logo.png"
-nix shell nixpkgs#librsvg -c rsvg-convert -w 560 assets/logo/header-dark.svg -o "$work/logo-small.png"
+# The station-board logo in the scenes' corner: a standing sign, its posts on the frame's bottom.
+nix shell nixpkgs#librsvg -c rsvg-convert -w 720 assets/logo/header-dark.svg -o "$work/logo-small.png"
 
 echo "== opener"
-opener_shots=("11 450-599" "13 450-599" "14 1850-1999")
+opener_shots=("11 450-599" "13 1100-1249" "14 1910-2059")
 i=0
 for shot in "${opener_shots[@]}"; do
   read -r stage range <<<"$shot"
@@ -251,7 +252,7 @@ for i in "${!right[@]}"; do
   f+="$(text "${right[$i]}" '3360+(480-text_w)/2' $((920 + 72 * i)) 50),"
 done
 f=${f%,}"[t];"
-f+="[2:v]scale=400:-1[lg];[t][lg]overlay=W-w-40:H-h-48,format=yuv420p,$(hold)[v];[3:a]apad[a]"
+f+="[2:v]scale=440:-1[lg];[t][lg]overlay=W-w-20:H-h,format=yuv420p,$(hold)[v];[3:a]apad[a]"
 # shellcheck disable=SC2046
 ffmpeg -framerate 30 -pattern_type glob -i "$work/look-orig-aligned/*.ppm" \
   -framerate 30 -pattern_type glob -i "$work/look-after/*.ppm" -i "$work/logo-small.png" \
