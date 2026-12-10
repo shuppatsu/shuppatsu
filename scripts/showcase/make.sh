@@ -116,7 +116,8 @@ bg=0x14181f
 seconds=$(((${range#*-} - ${range%-*} + 1) / 30))
 # The scene's sound: from the end of the tick before its first (1/30 s a tick in the WAV).
 audio_start=$(awk -v t="${range%-*}" 'BEGIN { printf "%.4f", (t - 1) / 30 }')
-audio=(-c:a aac -b:a 192k -ar 48000 -ac 2)
+# Parts keep plain PCM, so the final encode makes one AAC stream with no gaps at the joins.
+audio=(-c:a pcm_s16le -ar 48000 -ac 2)
 # fit <W> <H> <how>: scale filter to a panel; pixel = the original's 640x480 (3x whole pixels,
 # then area-averaged), else the port's frames (rendered at the panel's size already).
 fit() {
@@ -143,13 +144,14 @@ pair() {
     f+="[y]$(text "$head" '(w-text_w)/2' 240 112),$(text "$lc" "160+(1440-text_w)/2" 1676 66),"
     f+="$(text "$rc" "1760+(1920-text_w)/2" 1676 66)[t];"
   fi
-  f+="[t][3:v]overlay=W-w-64:H-h-48,format=yuv420p[v];"
-  f+="[2:a]afade=t=in:d=0.3,afade=t=out:st=$((seconds - 1)).7:d=0.3[a]"
+  # Exactly $seconds long: the last frame held if a 60 fps side ends one frame short.
+  f+="[t][3:v]overlay=W-w-64:H-h-48,format=yuv420p,tpad=stop_mode=clone:stop_duration=1[v];"
+  f+="[2:a]afade=t=in:d=0.3,afade=t=out:st=$((seconds - 1)).7:d=0.3,apad[a]"
   ffmpeg -framerate "$lr" -pattern_type glob -i "$work/$l/*.ppm" \
     -framerate "$rr" -pattern_type glob -i "$work/$r/*.ppm" \
     -ss "$audio_start" -t "$seconds" -i "$work/$wav" -i "$work/logo-small.png" \
     -filter_complex "$f" -map '[v]' -map '[a]' -r 60 -c:v libx264 -crf 21 -preset medium \
-    "${audio[@]}" -shortest "$work/$o.mp4"
+    "${audio[@]}" -t "$seconds" "$work/$o.mkv"
 }
 nix shell nixpkgs#librsvg -c rsvg-convert -w 1920 assets/logo/header-dark.svg -o "$work/logo.png"
 nix shell nixpkgs#librsvg -c rsvg-convert -w 560 assets/logo/header-dark.svg -o "$work/logo-small.png"
@@ -187,7 +189,7 @@ card() {
     -f lavfi -i "anullsrc=r=48000:cl=stereo" \
     -filter_complex "[0:v][1:v]overlay=(W-w)/2:500,$*,fade=t=in:d=0.5,fade=t=out:st=$((s - 1)).5:d=0.5,format=yuv420p[v]" \
     -map '[v]' -map 2:a -r 60 -c:v libx264 -crf 21 -preset medium "${audio[@]}" -t "$s" \
-    "$work/$o.mp4"
+    "$work/$o.mkv"
 }
 version=$(git describe --tags --always --dirty)
 card 1-title 5 \
@@ -199,6 +201,7 @@ card 5-end 4 \
   "$(text 'Linux, Windows and (experimental) macOS' '(w-text_w)/2' 1380 64)" \
   "$(text 'An unofficial fan project, not affiliated with the publishers of the game.' '(w-text_w)/2' 1500 56)"
 
-printf "file '%s'\n" 1-title.mp4 2-same.mp4 3-wide.mp4 4-look.mp4 5-end.mp4 >"$work/parts.txt"
-ffmpeg -f concat -safe 0 -i "$work/parts.txt" -c copy "$out/shuppatsu-showcase.mp4"
+printf "file '%s'\n" 1-title.mkv 2-same.mkv 3-wide.mkv 4-look.mkv 5-end.mkv >"$work/parts.txt"
+ffmpeg -f concat -safe 0 -i "$work/parts.txt" -c:v copy -c:a aac -b:a 192k \
+  -movflags +faststart "$out/shuppatsu-showcase.mp4"
 echo "wrote $out/shuppatsu-showcase.mp4 ($version)"
