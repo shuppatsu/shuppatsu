@@ -104,12 +104,13 @@ record() {
 }
 
 # original <name> <stage> <group> <row> <ticks>: the original's side of a scene, aligned to a
-# small port recording started at global tick 0. Sets `gt` to the global tick the port must
-# start at to match the original.
+# port recording at 640x480 with the original's settings started at global tick 0 (align.sh
+# matches the pictures). Sets `gt` to the global tick the port must start at to match the
+# original; the final recordings of the scene show the same ticks.
 original() {
   local name=$1 stage=$2 group=$3 row=$4 range=$5
   local clocks key line
-  record "$name-probe" "$stage" "$range" 320x240 1 0 "${original_settings[@]}" >/dev/null
+  record "$name-probe" "$stage" "$range" 640x480 1 0 "${original_settings[@]}" >/dev/null
   clocks=$(awk -F, 'NR == 2 { a = $2 } END { print a "-" $2 }' "$work/$name-probe/frames.csv")
   key="$(sha256sum <"$work/go.hook" | cut -d' ' -f1):$stage:$clocks"
   if ((reuse)) && [[ -f $work/$name/key && $(cat "$work/$name/key") == "$key" ]]; then
@@ -215,7 +216,6 @@ range=2820-3179 # 12 s around the screenshots' tick 3000
 original same-orig 15 3 1 "$range"
 # At the original's own 640x480, enlarged as the original is: the same pixels side by side.
 record same-port 15 "$range" 640x480 1 "$gt" "${original_settings[@]}"
-scripts/showcase/align.sh "$work/same-orig" "$work/same-port" "$work/same-orig-aligned" >/dev/null
 pair 2-same "$range" same-orig-aligned 30 pixel same-port 30 pixel same-port.wav "The same game" \
   "The original (2000), under Wine" "Shuppatsu, every setting as in the original" 43
 rm -rf "${work:?}/same-port"
@@ -223,7 +223,6 @@ rm -rf "${work:?}/same-port"
 echo "== widescreen: Hokuhoku Line (stage 9)"
 original wide-orig 9 0 3 "$range"
 record wide-port 9 "$range" 2112x1188 2 "$gt" "${enhanced[@]}"
-scripts/showcase/align.sh "$work/wide-orig" "$work/wide-port" "$work/wide-orig-aligned" >/dev/null
 pair 3-wide "$range" wide-orig-aligned 30 pixel wide-port 60 port wide-port.wav \
   "Widescreen, English, 60 fps" "The original" \
   "Shuppatsu: 16:9, enhanced HUD, English, interpolated" wide
