@@ -225,3 +225,4 @@ cam_roll           0x84c118 f32
 pro_metres        0x8571f0 f32
 pro_flag          0x85723c i32
 dist_panel_on     0x856c70 i32
+wall_us            0        walltime # host system time of the row, µs since 1970 (screen recordings)

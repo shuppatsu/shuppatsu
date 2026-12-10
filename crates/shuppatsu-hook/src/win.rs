@@ -243,6 +243,8 @@ impl HookState {
                 row.push(',');
                 let value = if f.ty == schema::FieldType::FpuCw {
                     Some(fpu_control_word().to_le_bytes().to_vec())
+                } else if f.ty == schema::FieldType::WallTime {
+                    Some(wall_micros().to_le_bytes().to_vec())
                 } else {
                     match f.address {
                         Address::Global(va) => self.read(va, f.ty.size()),
@@ -577,4 +579,12 @@ unsafe extern "system" fn get_device_state_hook(this: *mut c_void, len: u32, dat
         }
         hr
     }
+}
+
+/// Microseconds since 1970 by the system clock (Wine: the host's real-time clock), for the
+/// `walltime` column; 0 if the clock is before 1970.
+fn wall_micros() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_micros() as u64)
 }

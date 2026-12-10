@@ -1,7 +1,9 @@
 //! Trace schema: which globals of the original exe are logged per tick.
 //!
 //! One field per line: `name address type`, e.g. `speed 0x857234 f32`. `#` starts a comment.
-//! Types: u8 i8 u16 i16 u32 i32 f32 f64, and `fpucw` (the x87 control word; address ignored).
+//! Types: u8 i8 u16 i16 u32 i32 f32 f64, `fpucw` (the x87 control word) and `walltime` (the
+//! host's system time when the row is written, in microseconds since 1970: lines a screen
+//! recording up with the rows); the address of these two is ignored.
 
 use std::fmt::Write as _;
 
@@ -17,6 +19,8 @@ pub enum FieldType {
     F64,
     /// Not memory: the x87 FPU control word of the game thread at log time (address ignored).
     FpuCw,
+    /// Not memory: the system time at log time, microseconds since 1970 (address ignored).
+    WallTime,
 }
 
 impl FieldType {
@@ -25,7 +29,7 @@ impl FieldType {
             Self::U8 | Self::I8 => 1,
             Self::U16 | Self::I16 => 2,
             Self::U32 | Self::I32 | Self::F32 => 4,
-            Self::F64 => 8,
+            Self::F64 | Self::WallTime => 8,
             Self::FpuCw => 2,
         }
     }
@@ -41,6 +45,7 @@ impl FieldType {
             "f32" => Self::F32,
             "f64" => Self::F64,
             "fpucw" => Self::FpuCw,
+            "walltime" => Self::WallTime,
             _ => return None,
         })
     }
@@ -60,6 +65,11 @@ impl FieldType {
                 let bits = u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
                 write!(out, "{}:{bits:08x}", f32::from_bits(bits))
             }
+            Self::WallTime => write!(
+                out,
+                "{}",
+                u64::from_le_bytes(b[..8].try_into().expect("8 bytes"))
+            ),
             Self::F64 => {
                 let bits = u64::from_le_bytes(b[..8].try_into().expect("8 bytes"));
                 write!(out, "{}:{bits:016x}", f64::from_bits(bits))
@@ -166,6 +176,11 @@ mod tests {
         let mut s = String::new();
         FieldType::F32.format(&1.5f32.to_le_bytes(), &mut s);
         assert_eq!(s, "1.5:3fc00000");
+        let w = parse("wall 0 walltime").unwrap();
+        assert_eq!(w[0].ty, FieldType::WallTime);
+        let mut s = String::new();
+        FieldType::WallTime.format(&1_796_736_704_000_123u64.to_le_bytes(), &mut s);
+        assert_eq!(s, "1796736704000123");
         assert!(parse("x 0x1").is_err());
         assert!(parse("x zz u8").is_err());
     }
