@@ -190,16 +190,22 @@ nix shell nixpkgs#librsvg -c rsvg-convert -w 1920 assets/logo/header-dark.svg -o
 nix shell nixpkgs#librsvg -c rsvg-convert -w 720 assets/logo/header-dark.svg -o "$work/logo-small.png"
 
 echo "== opener"
-opener_shots=("11 450-599" "13 1100-1249" "14 1970-2119")
+# Whole seconds each. The third starts in the station announcement's last phrase, just before
+# the signal call: speech runs on from tick 1518 to the Tsukamoto call at 1922, and a cut in
+# a gap would show a subtitle whose voice was cut off.
+opener_shots=("11 450-599" "13 1100-1249" "14 1850-2119")
+opener_len=0
 i=0
 for shot in "${opener_shots[@]}"; do
   read -r stage range <<<"$shot"
+  len=$(((${range#*-} - ${range%-*} + 1) / 30))
+  opener_len=$((opener_len + len))
   record "open$i" "$stage" "$range" 3840x2160 2 - "${enhanced[@]}"
   # shellcheck disable=SC2046
   ffmpeg -framerate 60 -pattern_type glob -i "$work/open$i/*.ppm" \
-    $(sound "${range%-*}" 5) -i "$work/open$i.wav" \
+    $(sound "${range%-*}" "$len") -i "$work/open$i.wav" \
     -filter_complex "[0:v]format=yuv420p,$(hold)[v];[1:a]apad[a]" -map '[v]' -map '[a]' \
-    "${part_codec[@]}" -t 5 "$work/open$i.mkv"
+    "${part_codec[@]}" -t "$len" "$work/open$i.mkv"
   rm -rf "${work:?}/open$i"
   i=$((i + 1))
 done
@@ -274,7 +280,7 @@ ffmpeg -f lavfi -i "color=c=$bg:s=3840x2160:r=60:d=8" -i "$work/logo.png" \
 echo "== joining"
 # Part lengths in seconds and the crossfade between parts.
 parts=(1-open 2-same 3-wide 4-look 5-end)
-lengths=(15 12 12 12 8)
+lengths=("$opener_len" 12 12 12 8)
 names=("Shuppatsu" "The same game" "Widescreen, English, 60 fps" "Farther, sharper 3D")
 xf=0.5
 inputs=() f="" at=0 vlast="[0:v]" alast="[0:a]"
