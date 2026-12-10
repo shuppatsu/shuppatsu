@@ -306,4 +306,5 @@ How it is made:
 
 Each capture of the original takes a few minutes. `--reuse-original` keeps the last one for a
 scene when its lever script and clock range are unchanged; the drives are deterministic, so they
-usually are. The port's 4K frames (up to 18 GB a part) are deleted once their part is encoded.
+usually are. The port's 4K frames are deleted once their part is encoded; the wipe needs about 36 GB of
+them at once (two 4K recordings of 719 frames).
