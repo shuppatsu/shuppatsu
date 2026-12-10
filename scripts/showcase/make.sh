@@ -16,8 +16,8 @@
 # Every drive is the README screenshots' (docs/recomplauncher-listing.md, "Screenshots"): power
 # notch 5 from tick 200, difficulty 1.
 #   opener  full screen, the port with the screenshots' settings at 60 fps, the title over the
-#           first shot, each shot's line and train in a caption: stage 11 at sunset, stage 13 at
-#           speed through the city, stage 14 from a signal call over a truss bridge into the city
+#           first shot: stage 11 at sunset, stage 13 at speed through the city, stage 14 from a
+#           signal call over a truss bridge into the city
 #   same    stage 15, Tōkaidō Line near Amagasaki: the original beside the port with every
 #           setting at the original's value, both at the original's 640x480 and 30 frames a
 #           second, enlarged the same way
@@ -164,12 +164,6 @@ sound() {
 }
 # Exactly <seconds> long, the last frame held if a 60 fps source ends one frame short.
 hold() { printf 'tpad=stop_mode=clone:stop_duration=1'; }
-# caption <text> <in> <out>: the text in a dark box at the bottom centre, clear of the HUD's
-# speedometer and distance, fading in from <in> s and out from <out> s.
-caption() {
-  local a="if(lt(t,$2),0,if(lt(t,$2+0.4),(t-$2)/0.4,if(lt(t,$3),1,if(lt(t,$3+0.5),($3+0.5-t)/0.5,0))))"
-  text "$1" '(w-text_w)/2' 1990 72 ":box=1:boxcolor=black@0.75:boxborderw=28:alpha='$a'"
-}
 
 # pair <out> <ticks> <left dir> <left fps> <left: pixel|port> <right dir> <right fps>
 #      <right: pixel|port> <wav> <heading> <left caption> <right caption> <layout>
@@ -207,8 +201,6 @@ echo "== opener"
 # the signal call: speech runs on from tick 1518 to the Tsukamoto call at 1922, and a cut in
 # a gap would show a subtitle whose voice was cut off.
 opener_shots=("11 450-599" "13 1100-1249" "14 1850-2119")
-opener_names=("Keihin-Tōhoku Line, 209 series" "Tōkaidō Line, 207 series"
-  "Tōkaidō Line, 221 series")
 opener_len=0
 i=0
 for shot in "${opener_shots[@]}"; do
@@ -216,14 +208,10 @@ for shot in "${opener_shots[@]}"; do
   len=$(((${range#*-} - ${range%-*} + 1) / 30))
   opener_len=$((opener_len + len))
   record "open$i" "$stage" "$range" 3840x2160 2 - "${enhanced[@]}"
-  # The line and train for 3.5 s from the shot's start (on the first, once the title is up).
-  cin=0.3
-  ((i == 0)) && cin=1.2
-  cout=$(awk -v c="$cin" 'BEGIN { print c + 3.5 }')
   # shellcheck disable=SC2046
   ffmpeg -framerate 60 -pattern_type glob -i "$work/open$i/*.ppm" \
     $(sound "${range%-*}" "$len") -i "$work/open$i.wav" \
-    -filter_complex "[0:v]$(caption "${opener_names[$i]}" "$cin" "$cout"),format=yuv420p,$(hold)[v];[1:a]apad[a]" \
+    -filter_complex "[0:v]format=yuv420p,$(hold)[v];[1:a]apad[a]" \
     -map '[v]' -map '[a]' "${part_codec[@]}" -t "$len" "$work/open$i.mkv"
   rm -rf "${work:?}/open$i"
   i=$((i + 1))
@@ -282,12 +270,12 @@ SHUPPATSU_SOUND_WAV=$work/menus.wav SHUPPATSU_SOUND_WAV_NO_MUSIC=1 "$bin" --lang
   --inputs "$work/menus.keys" --mute --size 2880x2160 --record "$range:$work/menus" \
   --shot "$((${range#*-} + 1))":"$work/menus-end.ppm" >"$work/menus.log" 2>&1
 f="[0:v]format=yuv420p[m];color=c=$bg:s=3840x2160:r=60[b];[b][m]overlay=480:0:shortest=1,"
-left=("Menus" "in English") right=("translated" "from the" "Japanese")
+left=("Menus" "in English") right=("translated" "from Japanese")
 for i in "${!left[@]}"; do
   f+="$(text "${left[$i]}" '(480-text_w)/2' $((1000 + 72 * i)) 50),"
 done
 for i in "${!right[@]}"; do
-  f+="$(text "${right[$i]}" '3360+(480-text_w)/2' $((960 + 72 * i)) 50),"
+  f+="$(text "${right[$i]}" '3360+(480-text_w)/2' $((1000 + 72 * i)) 50),"
 done
 f=${f%,}"[t];[2:v]scale=440:-1[lg];[t][lg]overlay=W-w-20:H-h,format=yuv420p,$(hold)[v];[1:a]apad[a]"
 # shellcheck disable=SC2046

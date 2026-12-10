@@ -272,7 +272,7 @@ docs/recomplauncher-listing.md, "Screenshots"):
 
 | Part | What |
 |---|---|
-| Opener (19 s) | the port alone, full screen with the screenshots' settings at 60 fps, each shot's line and train in a caption: stage 11 at sunset (the title over it, naming both discs it plays from), stage 13 at speed through the city, stage 14 from the signal call over a truss bridge into the city |
+| Opener (19 s) | the port alone, full screen with the screenshots' settings at 60 fps: stage 11 at sunset (the title over it, naming both discs it plays from), stage 13 at speed through the city, stage 14 from the signal call over a truss bridge into the city |
 | The same game (12 s) | stage 15: the original under Wine beside the port with every setting at the original's value (`voice_ducking` too), both rendered at 640×480 and 30 fps and enlarged the same way |
 | Widescreen and ultrawide (12 + 6 s) | stage 9: the original beside the port at 16:9, enhanced HUD, English, interpolated; then the same run on at 21:9, full width |
 | Menus in English (11 s) | the whole game from start-up (`shuppatsu --record`, app ticks): the main menu, the line select, the train select, at 4:3 with labels beside it. The menu music is left out (`SHUPPATSU_SOUND_WAV_NO_MUSIC`), so none of the video's sound is the game's music |
