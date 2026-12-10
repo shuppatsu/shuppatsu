@@ -695,6 +695,8 @@ impl Play {
                     sound = Some(crate::sound::Sound::silent(&exe)?);
                 }
                 if let Some(s) = sound.as_mut() {
+                    // A SHUPPATSU_SOUND_WAV capture mixes as the settings say.
+                    s.set_mix(crate::sound::MixSettings::new(&opts.locale, &opts.settings));
                     s.begin_stage(&exe, &drive)?;
                 }
                 Ok((flow, ui, pad_words, subtitles, record))

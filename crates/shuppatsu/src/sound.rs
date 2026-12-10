@@ -238,6 +238,9 @@ impl Sound {
         if let Some(out) = self.out.as_mut() {
             out.set_config(mix.apply(out.config()));
         }
+        if let Some(w) = self.wav.as_mut() {
+            w.mixer.set_config(mix.apply(w.mixer.config()));
+        }
     }
 
     /// The options' Sound value: the PC's オン (0) / オフ (1) switch the sound on or off;
