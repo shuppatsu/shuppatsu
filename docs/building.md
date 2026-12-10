@@ -277,6 +277,14 @@ around the screenshots' tick 3000):
 
 A side at the original's 30 frames a second (the original, and the port without
 `interpolate`) shows each frame twice. The interpolated sides have a real frame between ticks.
+The original's 640×480 frames are enlarged 3× with whole pixels, then area-averaged to their
+panel, so its pixels stay square and sharp-edged. The scenes carry the station-board logo in
+the bottom right.
+
+The sound is the port's: the original runs muted. Its sound commands match the original's in
+the oracle traces (docs/re/audio-text.md §10). `SHUPPATSU_SOUND_WAV=<file>` makes a headless
+run mix its silent sound system into a 48 kHz WAV, 1/30 s per tick so it keeps time with the
+recorded frames; each scene takes the part of the WAV that matches its ticks.
 
 How it is made:
 
@@ -295,7 +303,8 @@ How it is made:
    for the whole run, and the game is stopped if one stays audible. The prefix's `REPLAY.DAT`
    and `eeprom.dat` are put back afterwards.
 4. ffmpeg composes each scene at 60 fps with captions (font `assets/fonts/Mplus2-Medium.otf`),
-   and the cards (logo `assets/logo/header-dark.svg`, `git describe` on the title card).
+   the logo and the sound (AAC), and the cards (logo `assets/logo/header-dark.svg`,
+   `git describe` on the title card, silence).
 
 Each capture of the original takes a few minutes. `--reuse-original` keeps the last one for a
 scene when its replay and clock range are unchanged; the drive is deterministic, so they usually

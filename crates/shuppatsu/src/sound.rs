@@ -52,6 +52,8 @@ pub struct Sound {
     /// [`Sound::flush`] is sending commands between two ticks: the sequencer's step
     /// ([`Sound::frame`]) or [`Sound::request_between_ticks`].
     sequencer_flush: bool,
+    /// Debug aid `SHUPPATSU_SOUND_WAV` (silent sound systems only).
+    wav: Option<WavCapture>,
 }
 
 /// The commands sent since the last [`Sound::log_tick`], and the file they go to.
@@ -77,9 +79,75 @@ impl CommandLog {
     }
 }
 
-/// Whether `SHUPPATSU_SOUND_LOG` asks for a command log (a silent sound system runs for it).
+/// Whether `SHUPPATSU_SOUND_LOG` or `SHUPPATSU_SOUND_WAV` asks for a command log or a
+/// recording (a silent sound system runs for them).
 pub fn log_requested() -> bool {
     std::env::var_os("SHUPPATSU_SOUND_LOG").is_some()
+        || std::env::var_os("SHUPPATSU_SOUND_WAV").is_some()
+}
+
+/// Debug aid `SHUPPATSU_SOUND_WAV=<file>`: the silent sound system's commands mixed as a device
+/// mixes them (the default mix settings), 1/30 s of samples per tick so the sound keeps time
+/// with frames recorded one a tick (`play --record`, scripts/showcase/), written as a 48 kHz
+/// stereo WAV when the sound system goes.
+struct WavCapture {
+    path: std::path::PathBuf,
+    mixer: shuppatsu_audio::Mixer,
+    pcm: Vec<u8>,
+    ticks: u64,
+    rendered: u64,
+    buf: Vec<f32>,
+}
+
+impl WavCapture {
+    const RATE: u32 = 48_000;
+
+    fn from_env(tables: &SoundTables) -> Option<Self> {
+        let path = std::env::var_os("SHUPPATSU_SOUND_WAV")?;
+        let bank =
+            crate::scene::GameData::from_env().and_then(|d| Ok(SoundBank::load(d.data_dir())?));
+        match bank {
+            Ok(bank) => Some(Self {
+                path: path.into(),
+                mixer: shuppatsu_audio::Mixer::new(
+                    Arc::new(bank),
+                    tables.code_volume.clone(),
+                    Self::RATE,
+                    MixerConfig::default(),
+                ),
+                pcm: Vec::new(),
+                ticks: 0,
+                rendered: 0,
+                buf: Vec::new(),
+            }),
+            Err(e) => {
+                eprintln!("SHUPPATSU_SOUND_WAV: {e}");
+                None
+            }
+        }
+    }
+
+    /// The samples up to the end of one more tick.
+    fn tick(&mut self) {
+        self.ticks += 1;
+        let target = self.ticks * u64::from(Self::RATE) / 30;
+        self.buf.resize(2 * (target - self.rendered) as usize, 0.0);
+        self.rendered = target;
+        self.mixer.render(&mut self.buf);
+        for s in &self.buf {
+            let v = (s.clamp(-1.0, 1.0) * 32767.0) as i16;
+            self.pcm.extend_from_slice(&v.to_le_bytes());
+        }
+    }
+}
+
+impl Drop for WavCapture {
+    fn drop(&mut self) {
+        let wav = shuppatsu_formats::audio::wav(&self.pcm, Self::RATE, 2, 16);
+        if let Err(e) = std::fs::write(&self.path, wav) {
+            eprintln!("SHUPPATSU_SOUND_WAV: {e}");
+        }
+    }
 }
 
 /// The port settings that shape the mix: `master_volume`, `audio_resampler`, `smooth_volume`
@@ -140,6 +208,7 @@ impl Sound {
             log: CommandLog::from_env(),
             recorded: None,
             sequencer_flush: false,
+            wav: None,
         }))
     }
 
@@ -147,6 +216,7 @@ impl Sound {
     /// subtitles ([`Sound::set_voice_log`]).
     pub fn silent(exe: &Exe<'_>) -> Result<Self> {
         let tables = Arc::new(SoundTables::from_exe(exe)?);
+        let wav = WavCapture::from_env(&tables);
         Ok(Self {
             out: None,
             voice_log: false,
@@ -159,6 +229,7 @@ impl Sound {
             log: CommandLog::from_env(),
             recorded: None,
             sequencer_flush: false,
+            wav,
         })
     }
 
@@ -397,6 +468,9 @@ impl Sound {
         use shuppatsu_audio::mixer::Command as C;
         use std::fmt::Write as _;
         use std::io::Write as _;
+        if let Some(w) = self.wav.as_mut() {
+            w.tick();
+        }
         let Some(log) = self.log.as_mut() else {
             return;
         };
@@ -442,6 +516,11 @@ impl Sound {
         }
         if let Some(r) = self.recorded.as_mut() {
             r.extend(commands.iter().copied());
+        }
+        if let Some(w) = self.wav.as_mut() {
+            for &c in &commands {
+                w.mixer.apply(c);
+            }
         }
         let Some(out) = self.out.as_mut() else {
             return;
