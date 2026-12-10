@@ -187,7 +187,7 @@ nix shell nixpkgs#librsvg -c rsvg-convert -w 1920 assets/logo/header-dark.svg -o
 nix shell nixpkgs#librsvg -c rsvg-convert -w 720 assets/logo/header-dark.svg -o "$work/logo-small.png"
 
 echo "== opener"
-opener_shots=("11 450-599" "13 1100-1249" "14 1910-2059")
+opener_shots=("11 450-599" "13 1100-1249" "14 1970-2119")
 i=0
 for shot in "${opener_shots[@]}"; do
   read -r stage range <<<"$shot"
