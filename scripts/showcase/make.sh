@@ -242,9 +242,15 @@ f+="[m0][m1]overlay=x='$wipe_x':y=0:shortest=1,format=gray[mask];"
 f+="[after][mask]alphamerge[am];[before][am]overlay=0:0:shortest=1[w];"
 f+="color=c=white:s=6x2160:r=60[bar];[w][bar]overlay=x='$wipe_x-3':y=0:shortest=1[p];"
 f+="color=c=$bg:s=3840x2160:r=60[b];[b][p]overlay=480:0:shortest=1,"
-# The labels below the HUD band (the top 23.5 % of the view, hud.md §6.5).
-f+="$(text 'The original (2000), scaled up' 528 580 64 ':box=1:boxcolor=black@0.55:boxborderw=24'),"
-f+="$(text 'Shuppatsu: far view, MSAA 8x, anisotropic 16x' '3312-text_w' 580 64 ':box=1:boxcolor=black@0.55:boxborderw=24')[t];"
+# The labels in the bars beside the picture, clear of the game's captions.
+left=("The original" "(2000)," "scaled up") right=("Shuppatsu" "far view" "MSAA 8x" "anisotropic 16x")
+for i in "${!left[@]}"; do
+  f+="$(text "${left[$i]}" '(480-text_w)/2' $((960 + 72 * i)) 50),"
+done
+for i in "${!right[@]}"; do
+  f+="$(text "${right[$i]}" '3360+(480-text_w)/2' $((920 + 72 * i)) 50),"
+done
+f=${f%,}"[t];"
 f+="[2:v]scale=400:-1[lg];[t][lg]overlay=W-w-40:H-h-48,format=yuv420p,$(hold)[v];[3:a]apad[a]"
 # shellcheck disable=SC2046
 ffmpeg -framerate 30 -pattern_type glob -i "$work/look-orig-aligned/*.ppm" \
