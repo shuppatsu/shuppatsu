@@ -647,13 +647,27 @@ impl Mixer {
     /// Mixes into interleaved stereo `out` (`out.len()` must be even; a trailing odd sample is
     /// left untouched).
     pub fn render(&mut self, out: &mut [f32]) {
+        self.render_into(out, None);
+    }
+
+    /// As [`Mixer::render`], but the voices whose code `split` marks go to `split_out` (the
+    /// same length as `out`) instead of `out`; the music stream stays in `out`. Both get the
+    /// master volume and the clipping on their own, so `out + split_out` is the whole mix
+    /// wherever neither clips. For stems of a recording (the showcase video's speech).
+    pub fn render_split(&mut self, out: &mut [f32], split_out: &mut [f32], split: &[bool]) {
+        assert_eq!(out.len(), split_out.len());
+        self.render_into(out, Some((split_out, split)));
+    }
+
+    fn render_into(&mut self, out: &mut [f32], mut split: Option<(&mut [f32], &[bool])>) {
         let bank = Arc::clone(&self.bank);
         let interp = self.config.interpolation;
         let kernel = (interp == Interpolation::Sinc).then(sinc::kernel);
         let source = self.stream.as_ref().map(|s| Arc::clone(&s.source));
         let mut stream_state = source.as_ref().map(|s| s.lock());
-        for frame in out.as_chunks_mut::<2>().0 {
+        for (i, frame) in out.as_chunks_mut::<2>().0.iter_mut().enumerate() {
             let (mut l, mut r) = (0.0f32, 0.0f32);
+            let (mut sl, mut sr) = (0.0f32, 0.0f32);
             {
                 for v in self.voices.iter_mut().filter(|v| !v.is_free() && !v.held) {
                     if self.config.smooth_volume {
@@ -665,8 +679,16 @@ impl Mixer {
                         Some(k) => Self::sample_sinc(k, v, step),
                         None => Self::sample(&bank, v, interp),
                     };
-                    l += a * v.applied_gain;
-                    r += b * v.applied_gain;
+                    let to_split = split.as_ref().is_some_and(|(_, marks)| {
+                        marks.get(usize::from(v.code)).copied().unwrap_or(false)
+                    });
+                    if to_split {
+                        sl += a * v.applied_gain;
+                        sr += b * v.applied_gain;
+                    } else {
+                        l += a * v.applied_gain;
+                        r += b * v.applied_gain;
+                    }
                     Self::advance(&bank, v, step, kernel.is_some());
                 }
             }
@@ -681,10 +703,18 @@ impl Mixer {
             if self.config.mono {
                 let s = (l + r) * 0.5;
                 (l, r) = (s, s);
+                let s = (sl + sr) * 0.5;
+                (sl, sr) = (s, s);
             }
             let m = self.config.master_volume;
             frame[0] = (l * m).clamp(-1.0, 1.0);
             frame[1] = (r * m).clamp(-1.0, 1.0);
+            if let Some((split_out, _)) = split.as_mut()
+                && let Some(f) = split_out.get_mut(2 * i..2 * i + 2)
+            {
+                f[0] = (sl * m).clamp(-1.0, 1.0);
+                f[1] = (sr * m).clamp(-1.0, 1.0);
+            }
         }
     }
 
@@ -786,6 +816,26 @@ mod tests {
         let mut out = vec![0.0; frames * 2];
         m.render(&mut out);
         out
+    }
+
+    #[test]
+    fn split_render_adds_up_to_the_whole_mix() {
+        let mut whole = mixer();
+        let mut parts = mixer();
+        for m in [&mut whole, &mut parts] {
+            m.apply(Command::Play(1));
+            m.apply(Command::Play(2));
+        }
+        let all = render(&mut whole, 50);
+        let mut marks = vec![false; 0x200];
+        marks[2] = true;
+        let (mut rest, mut split) = (vec![0.0; 100], vec![0.0; 100]);
+        parts.render_split(&mut rest, &mut split, &marks);
+        assert!(split.iter().all(|&s| s > 0.0), "code 2 sounds in the split");
+        assert!(rest.iter().zip(&split).any(|(r, s)| r != s));
+        for ((a, r), s) in all.iter().zip(&rest).zip(&split) {
+            assert!((a - (r + s)).abs() < 1e-6);
+        }
     }
 
     #[test]

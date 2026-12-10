@@ -87,9 +87,14 @@ pub fn log_requested() -> bool {
 }
 
 /// Debug aid `SHUPPATSU_SOUND_WAV=<file>`: the silent sound system's commands mixed as a device
-/// mixes them (the default mix settings), 1/30 s of samples per tick so the sound keeps time
-/// with frames recorded one a tick (`play --record`, scripts/showcase/), written as a 48 kHz
-/// stereo WAV when the sound system goes.
+/// mixes them (with the game's mix settings), 1/30 s of samples per tick so the sound keeps
+/// time with frames recorded one a tick (`play --record`, scripts/showcase/), written as a
+/// 48 kHz stereo WAV when the sound system goes.
+///
+/// With `SHUPPATSU_SOUND_WAV_SPEECH=<file>` as well, the speech (every 10 kHz effect: the
+/// announcements and the driver's calls, docs/re/audio-text.md §3) goes to that file instead,
+/// and the first holds the rest; the two add up to the whole mix. The showcase video lowers
+/// the train under the voices with it.
 struct WavCapture {
     path: std::path::PathBuf,
     mixer: shuppatsu_audio::Mixer,
@@ -97,6 +102,30 @@ struct WavCapture {
     ticks: u64,
     rendered: u64,
     buf: Vec<f32>,
+    speech: Option<Speech>,
+}
+
+/// The speech stem of a [`WavCapture`].
+struct Speech {
+    path: std::path::PathBuf,
+    /// By code: whether it is speech.
+    codes: Vec<bool>,
+    pcm: Vec<u8>,
+    buf: Vec<f32>,
+}
+
+/// The 10 kHz effects, by code (code n plays effect n − 1).
+fn speech_codes(bank: &SoundBank) -> Vec<bool> {
+    std::iter::once(false)
+        .chain(bank.effects().iter().map(|e| e.sample_rate == 10_000))
+        .collect()
+}
+
+fn push_pcm(pcm: &mut Vec<u8>, buf: &[f32]) {
+    for s in buf {
+        let v = (s.clamp(-1.0, 1.0) * 32767.0) as i16;
+        pcm.extend_from_slice(&v.to_le_bytes());
+    }
 }
 
 impl WavCapture {
@@ -108,6 +137,12 @@ impl WavCapture {
             crate::scene::GameData::from_env().and_then(|d| Ok(SoundBank::load(d.data_dir())?));
         match bank {
             Ok(bank) => Some(Self {
+                speech: std::env::var_os("SHUPPATSU_SOUND_WAV_SPEECH").map(|p| Speech {
+                    path: p.into(),
+                    codes: speech_codes(&bank),
+                    pcm: Vec::new(),
+                    buf: Vec::new(),
+                }),
                 path: path.into(),
                 mixer: shuppatsu_audio::Mixer::new(
                     Arc::new(bank),
@@ -131,13 +166,19 @@ impl WavCapture {
     fn tick(&mut self) {
         self.ticks += 1;
         let target = self.ticks * u64::from(Self::RATE) / 30;
-        self.buf.resize(2 * (target - self.rendered) as usize, 0.0);
+        let n = 2 * (target - self.rendered) as usize;
+        self.buf.resize(n, 0.0);
         self.rendered = target;
-        self.mixer.render(&mut self.buf);
-        for s in &self.buf {
-            let v = (s.clamp(-1.0, 1.0) * 32767.0) as i16;
-            self.pcm.extend_from_slice(&v.to_le_bytes());
+        match self.speech.as_mut() {
+            Some(sp) => {
+                sp.buf.resize(n, 0.0);
+                self.mixer
+                    .render_split(&mut self.buf, &mut sp.buf, &sp.codes);
+                push_pcm(&mut sp.pcm, &sp.buf);
+            }
+            None => self.mixer.render(&mut self.buf),
         }
+        push_pcm(&mut self.pcm, &self.buf);
     }
 }
 
@@ -146,6 +187,12 @@ impl Drop for WavCapture {
         let wav = shuppatsu_formats::audio::wav(&self.pcm, Self::RATE, 2, 16);
         if let Err(e) = std::fs::write(&self.path, wav) {
             eprintln!("SHUPPATSU_SOUND_WAV: {e}");
+        }
+        if let Some(sp) = &self.speech {
+            let wav = shuppatsu_formats::audio::wav(&sp.pcm, Self::RATE, 2, 16);
+            if let Err(e) = std::fs::write(&sp.path, wav) {
+                eprintln!("SHUPPATSU_SOUND_WAV_SPEECH: {e}");
+            }
         }
     }
 }
