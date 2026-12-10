@@ -283,10 +283,12 @@ for ((i = 1; i < ${#parts[@]}; i++)); do
   vlast="[v$i]" alast="[a$i]"
 done
 # Tagged BT.709 limited range in the stream itself (YouTube's recommendation).
-f+="${vlast}setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv[vout]"
+f+="${vlast}setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv[vout];"
+# The sound fades in over the first second.
+f+="${alast}afade=t=in:d=1[aout]"
 version=$(git describe --tags --always --dirty)
 # At most 68 Mbit/s, the top of YouTube's recommended range for 2160p at 60 fps.
-ffmpeg "${inputs[@]}" -filter_complex "$f" -map '[vout]' -map "$alast" \
+ffmpeg "${inputs[@]}" -filter_complex "$f" -map '[vout]' -map '[aout]' \
   -r 60 -c:v libx264 -profile:v high -preset medium -crf 18 -maxrate 68M -bufsize 136M \
   -g 30 -bf 2 -pix_fmt yuv420p -colorspace bt709 -color_primaries bt709 -color_trc bt709 \
   -color_range tv \
