@@ -24,10 +24,10 @@
 #   wide    stage 9, Hokuhoku Line at 131 km/h: the original beside the port at 16:9 in
 #           English, interpolated to 60 frames a second
 #   look    stage 16, Yamanote Line towards Yūrakuchō (the README's before/after moment), full
-#           screen: a divider sweeps between the original 3D settings and the enhanced ones
-#           (both at 60 fps, so the halves line up); Tokyo Tower and the far city appear beyond
-#           the original's 320 m
-#   end     the project's link
+#           height: a divider sweeps between the original, scaled up, and the port with the
+#           screenshots' settings at 4:3 (both at 30 fps, so the halves show the same tick);
+#           Tokyo Tower and the far city appear beyond the original's 320 m
+#   end     the call to action: download it from the project's GitHub page
 #
 # How (work files in out/showcase/work/):
 #   1. The port drives the inputs headless and renders every tick of a scene (`play --record`;
@@ -79,11 +79,9 @@ original_settings=(--lang ja --hud-layout original --no-msaa --draw-distance ori
 # The README screenshots' settings.
 enhanced=(--lang en --hud-layout enhanced --msaa 8 --draw-distance max --hud-upscale
   --anisotropic 16)
-# The wipe's halves: the same 16:9 view, English HUD and motion; the 3D settings differ.
-look_before=(--lang en --hud-layout enhanced --no-msaa --draw-distance original --no-far-traffic
-  --no-max-lod --no-even-track-width --no-early-activation --no-distance-fade --no-fine-depth
-  --no-fog)
-look_after=("${enhanced[@]}" --no-fog)
+# The wipe's enhanced half: at the original's 30 fps (no interpolation), so both halves show
+# the same tick on every frame and meet at the divider.
+look_after=("${enhanced[@]}" --no-fog --no-interpolate)
 
 echo "== build"
 cargo build -q --release -j "$threads" -p shuppatsu
@@ -139,11 +137,13 @@ bg=0x14181f
 # Parts are high-quality intermediates with plain PCM; the final encode joins them.
 part_codec=(-r 60 -c:v libx264 -crf 12 -preset fast -pix_fmt yuv420p -c:a pcm_s16le -ar 48000
   -ac 2)
-# fit <W> <H> <how>: scale filter to a panel; pixel = the original's 640x480 (3x whole pixels,
-# then area-averaged), else the port's frames (rendered at the panel's size already).
+# fit <W> <H> <how>: scale filter to a panel; pixel = a 640x480 picture (enlarged with whole
+# pixels to the panel's width or more, then area-averaged to it), else the port's frames
+# (rendered at the panel's size already).
 fit() {
   if [[ $3 == pixel ]]; then
-    printf 'scale=iw*3:ih*3:flags=neighbor,scale=%s:%s:flags=area,setsar=1' "$1" "$2"
+    local k=$((($1 + 639) / 640))
+    printf 'scale=iw*%d:ih*%d:flags=neighbor,scale=%s:%s:flags=area,setsar=1' "$k" "$k" "$1" "$2"
   else
     printf 'scale=%s:%s:flags=lanczos,setsar=1' "$1" "$2"
   fi
@@ -202,7 +202,7 @@ done
 # The title over the first shot: a dark band with the logo and the line under it, faded in and
 # out (rendered once as a transparent layer).
 ffmpeg -f lavfi -i "color=c=black@0:s=3840x2160:r=60,format=rgba" -i "$work/logo.png" \
-  -filter_complex "[0:v]drawbox=x=0:y=600:w=iw:h=960:color=black@0.6:t=fill:replace=1[b];[b][1:v]overlay=(W-w)/2:680,$(text 'A new engine for Densha de GO! 2 Kōsoku-hen 3000-bandai (PC, 2000)' '(w-text_w)/2' 1250 96),$(text 'Bring your own disc' '(w-text_w)/2' 1400 72)" \
+  -filter_complex "[0:v]drawbox=x=0:y=600:w=iw:h=960:color=black@0.6:t=fill:replace=1[b];[b][1:v]overlay=(W-w)/2:680,$(text 'A new engine for Densha de GO! 2 Kōsoku-hen 3000-bandai' '(w-text_w)/2' 1250 96),$(text 'Plays from your own disc: the Windows or the Dreamcast release' '(w-text_w)/2' 1400 72)" \
   -frames:v 1 "$work/title.png"
 ffmpeg -i "$work/open0.mkv" -loop 1 -t 5 -framerate 60 -i "$work/title.png" \
   -filter_complex "[1:v]format=rgba,fade=t=in:st=0.4:d=0.6:alpha=1,fade=t=out:st=3.9:d=0.6:alpha=1[t];[0:v][t]overlay=0:0:shortest=1,format=yuv420p[v]" \
@@ -231,31 +231,34 @@ rm -rf "${work:?}/wide-port"
 
 echo "== the wipe: Yamanote Line (stage 16)"
 range=870-1229 # 12 s to the README before/after pair's tick 1200 and on
-record look-before 16 "$range" 3840x2160 2 - "${look_before[@]}"
-record look-after 16 "$range" 3840x2160 2 - "${look_after[@]}"
-# A divider sweeps across (once a 6 s cycle): the enhanced view on its right. The mask is a
-# white plane slid over black, the divider a thin bar at the same place.
+original look-orig 16 2 3 "$range"
+record look-after 16 "$range" 2880x2160 1 "$gt" "${look_after[@]}"
+# A divider sweeps across the 4:3 picture (once a 6 s cycle): the port on its right. The mask is
+# a white plane slid over black, the divider a thin bar at the same place.
 wipe_x='W*(0.5-0.38*sin(2*PI*t/6))'
-f="color=c=black:s=3840x2160:r=60[m0];color=c=white:s=3840x2160:r=60[m1];"
+f="[0:v]$(fit 2880 2160 pixel),format=yuv420p[before];[1:v]$(fit 2880 2160 port),format=yuv420p[after];"
+f+="color=c=black:s=2880x2160:r=60[m0];color=c=white:s=2880x2160:r=60[m1];"
 f+="[m0][m1]overlay=x='$wipe_x':y=0:shortest=1,format=gray[mask];"
-f+="[1:v]format=yuv420p[after];[after][mask]alphamerge[am];"
-f+="[0:v]format=yuv420p[before];[before][am]overlay=0:0:shortest=1[w];"
-f+="color=c=white:s=6x2160:r=60[bar];[w][bar]overlay=x='$wipe_x-3':y=0:shortest=1,"
+f+="[after][mask]alphamerge[am];[before][am]overlay=0:0:shortest=1[w];"
+f+="color=c=white:s=6x2160:r=60[bar];[w][bar]overlay=x='$wipe_x-3':y=0:shortest=1[p];"
+f+="color=c=$bg:s=3840x2160:r=60[b];[b][p]overlay=480:0:shortest=1,"
 # The labels below the HUD band (the top 23.5 % of the view, hud.md §6.5).
-f+="$(text 'Original 3D: view ends at 320 m, no anti-aliasing' 64 580 64 ':box=1:boxcolor=black@0.55:boxborderw=24'),"
-f+="$(text 'Shuppatsu: far view, MSAA 8x, anisotropic 16x' 'w-text_w-64' 580 64 ':box=1:boxcolor=black@0.55:boxborderw=24')[t];"
-f+="[t][2:v]overlay=W-w-64:H-h-48,format=yuv420p,$(hold)[v];[3:a]apad[a]"
+f+="$(text 'The original (2000), scaled up' 528 580 64 ':box=1:boxcolor=black@0.55:boxborderw=24'),"
+f+="$(text 'Shuppatsu: far view, MSAA 8x, anisotropic 16x' '3312-text_w' 580 64 ':box=1:boxcolor=black@0.55:boxborderw=24')[t];"
+f+="[2:v]scale=400:-1[lg];[t][lg]overlay=W-w-40:H-h-48,format=yuv420p,$(hold)[v];[3:a]apad[a]"
 # shellcheck disable=SC2046
-ffmpeg -framerate 60 -pattern_type glob -i "$work/look-before/*.ppm" \
-  -framerate 60 -pattern_type glob -i "$work/look-after/*.ppm" -i "$work/logo-small.png" \
+ffmpeg -framerate 30 -pattern_type glob -i "$work/look-orig-aligned/*.ppm" \
+  -framerate 30 -pattern_type glob -i "$work/look-after/*.ppm" -i "$work/logo-small.png" \
   $(sound "${range%-*}" 12) -i "$work/look-after.wav" \
   -filter_complex "$f" -map '[v]' -map '[a]' "${part_codec[@]}" -t 12 "$work/4-look.mkv"
-rm -rf "${work:?}/look-before" "${work:?}/look-after"
+rm -rf "${work:?}/look-after"
 
 echo "== end card"
+# The call to action: the GitHub page on a button, what it runs on, which discs.
+button="drawbox=x=(iw-1760)/2:y=1150:w=1760:h=190:color=0x1f58aa@1:t=fill"
 ffmpeg -f lavfi -i "color=c=$bg:s=3840x2160:r=60:d=8" -i "$work/logo.png" \
   -f lavfi -i "anullsrc=r=48000:cl=stereo" \
-  -filter_complex "[0:v][1:v]overlay=(W-w)/2:500,$(text 'github.com/shuppatsu/shuppatsu' '(w-text_w)/2' 1200 96),$(text 'Linux, Windows and (experimental) macOS' '(w-text_w)/2' 1380 64),$(text 'An unofficial fan project, not affiliated with the publishers of the game.' '(w-text_w)/2' 1500 56),format=yuv420p[v]" \
+  -filter_complex "[0:v][1:v]overlay=(W-w)/2:330,$(text 'Download it free on GitHub' '(w-text_w)/2' 960 120),$button,$(text 'github.com/shuppatsu/shuppatsu' '(w-text_w)/2' 1192 104),$(text 'Windows, Linux and macOS (experimental). Open source.' '(w-text_w)/2' 1450 64),$(text 'Bring your own disc: the Windows or the Dreamcast release.' '(w-text_w)/2' 1550 64),$(text 'An unofficial fan project, not affiliated with the publishers of the game.' '(w-text_w)/2' 1760 48),format=yuv420p[v]" \
   -map '[v]' -map 2:a "${part_codec[@]}" -t 8 "$work/5-end.mkv"
 
 echo "== joining"
