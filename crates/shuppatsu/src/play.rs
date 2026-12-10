@@ -504,7 +504,12 @@ pub fn run(mut opts: PlayOptions) -> Result<()> {
                 for (path, alpha) in r.between(app.ticks)? {
                     app.shot_between(&path, alpha)?;
                 }
-                let path = r.frame(app.ticks, app.drive.rules().clock)?;
+                let state = crate::shot::FrameState {
+                    stage_clock: app.drive.rules().clock,
+                    global_tick: app.drive.global_tick(),
+                    speed_kmh: app.drive.speed_kmh(),
+                };
+                let path = r.frame(app.ticks, state)?;
                 app.shot_between(&path, 1.0)?;
             }
         }

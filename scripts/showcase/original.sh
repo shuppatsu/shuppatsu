@@ -1,20 +1,21 @@
 #!/usr/bin/env bash
-# Records the ORIGINAL game playing a replay, for the showcase video's side-by-side segments
+# Records the ORIGINAL game driving a stage, for the showcase video's side-by-side segments
 # (scripts/showcase/make.sh). Run inside `nix develop`, with the original installed in the Wine
-# prefix as for scripts/run-original.sh. Measurement only: the game runs unmodified, with the
-# oracle hook logging a trace (no driving: the replay drives).
+# prefix as for scripts/run-original.sh. Measurement only: the game runs unmodified; the oracle
+# hook sets the levers from a script and logs a trace.
 #
-# Usage: scripts/showcase/original.sh <replay.dat> <group> <row> <ranges> <out>
-#   replay.dat   a REPLAY.DAT holding the run (the port writes one: `play --replays`)
+# Usage: scripts/showcase/original.sh <hook script> <difficulty> <group> <row> <ranges> <out>
+#   hook script  lever script for the hook (crates/shuppatsu-hook/src/script.rs)
+#   difficulty   the difficulty the port drove at; the prefix's save must have the same
+#                (BIN/eeprom.dat u16 at 6, bits 14-15; docs/re/menus.md §13.1)
 #   group, row   the train's place in the route select (docs/re/menus.md §6.1)
 #   ranges       stage-clock ranges (0x8570b0, the trace's stage_clock) to record, ascending:
 #                `first-last[,first-last...]`
 #   out          output folder: trace.csv, and frames/<µs>.ppm named by their capture time
 #
 # How: Xvfb :79 at 640x480x16 with the game in a Wine virtual desktop of that size (see
-# run-original.sh), the prefix's REPLAY.DAT swapped for <replay.dat> (eeprom.dat and REPLAY.DAT
-# are put back afterwards), the menus walked with xdotool, choosing the replay with R in the
-# train list. When the trace's stage clock nears the range, ffmpeg x11grab records the screen
+# run-original.sh; eeprom.dat and REPLAY.DAT are put back afterwards), the menus walked with
+# xdotool. When the trace's stage clock nears the range, ffmpeg x11grab records the screen
 # at 60 fps; each frame's file name is its wall-clock time in µs, the same clock as the trace's
 # wall_us column, so align.sh can pick the frame shown after each tick's row.
 #
@@ -22,7 +23,7 @@
 # game is stopped if a stream cannot be muted.
 set -euo pipefail
 : "${WINEPREFIX:?run inside nix develop}"
-replay=$(realpath "$1"); group=$2; row=$3; ranges=$4; out=$(realpath -m "$5")
+script=$(realpath "$1"); difficulty=$2; group=$3; row=$4; ranges=$5; out=$(realpath -m "$6")
 cd "$(dirname "$0")/../.."
 disp=${SHUPPATSU_SHOWCASE_DISPLAY:-:79}
 bin="$WINEPREFIX/drive_c/Program Files (x86)/TAITO/DENGO3K/BIN"
@@ -41,7 +42,11 @@ cleanup() {
   done
 }
 trap cleanup EXIT
-cp "$replay" "$bin/REPLAY.DAT"
+saved=$(od -An -tu2 -j6 -N2 "$bin/eeprom.dat" | tr -d ' ')
+if ((saved >> 14 != difficulty)); then
+  echo "original.sh: the prefix's save has difficulty $((saved >> 14)), the port drove at $difficulty" >&2
+  exit 1
+fi
 
 nix shell nixpkgs#xorg.xorgserver -c Xvfb "$disp" -screen 0 640x480x16 >/dev/null 2>&1 &
 pids+=("$!")
@@ -73,7 +78,7 @@ unset WAYLAND_DISPLAY
 pids+=("$!")
 
 SHUPPATSU_ORACLE_DIR="$out" SHUPPATSU_WINE_DISPLAY=desktop SHUPPATSU_WINE_DESKTOP=640x480 \
-  scripts/run-oracle.sh trace oracle/full.schema >"$out/wine.log" 2>&1 &
+  scripts/run-oracle.sh trace oracle/full.schema "$script" >"$out/wine.log" 2>&1 &
 pids+=("$!")
 for _ in $(seq 300); do grep -q PeekMessageA "$out/trace.log" 2>/dev/null && break; sleep 1; done
 sleep 25
@@ -82,12 +87,12 @@ key() { nix shell nixpkgs#xdotool -c xdotool key --delay 400 "$@"; sleep 3; }
 nix shell nixpkgs#xdotool -c xdotool mousemove 320 240
 key Return; key Return; key Return
 for _ in $(seq "$group"); do key Down; done
-key r; key Return
+key Return
 for _ in $(seq "$row"); do key Down; done
-key r; key Return
-# Only rows from here on belong to the replay (attract demos before it share clock values).
+key Return
+# Only rows from here on belong to the run (attract demos before it share clock values).
 start_row=$(wc -l <"$out/trace.csv")
-echo "replay chosen at trace row $start_row"
+echo "train chosen at trace row $start_row"
 
 col() { head -1 "$out/trace.csv" | tr ',' '\n' | grep -nx "$1" | cut -d: -f1; }
 clock_col=$(col stage_clock)

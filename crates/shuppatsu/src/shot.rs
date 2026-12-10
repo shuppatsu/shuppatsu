@@ -378,10 +378,19 @@ mod tests {
 }
 
 /// `--record <from>-<to>[/<n>]:<dir>`: every play tick of `from..=to` rendered like a shot to
-/// `<dir>/<tick>.ppm`, with `<dir>/frames.csv` giving each tick's stage clock (0x8570b0), the
-/// column a trace of the original is lined up on (scripts/showcase/). With `n` > 1, each tick
+/// `<dir>/<tick>.ppm`, with `<dir>/frames.csv` giving each tick's stage clock (0x8570b0, the
+/// column a trace of the original is lined up on), global tick (0x84c494) and speed in km/h
+/// (scripts/showcase/). With `n` > 1, each tick
 /// after the first is `n` frames, `<tick>-<k>.ppm` for k = 1..=n, the k-th at k/n of the way
 /// from the previous tick (`interpolate`; k = n is the tick itself): 60 fps for n = 2.
+/// What `frames.csv` logs of a tick ([`Recording::frame`]).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FrameState {
+    pub stage_clock: i32,
+    pub global_tick: u32,
+    pub speed_kmh: f32,
+}
+
 #[derive(Debug)]
 pub struct Recording {
     from: u64,
@@ -445,17 +454,22 @@ impl Recording {
 
     /// Adds `tick` to the index (created with the folder on the first frame) and returns where
     /// its frame goes.
-    pub fn frame(&mut self, tick: u64, stage_clock: i32) -> Result<std::path::PathBuf> {
+    pub fn frame(&mut self, tick: u64, state: FrameState) -> Result<std::path::PathBuf> {
         use std::io::Write as _;
         if self.index.is_none() {
             std::fs::create_dir_all(&self.dir)?;
             let mut w =
                 std::io::BufWriter::new(std::fs::File::create(self.dir.join("frames.csv"))?);
-            writeln!(w, "tick,stage_clock")?;
+            writeln!(w, "tick,stage_clock,global_tick,speed_kmh")?;
             self.index = Some(w);
         }
         let w = self.index.as_mut().expect("just opened");
-        writeln!(w, "{tick},{stage_clock}")?;
+        let FrameState {
+            stage_clock,
+            global_tick,
+            speed_kmh,
+        } = state;
+        writeln!(w, "{tick},{stage_clock},{global_tick},{speed_kmh:.3}")?;
         w.flush()?;
         Ok(self.frame_path(tick, self.per_tick))
     }
@@ -463,7 +477,7 @@ impl Recording {
 
 #[cfg(test)]
 mod recording_tests {
-    use super::Recording;
+    use super::{FrameState, Recording};
 
     #[test]
     fn parses_a_range_and_names_frames() {
@@ -483,7 +497,10 @@ mod recording_tests {
         let dir = std::env::temp_dir().join(format!("shuppatsu-rec-{}", std::process::id()));
         let mut r = Recording::parse(&format!("10-12/2:{}", dir.display())).unwrap();
         assert!(r.between(10).unwrap().is_empty());
-        assert_eq!(r.frame(10, 7).unwrap(), dir.join("000010-2.ppm"));
+        assert_eq!(
+            r.frame(10, FrameState::default()).unwrap(),
+            dir.join("000010-2.ppm")
+        );
         assert_eq!(
             r.between(11).unwrap(),
             vec![(dir.join("000011-1.ppm"), 0.5)]

@@ -260,53 +260,50 @@ stdio), use `wine start /wait /unix "$PWD/shuppatsu.exe" …` with `WINEPREFIX=$
 
 ## Showcase video
 
-`scripts/showcase/make.sh` (inside `nix develop`) builds `out/showcase/shuppatsu-showcase.mp4`,
-a 45-second video at 3840×2160 and 60 frames a second: a title card, the three scenes of the
-README's screenshots side by side, and an end card. It is made from scratch each time, so
+`scripts/showcase/make.sh` (inside `nix develop`) builds a video for YouTube:
+`out/showcase/shuppatsu-showcase.mp4` (about a minute, 3840×2160, 60 fps), its thumbnail
+(`shuppatsu-showcase-thumbnail.jpg`, 1280×720) and its chapters
+(`shuppatsu-showcase-chapters.txt`, for the description). It is made from scratch each time, so
 running it again after changes shows the port as it is then. The video shows game data, so it
 stays in `out/` and is never committed.
 
-Each scene is driven like the screenshots (power notch 5 from tick 200; play ticks 2820–3179,
-around the screenshots' tick 3000):
+Every drive is the README screenshots' (power notch 5 from tick 200, difficulty 1;
+docs/recomplauncher-listing.md, "Screenshots"):
 
-| Scene | Left | Right |
-|---|---|---|
-| Stage 15, Tōkaidō Line near Amagasaki | the original under Wine | the port, every setting at the original's value |
-| Stage 9, Hokuhoku Line at 131 km/h | the original | the port at 16:9, enhanced HUD, English, interpolated |
-| Stage 18, Akita Shinkansen in snow | the port, original settings | the screenshots' settings (MSAA, anisotropic, far view, upscaled HUD), interpolated |
-
-A side at the original's 30 frames a second (the original, and the port without
-`interpolate`) shows each frame twice. The interpolated sides have a real frame between ticks.
-The original's 640×480 frames are enlarged 3× with whole pixels, then area-averaged to their
-panel, so its pixels stay square and sharp-edged. The scenes carry the station-board logo in
-the bottom right.
-
-The sound is the port's: the original runs muted. Its sound commands match the original's in
-the oracle traces (docs/re/audio-text.md §10). `SHUPPATSU_SOUND_WAV=<file>` makes a headless
-run mix its silent sound system into a 48 kHz WAV, 1/30 s per tick so it keeps time with the
-recorded frames; each scene takes the part of the WAV that matches its ticks.
+| Part | What |
+|---|---|
+| Opener (15 s) | the port alone, full screen with the screenshots' settings at 60 fps: stage 11 at sunset (the title over it), stage 13 beside a Shinkansen, stage 16 towards Yūrakuchō |
+| The same game (12 s) | stage 15: the original under Wine beside the port with every setting at the original's value, both at 30 fps |
+| Widescreen, English, 60 fps (12 s) | stage 9: the original beside the port at 16:9, enhanced HUD, English, interpolated |
+| Sharper 3D (12 s) | stage 18, full screen: a divider sweeps between the original 3D settings and the enhanced ones |
+| End card (8 s) | the link, long enough for YouTube's end screen |
 
 How it is made:
 
-1. For the scenes with the original, the port drives the inputs headless and writes the run
-   as a REPLAY.DAT (`play --inputs … --replays … --keep-failed-replay`). Both sides play that
-   replay, so they show the same run, with the replay's "Auto" mark.
-2. The port renders every tick of the scene: `--record <from>-<to>[/<n>]:<dir>` writes each
-   play tick as a PPM, with `/2` also the frame halfway from the previous tick (as a window
-   shows it with `interpolate`), and lists each tick's stage clock (0x8570b0) in
-   `frames.csv`.
-3. `scripts/showcase/original.sh` plays the same REPLAY.DAT in the original under Wine on its
-   own Xvfb, with the oracle hook logging `wall_us` (the host's clock) per row. ffmpeg
-   x11grab records the screen around the wanted clock range, naming each frame by its capture
-   time. `scripts/showcase/align.sh` then picks, for each of the port's ticks, the first
-   capture after the trace row with the same stage clock. The game's sound streams are muted
-   for the whole run, and the game is stopped if one stays audible. The prefix's `REPLAY.DAT`
-   and `eeprom.dat` are put back afterwards.
-4. ffmpeg composes each scene at 60 fps with captions (font `assets/fonts/Mplus2-Medium.otf`),
-   the logo and the sound (AAC), and the cards (logo `assets/logo/header-dark.svg`,
-   `git describe` on the title card, silence).
+1. The port drives the inputs headless and renders every tick of a scene:
+   `--record <from>-<to>[/<n>]:<dir>` writes each play tick as a PPM (`/2` adds the frame
+   halfway from the previous tick, as a window shows it with `interpolate`), and `frames.csv`
+   gives each tick's stage clock (0x8570b0), global tick and speed.
+   `SHUPPATSU_SOUND_WAV=<file>` mixes the run's sound into a 48 kHz WAV, 1/30 s per tick, so
+   it keeps time with the frames. The sound is always the port's: the original runs muted,
+   and its sound commands match the port's in the oracle traces (docs/re/audio-text.md §10).
+2. `scripts/showcase/original.sh` drives the original under Wine with the same levers through
+   the oracle hook (no replay, so no "Auto" mark), on its own Xvfb, with the hook logging
+   `wall_us` (the host's clock) per row. ffmpeg x11grab records the screen around the wanted
+   clock range, naming each frame by its capture time. The game's sound streams are muted for
+   the whole run (the game is stopped if one stays audible), and the prefix's `REPLAY.DAT` and
+   `eeprom.dat` are put back afterwards.
+3. `scripts/showcase/align.sh` picks, for each of the port's ticks, the first capture after the
+   trace row with the same stage clock. It fails if the two runs' speeds differ by more than
+   1 km/h on any tick, and gives the offset of the original's global tick. The port then
+   renders the scene again with `--global-tick` at the original's value, so the weather and
+   traffic phases match too.
+4. ffmpeg composes each part. The original's 640×480 frames are enlarged 3× with whole pixels,
+   then area-averaged to their panel; a 30 fps side shows each frame twice. Each part gets its
+   captions, the station-board logo in the corner, and its sound. The parts are joined with
+   0.5 s crossfades in one encode to YouTube's recommended settings: H.264 High, two B-frames,
+   a keyframe every 0.5 s, BT.709, at most 68 Mbit/s, AAC 384 kbit/s.
 
 Each capture of the original takes a few minutes. `--reuse-original` keeps the last one for a
-scene when its replay and clock range are unchanged; the drive is deterministic, so they usually
-are. The port's frames (up to 6 GB a scene at 4K) are deleted once their scene is encoded; the
-video is about 230 MB.
+scene when its lever script and clock range are unchanged; the drives are deterministic, so they
+usually are. The port's 4K frames (up to 18 GB a part) are deleted once their part is encoded.
