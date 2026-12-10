@@ -114,7 +114,20 @@ pub struct MixerConfig {
     /// [`EXTRA_SE_VOICES`] more effect voices, so a sound that finds the original's eight
     /// busy still plays (0x430820 drops it). Enhancement; off for arcade.
     pub extra_effect_voices: bool,
+    /// Everything but speech lowered by [`DUCK_DB`] while a voice line plays, so the
+    /// announcements and the driver's calls carry over the motor (the original's code volumes
+    /// put them a few dB under it). Enhancement; off for arcade.
+    pub voice_ducking: bool,
 }
+
+/// How far [`MixerConfig::voice_ducking`] lowers the rest under speech, in dB.
+pub const DUCK_DB: f32 = -5.0;
+/// The duck's way down and back up, in seconds.
+const DUCK_ATTACK_S: f32 = 0.03;
+const DUCK_RELEASE_S: f32 = 0.5;
+/// The native rate of every speech sample: the announcements, the driver's signal and speed
+/// calls and the navigator (effect.rom; audio-text.md §3).
+pub const SPEECH_RATE: u32 = 10_000;
 
 impl Default for MixerConfig {
     fn default() -> Self {
@@ -124,6 +137,7 @@ impl Default for MixerConfig {
             smooth_volume: false,
             mono: false,
             extra_effect_voices: false,
+            voice_ducking: false,
         }
     }
 }
@@ -358,6 +372,10 @@ pub struct Mixer {
     smooth_step: f32,
     /// The movie soundtrack, if one plays ([`Mixer::set_stream`]).
     stream: Option<StreamVoice>,
+    /// By code: whether the code is speech ([`SPEECH_RATE`]).
+    speech: Vec<bool>,
+    /// The gain [`MixerConfig::voice_ducking`] gives the rest now (1 = not ducked).
+    duck: f32,
 }
 
 /// The play state of a [`PcmStream`]: the same window as a voice under
@@ -433,7 +451,6 @@ impl Mixer {
             sinc::kernel();
         }
         Self {
-            bank,
             volumes,
             voices: [Voice::FREE; SLOTS],
             paused: false,
@@ -441,6 +458,11 @@ impl Mixer {
             config,
             smooth_step: 1.0 / (out_rate as f32 * 0.005).max(1.0),
             stream: None,
+            speech: std::iter::once(false)
+                .chain(bank.effects().iter().map(|e| e.sample_rate == SPEECH_RATE))
+                .collect(),
+            duck: 1.0,
+            bank,
         }
     }
 
@@ -647,27 +669,23 @@ impl Mixer {
     /// Mixes into interleaved stereo `out` (`out.len()` must be even; a trailing odd sample is
     /// left untouched).
     pub fn render(&mut self, out: &mut [f32]) {
-        self.render_into(out, None);
-    }
-
-    /// As [`Mixer::render`], but the voices whose code `split` marks go to `split_out` (the
-    /// same length as `out`) instead of `out`; the music stream stays in `out`. Both get the
-    /// master volume and the clipping on their own, so `out + split_out` is the whole mix
-    /// wherever neither clips. For stems of a recording (the showcase video's speech).
-    pub fn render_split(&mut self, out: &mut [f32], split_out: &mut [f32], split: &[bool]) {
-        assert_eq!(out.len(), split_out.len());
-        self.render_into(out, Some((split_out, split)));
-    }
-
-    fn render_into(&mut self, out: &mut [f32], mut split: Option<(&mut [f32], &[bool])>) {
         let bank = Arc::clone(&self.bank);
         let interp = self.config.interpolation;
         let kernel = (interp == Interpolation::Sinc).then(sinc::kernel);
         let source = self.stream.as_ref().map(|s| Arc::clone(&s.source));
         let mut stream_state = source.as_ref().map(|s| s.lock());
-        for (i, frame) in out.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+        let ducked = 10f32.powf(DUCK_DB / 20.0);
+        let rate = self.out_rate as f32;
+        let (down, up) = (
+            (1.0 - ducked) / (DUCK_ATTACK_S * rate),
+            (1.0 - ducked) / (DUCK_RELEASE_S * rate),
+        );
+        for frame in out.as_chunks_mut::<2>().0 {
             let (mut l, mut r) = (0.0f32, 0.0f32);
+            // Speech, kept apart from the rest while ducking.
             let (mut sl, mut sr) = (0.0f32, 0.0f32);
+            let ducking = self.config.voice_ducking;
+            let mut speaking = false;
             {
                 for v in self.voices.iter_mut().filter(|v| !v.is_free() && !v.held) {
                     if self.config.smooth_volume {
@@ -679,10 +697,10 @@ impl Mixer {
                         Some(k) => Self::sample_sinc(k, v, step),
                         None => Self::sample(&bank, v, interp),
                     };
-                    let to_split = split.as_ref().is_some_and(|(_, marks)| {
-                        marks.get(usize::from(v.code)).copied().unwrap_or(false)
-                    });
-                    if to_split {
+                    let speech =
+                        ducking && self.speech.get(usize::from(v.code)).copied() == Some(true);
+                    if speech {
+                        speaking |= v.stop_at.is_none();
                         sl += a * v.applied_gain;
                         sr += b * v.applied_gain;
                     } else {
@@ -700,21 +718,20 @@ impl Mixer {
                 l += a;
                 r += b;
             }
+            self.duck = if speaking {
+                (self.duck - down).max(ducked)
+            } else {
+                (self.duck + up).min(1.0)
+            };
+            l = l * self.duck + sl;
+            r = r * self.duck + sr;
             if self.config.mono {
                 let s = (l + r) * 0.5;
                 (l, r) = (s, s);
-                let s = (sl + sr) * 0.5;
-                (sl, sr) = (s, s);
             }
             let m = self.config.master_volume;
             frame[0] = (l * m).clamp(-1.0, 1.0);
             frame[1] = (r * m).clamp(-1.0, 1.0);
-            if let Some((split_out, _)) = split.as_mut()
-                && let Some(f) = split_out.get_mut(2 * i..2 * i + 2)
-            {
-                f[0] = (sl * m).clamp(-1.0, 1.0);
-                f[1] = (sr * m).clamp(-1.0, 1.0);
-            }
         }
     }
 
@@ -819,23 +836,32 @@ mod tests {
     }
 
     #[test]
-    fn split_render_adds_up_to_the_whole_mix() {
-        let mut whole = mixer();
-        let mut parts = mixer();
-        for m in [&mut whole, &mut parts] {
-            m.apply(Command::Play(1));
-            m.apply(Command::Play(2));
+    fn ducking_lowers_the_rest_while_speech_plays() {
+        // Code 6 made speech: a 10 kHz effect in a bank of its own.
+        let mut fx = vec![effect(1000, (0, 10), &[0xc0; 10])];
+        while fx.len() < 5 {
+            fx.push(effect(1000, (0, 0), &[0xc0; 4]));
         }
-        let all = render(&mut whole, 50);
-        let mut marks = vec![false; 0x200];
-        marks[2] = true;
-        let (mut rest, mut split) = (vec![0.0; 100], vec![0.0; 100]);
-        parts.render_split(&mut rest, &mut split, &marks);
-        assert!(split.iter().all(|&s| s > 0.0), "code 2 sounds in the split");
-        assert!(rest.iter().zip(&split).any(|(r, s)| r != s));
-        for ((a, r), s) in all.iter().zip(&rest).zip(&split) {
-            assert!((a - (r + s)).abs() < 1e-6);
-        }
+        fx.push(effect(SPEECH_RATE, (0, 0), &[0xa0; 10_000]));
+        let bgm = vec![bgm_frames(&[(0, 0); 2]); 8];
+        let bank = Arc::new(SoundBank::from_roms(rom2(&fx), rom2(&bgm)).unwrap());
+        let cfg = MixerConfig {
+            voice_ducking: true,
+            ..MixerConfig::default()
+        };
+        let mut m = Mixer::new(bank, CodeVolumes::uniform(127), 1000, cfg);
+        m.apply(Command::Play(1)); // loops
+        let alone = render(&mut m, 10)[18];
+        m.apply(Command::Play(6));
+        let both = render(&mut m, 100)[198];
+        let speech = (0xa0 - 0x80) as f32 / 128.0;
+        let ducked = 10f32.powf(DUCK_DB / 20.0);
+        assert!((both - (alone * ducked + speech)).abs() < 1e-5, "{both}");
+        // Back up 0.5 s after the speech: at 1 kHz it lasts 10 s, so stop it.
+        m.apply(Command::StopAll);
+        m.apply(Command::Play(1));
+        let after = render(&mut m, 600)[1198];
+        assert!((after - alone).abs() < 1e-5, "{after}");
     }
 
     #[test]

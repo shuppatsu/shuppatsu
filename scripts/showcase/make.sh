@@ -34,9 +34,9 @@
 #      `/2` adds the frame halfway between ticks, for 60 fps with `interpolate`), mixing its
 #      sound into a WAV (SHUPPATSU_SOUND_WAV, 1/30 s a tick). The sound is always the port's:
 #      the original runs muted, and its sound commands match the port's in the oracle traces.
-#      The speech comes as a stem of its own (SHUPPATSU_SOUND_WAV_SPEECH), and the train and
-#      the rest are lowered by about 5 dB while a voice speaks, so the announcements and calls
-#      carry in the video. The game's own balance puts them a few dB under the motor.
+#      Every scene's sound has `voice_ducking` on (the rest 5 dB lower while a voice speaks),
+#      so the announcements and calls carry; the original's balance puts them a few dB under
+#      the motor. It changes only the sound, so the original-settings pictures are unaffected.
 #   2. For the scenes with the original, original.sh drives it with the same levers through
 #      the oracle hook (no replay, so no "Auto" mark) and records its screen; align.sh picks
 #      its frame for each of the port's ticks by the stage clock, checks that the speeds agree
@@ -97,16 +97,10 @@ record() {
   local last=${range#*-} start=()
   [[ $gt == - ]] || start=(--global-tick "$gt")
   rm -rf "${work:?}/$name"
-  SHUPPATSU_SOUND_WAV=$work/$name-rest.wav SHUPPATSU_SOUND_WAV_SPEECH=$work/$name-speech.wav \
-    "$bin" play "$stage" --difficulty "$difficulty" \
-    --inputs "$work/go.keys" "${start[@]}" --mute --size "$size" "$@" \
+  SHUPPATSU_SOUND_WAV=$work/$name.wav "$bin" play "$stage" --difficulty "$difficulty" \
+    --inputs "$work/go.keys" "${start[@]}" --mute --size "$size" "$@" --voice-ducking \
     --shot "$((last + 1))":"$work/$name-end.ppm" --record "$range/$n:$work/$name" \
     >"$work/$name.log" 2>&1
-  # The rest ducked under the speech (about 5 dB while a voice speaks, back over 0.5 s).
-  ffmpeg -i "$work/$name-rest.wav" -i "$work/$name-speech.wav" -filter_complex \
-    "[1:a]asplit[sc][sp];[0:a][sc]sidechaincompress=threshold=0.005:ratio=1.25:attack=30:release=500:knee=2[d];[d][sp]amix=inputs=2:normalize=0" \
-    -c:a pcm_s16le "$work/$name.wav"
-  rm "$work/$name-rest.wav" "$work/$name-speech.wav"
   echo "  $name: $(find "$work/$name" -name '*.ppm' | wc -l) frames"
 }
 

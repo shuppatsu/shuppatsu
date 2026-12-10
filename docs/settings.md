@@ -78,7 +78,7 @@ Code: `crates/shuppatsu/src/front/port_settings.rs` (screen, items, values),
   `wide_menus`, `hud_upscale`, `interpolate`, `vsync`, `fullscreen`, `movie_scaling`); 3D & effects (`wide_visibility`, `square_pixels`,
   `stable_track_variants`, `texture_filtering`, `anisotropic`, `msaa`, `ground_variation`,
   `ground_detiling`, `texture_pack`, `fog`, `wide_weather`, `wide_coupling_band`, `cab_fov_fixed`, `far_traffic`, `max_lod`,
-  `even_track_width`, `early_activation`, `draw_distance`, `distance_fade`, `fine_depth`); Sound (`master_volume`, `audio_resampler`, `smooth_volume`, `extra_sound_voices`); Saves & controls (`save_on_change`,
+  `even_track_width`, `early_activation`, `draw_distance`, `distance_fade`, `fine_depth`); Sound (`master_volume`, `audio_resampler`, `smooth_volume`, `extra_sound_voices`, `voice_ducking`); Saves & controls (`save_on_change`,
   `save_timed_out_names`, `hybrid_input`, `keyboard_with_controller`, `exit_no_to_menu`, `movie_in_menu`, `unique_routes`, `pc_start_times`, `pc_result_monitor`, `pc_station_caption`). All 52 keys of
   the table below.
 * **Keys**: up/down move (no wrap, repeat on hold), left/right step the value (switches flip,
@@ -93,7 +93,7 @@ Code: `crates/shuppatsu/src/front/port_settings.rs` (screen, items, values),
   sprite text, header art and these strings switch at once), `ui_scaling`, `ui_scale`,
   `wide_menus` (the canvas is refitted), `hud_upscale` (the canvas is composed every frame), `fullscreen`, `save_on_change`, `hybrid_input` and `keyboard_with_controller` (the
   input is rebuilt), `exit_no_to_menu`, `movie_in_menu` and `movie_scaling` (read when the movie
-  starts), `unique_routes` (read when the route select opens), `master_volume`, `audio_resampler`, `smooth_volume` and `extra_sound_voices` (sent to the audio thread, heard from the next
+  starts), `unique_routes` (read when the route select opens), `master_volume`, `audio_resampler`, `smooth_volume`, `extra_sound_voices` and `voice_ducking` (sent to the audio thread, heard from the next
   device buffer). *Applies from the next stage*: everything a run reads
   when it starts (the HUD layout, interpolation, the 3D and caption switches,
   `save_timed_out_names`, `pc_start_times`, `pc_result_monitor`, `pc_station_caption`). *Applies after a restart*: `vsync` (the surface's present mode is
@@ -161,6 +161,7 @@ Code: `crates/shuppatsu/src/front/port_settings.rs` (screen, items, values),
 | `audio_resampler` | `sinc` | `--audio-resampler <linear\|nearest\|sinc>` | every voice (8-bit effects at 9–44.1 kHz, pitch-shifted live; 44.1 kHz music) resampled by the Windows 9x DirectSound software mixer into a 22.05 kHz 8-bit primary buffer, nearest or linear: not known (audio-text.md §1, open question 8) | how each voice reaches the device rate: `linear` interpolation or `nearest` (sample-and-hold), the two candidates for the original, neither imitating its 22.05 kHz primary; `sinc` (default, the user's decision) is band-limited: a 32-tap Kaiser-windowed sinc whose cutoff follows the pitch, reading across loop seams, with images and aliases below −70 dB (on the 10 kHz voice lines linear leaves images at 5–10 kHz about 45 dB down, nearest about 24 dB; linear also dulls the top of each sample's band, −5 dB at 80 % of its Nyquist frequency, where sinc stays flat to 74 %), about 1.5 % of a core for 10 voices at 48 kHz (audio-text.md §9) |
 | `smooth_volume` | off | `--[no-]smooth-volume` | a voice's volume changes in one step when the game sets it (the motor and running noise every tick, the fades), as DirectSound's `SetVolume` did | each change ramped in the mixer, a full-scale change over 5 ms, so the per-tick steps do not click (zipper noise); off = the steps (audio-text.md §10) |
 | `extra_sound_voices` | off | `--[no-]extra-sound-voices` | sound effects share eight voices (`voice_alloc` 0x430820); a sound requested while all eight play is dropped, which happens on busy stretches (audio-text.md open question 19) | 24 more effect voices after the two BGM ones, so every requested sound plays; off = the eight |
+| `voice_ducking` | off | `--[no-]voice-ducking` | each sound at its code volume (audio-text.md §4), which puts the voice lines a few dB under the motor and running noise | while a voice line plays (any 10 kHz effect: announcements, the driver's calls, the navigator), everything else, the music included, is 5 dB lower, down in 30 ms and back up over 0.5 s after the speech ends; off = the original's balance |
 | `movie_scaling` | `smooth` | `--movie-scaling <smooth\|sharp\|nearest>` | a DirectDraw stretch blit (`Blt`, no FX flags) of the 320×144 sample to 640×288: point-sampled by the HEL, filtered or not by the card's driver: not known (movie.md §5) | how the movie reaches its rectangle: `smooth` (default) = plain bilinear, suited to the low-resolution live-action picture; `sharp` = sharp bilinear like `ui_scaling smooth` (square pixels, blended edges); `nearest` = nearest neighbour. The rectangle itself follows `hud_layout` (original: the original's on the 640×480 design; enhanced: the window filled), always at the stream's 2.03:1 |
 
 Not settings: the window size (`--size`), `--mute`, the controller files (`--joystick-dat`,
@@ -168,5 +169,5 @@ Not settings: the window size (`--size`), `--mute`, the controller files (`--joy
 `--ending`, `--first-run`, `--debug-title`) are per-run options, not behaviours. Issue marks (F12,
 [marks.md](marks.md)) are always on: they record what the game reads anyway. The audio mixer's
 options (`MixerConfig`, audio-text.md §10) are the settings `master_volume`, `audio_resampler`,
-`smooth_volume` and `extra_sound_voices` (`sound::MixSettings`); its `mono` follows the options' Sound value on
+`smooth_volume`, `extra_sound_voices` and `voice_ducking` (`sound::MixSettings`); its `mono` follows the options' Sound value on
 Dreamcast data.

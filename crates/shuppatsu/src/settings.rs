@@ -219,6 +219,10 @@ settings! {
     /// eight are busy (`voice_alloc` 0x430820 drops it; audio-text.md open question 19); off
     /// (default) = the eight.
     extra_sound_voices = false;
+    /// Everything but speech lowered by 5 dB while a voice line plays, so the announcements
+    /// and calls carry over the motor (the original's code volumes put them a few dB under
+    /// it; audio-text.md §4); off (default) = the original's balance.
+    voice_ducking = false;
 
     @levels {
         /// Samples per pixel of the 3D view, with alpha to coverage for the colour-keyed

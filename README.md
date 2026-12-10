@@ -440,6 +440,7 @@ detail.
 | `audio_resampler` | `sinc` | How sounds are converted to your device's rate: `sinc` (band-limited, no aliasing), `linear` or `nearest` (the two candidates for what the original's DirectSound did). |
 | `smooth_volume` | off | Volume changes (engine and running noise, fades) ramp over 5 ms instead of stepping, so they don't click. Off: the original's steps. |
 | `extra_sound_voices` | off | Sound effects get 32 voices instead of 8, so none is dropped when many play at once. Off: the original's 8, which drops a sound when all are busy. |
+| `voice_ducking` | off | While a voice speaks (announcements, the driver's calls), the train and the other sounds play 5 dB quieter, so the speech carries. Off: the original's balance, with the voices a few dB under the motor. |
 
 ### Saves and controls
 

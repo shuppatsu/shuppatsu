@@ -643,6 +643,7 @@ mod tests {
         ("pc_station_caption", true),
         ("smooth_volume", false),
         ("extra_sound_voices", false),
+        ("voice_ducking", false),
     ];
 
     #[test]

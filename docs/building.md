@@ -287,9 +287,8 @@ How it is made:
    `SHUPPATSU_SOUND_WAV=<file>` mixes the run's sound into a 48 kHz WAV, 1/30 s per tick, so
    it keeps time with the frames. The sound is always the port's: the original runs muted,
    and its sound commands match the port's in the oracle traces (docs/re/audio-text.md §10).
-   `SHUPPATSU_SOUND_WAV_SPEECH=<file>` takes the speech (the 10 kHz voice lines) out into a
-   stem of its own; the video lowers the rest by about 5 dB while a voice speaks, since the
-   game's own balance puts the voices a few dB under the motor.
+   Every scene's sound has the `voice_ducking` setting on, since the game's own balance puts
+   the voices a few dB under the motor.
 2. `scripts/showcase/original.sh` drives the original under Wine with the same levers through
    the oracle hook (no replay, so no "Auto" mark), on its own Xvfb, with the hook logging
    `wall_us` (the host's clock) per row. ffmpeg x11grab records the screen around the wanted

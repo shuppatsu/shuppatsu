@@ -451,7 +451,9 @@ PCM stream in the mixer (decision D2, movie.md).
   f32 stereo at the device rate, resampled per voice at `pitch_hz`, with linear interpolation
   by default.
   - Enhancements, each a `MixerConfig` field: `master_volume` (≠ 1; the setting `master_volume` in per cent), `smooth_volume` (the setting, ramps
-    volume changes over 5 ms; arcade = off), `interpolation` (`Nearest` / `Linear` / `Sinc`,
+    volume changes over 5 ms; arcade = off), `voice_ducking` (the setting: while a 10 kHz
+    effect, i.e. speech, plays, the rest of the mix is 5 dB lower, down in 30 ms, back up over
+    0.5 s; arcade = off), `interpolation` (`Nearest` / `Linear` / `Sinc`,
     the setting `audio_resampler`). Which of nearest and linear sounds closest to Win9x
     DirectSound software mixing is unknown (open question 8); `Sinc` is an enhancement: a 32-tap
     Kaiser-windowed sinc (β 8, cutoff 0.9 of the band kept, 256 phases blended linearly; images

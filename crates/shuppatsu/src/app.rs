@@ -1339,7 +1339,8 @@ impl App {
             // The canvas is composed again every frame.
             "hud_upscale" => self.res().bank.set_upscale(s.hud_upscale),
             "save_on_change" => self.res().save.save_on_change = s.save_on_change,
-            "master_volume" | "audio_resampler" | "smooth_volume" | "extra_sound_voices" => {
+            "master_volume" | "audio_resampler" | "smooth_volume" | "extra_sound_voices"
+            | "voice_ducking" => {
                 let mix = crate::sound::MixSettings::new(&self.opts.locale, &s);
                 if let Some(snd) = self.res.as_mut().and_then(|r| r.sound.as_mut()) {
                     snd.set_mix(mix);
