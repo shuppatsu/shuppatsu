@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Records the ORIGINAL game playing a replay, for the showcase video's side-by-side segments
+# (scripts/showcase/make.sh). Run inside `nix develop`, with the original installed in the Wine
+# prefix as for scripts/run-original.sh. Measurement only: the game runs unmodified, with the
+# oracle hook logging a trace (no driving: the replay drives).
+#
+# Usage: scripts/showcase/original.sh <replay.dat> <group> <row> <ranges> <out>
+#   replay.dat   a REPLAY.DAT holding the run (the port writes one: `play --replays`)
+#   group, row   the train's place in the route select (docs/re/menus.md §6.1)
+#   ranges       stage-clock ranges (0x8570b0, the trace's stage_clock) to record, ascending:
+#                `first-last[,first-last...]`
+#   out          output folder: trace.csv, and frames/<µs>.ppm named by their capture time
+#
+# How: Xvfb :79 at 640x480x16 with the game in a Wine virtual desktop of that size (see
+# run-original.sh), the prefix's REPLAY.DAT swapped for <replay.dat> (eeprom.dat and REPLAY.DAT
+# are put back afterwards), the menus walked with xdotool, choosing the replay with R in the
+# train list. When the trace's stage clock nears the range, ffmpeg x11grab records the screen
+# at 60 fps; each frame's file name is its wall-clock time in µs, the same clock as the trace's
+# wall_us column, so align.sh can pick the frame shown after each tick's row.
+#
+# The original plays its own sound: every stream of dengo3k.exe is muted while it runs, and the
+# game is stopped if a stream cannot be muted.
+set -euo pipefail
+: "${WINEPREFIX:?run inside nix develop}"
+replay=$(realpath "$1"); group=$2; row=$3; ranges=$4; out=$(realpath -m "$5")
+cd "$(dirname "$0")/../.."
+disp=${SHUPPATSU_SHOWCASE_DISPLAY:-:79}
+bin="$WINEPREFIX/drive_c/Program Files (x86)/TAITO/DENGO3K/BIN"
+rm -rf "$out"; mkdir -p "$out/frames"
+
+for f in eeprom.dat REPLAY.DAT; do
+  if [[ -f "$bin/$f" ]]; then cp "$bin/$f" "$out/$f.saved"; fi
+done
+pids=()
+cleanup() {
+  for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done
+  wineserver -k 2>/dev/null || true
+  sleep 2
+  for f in eeprom.dat REPLAY.DAT; do
+    if [[ -f "$out/$f.saved" ]]; then mv "$out/$f.saved" "$bin/$f"; else rm -f "$bin/$f"; fi
+  done
+}
+trap cleanup EXIT
+cp "$replay" "$bin/REPLAY.DAT"
+
+nix shell nixpkgs#xorg.xorgserver -c Xvfb "$disp" -screen 0 640x480x16 >/dev/null 2>&1 &
+pids+=("$!")
+sleep 3
+export DISPLAY=$disp
+unset WAYLAND_DISPLAY
+
+# Mute the game's streams for as long as it runs; stop it if one stays audible.
+(
+  loud=0
+  while sleep 1; do
+    ids=$(wpctl status | sed -n '/Streams:/,/^$/p' | sed -n 's/^[^0-9]*\([0-9]\+\)\. dengo3k\.exe.*/\1/p')
+    for id in $ids; do
+      wpctl get-volume "$id" 2>/dev/null | grep -q MUTED || wpctl set-mute "$id" 1
+    done
+    sleep 0.5
+    bad=0
+    for id in $ids; do
+      wpctl get-volume "$id" 2>/dev/null | grep -q MUTED || bad=1
+    done
+    if ((bad)); then loud=$((loud + 1)); else loud=0; fi
+    if ((loud >= 3)); then
+      echo "original.sh: the game's sound could not be muted; stopping it" >&2
+      wineserver -k
+      exit 1
+    fi
+  done
+) &
+pids+=("$!")
+
+SHUPPATSU_ORACLE_DIR="$out" SHUPPATSU_WINE_DISPLAY=desktop SHUPPATSU_WINE_DESKTOP=640x480 \
+  scripts/run-oracle.sh trace oracle/full.schema >"$out/wine.log" 2>&1 &
+pids+=("$!")
+for _ in $(seq 300); do grep -q PeekMessageA "$out/trace.log" 2>/dev/null && break; sleep 1; done
+sleep 25
+
+key() { nix shell nixpkgs#xdotool -c xdotool key --delay 400 "$@"; sleep 3; }
+nix shell nixpkgs#xdotool -c xdotool mousemove 320 240
+key Return; key Return; key Return
+for _ in $(seq "$group"); do key Down; done
+key r; key Return
+for _ in $(seq "$row"); do key Down; done
+key r; key Return
+# Only rows from here on belong to the replay (attract demos before it share clock values).
+start_row=$(wc -l <"$out/trace.csv")
+echo "replay chosen at trace row $start_row"
+
+col() { head -1 "$out/trace.csv" | tr ',' '\n' | grep -nx "$1" | cut -d: -f1; }
+clock_col=$(col stage_clock)
+clock_now() { tail -n +"$((start_row + 1))" "$out/trace.csv" | tail -1 | cut -d, -f"$clock_col"; }
+wait_clock() {
+  for _ in $(seq 3000); do
+    c=$(clock_now)
+    if [[ $c =~ ^[0-9]+$ ]] && ((c >= $1)); then return 0; fi
+    sleep 0.2
+  done
+  echo "original.sh: the stage clock never reached $1" >&2
+  return 1
+}
+for range in ${ranges//,/ }; do
+  first=${range%-*}; last=${range#*-}
+  # About 3 s early: the trace is flushed every 30 rows.
+  wait_clock $((first - 90))
+  env -u LD_LIBRARY_PATH nix shell nixpkgs#ffmpeg-full -c ffmpeg -loglevel error -f x11grab \
+    -framerate 60 -i "$disp" -copyts -fps_mode passthrough -frame_pts 1 -enc_time_base:v demux \
+    "$out/frames/%d.ppm" &
+  ff=$!
+  pids+=("$ff")
+  wait_clock $((last + 60))
+  kill -INT "$ff"; wait "$ff" || true
+  echo "recorded clocks $first..$last: $(ls "$out/frames" | wc -l) frames so far"
+done
+echo "$start_row" >"$out/start_row"

@@ -257,3 +257,38 @@ stdio), use `wine start /wait /unix "$PWD/shuppatsu.exe" …` with `WINEPREFIX=$
 - `--console` (AttachConsole/AllocConsole), which Wine's terminal handling doesn't represent
   faithfully.
 - High-DPI scaling, 120 Hz presentation and fullscreen/borderless behaviour on Windows.
+
+## Showcase video
+
+`scripts/showcase/make.sh` (inside `nix develop`) builds `out/showcase/shuppatsu-showcase.mp4`,
+a 45-second 1920×1080 video: a title card, three side-by-side segments and an end card. It is
+made from scratch each time, so running it again after changes shows the port as it is then.
+The video shows game data, so it stays in `out/` and is never committed.
+
+| Segment | Left | Right |
+|---|---|---|
+| The same game | the original under Wine | the port, every setting at the original's value |
+| Widescreen and English | the original | the port at 16:9, `hud_layout = "enhanced"`, English |
+| Sharper 3D and HUD | the port, original settings | `msaa 8`, `anisotropic 16`, `ground_detiling`, `ground_variation`, `hud_upscale`, no fog |
+
+How it is made:
+
+1. The engine's autopilot drives stage 1 at difficulty 0 and writes its inputs.
+2. `shuppatsu play --inputs … --replays …` plays them headless and writes the run as a
+   REPLAY.DAT.
+3. The port plays the replay back headless once per look. `--record <from>-<to>:<dir>`
+   renders every play tick of a range to a PPM and lists each frame's stage clock
+   (0x8570b0) in `frames.csv`.
+4. `scripts/showcase/original.sh` plays the same REPLAY.DAT in the original under Wine on its
+   own Xvfb, with the oracle hook logging `wall_us` (the host's clock) per row. ffmpeg
+   x11grab records the screen around the wanted clock ranges, naming each frame by its
+   capture time. `scripts/showcase/align.sh` then picks, for each of the port's frames, the
+   first capture after the trace row with the same stage clock. Both sides show the same tick.
+   The game's sound streams are muted for the whole run, and the game is stopped if one stays
+   audible. The prefix's `REPLAY.DAT` and `eeprom.dat` are put back afterwards.
+5. ffmpeg composes the segments, captions (font `assets/fonts/Mplus2-Medium.otf`) and cards
+   (logo `assets/logo/header-dark.svg`). The title card shows `git describe`.
+
+The capture of the original takes a few minutes. `--reuse-original` keeps the last capture
+when the replay and clock ranges are unchanged; the autopilot is deterministic, so they usually
+are. The work files in `out/showcase/work/` take about 4.5 GB.
