@@ -47,6 +47,11 @@
 set -euo pipefail
 : "${WINEPREFIX:?run inside nix develop}"
 cd "$(dirname "$0")/../.."
+# Stay out of the desktop's way: the lowest CPU and I/O priority for this script and everything
+# it starts, and ffmpeg on a quarter of the cores (SHOWCASE_THREADS to change it).
+renice -n 19 -p $$ >/dev/null
+ionice -c 3 -p $$
+threads=${SHOWCASE_THREADS:-$((($(nproc) + 3) / 4))}
 reuse=0
 [[ ${1:-} == --reuse-original ]] && reuse=1
 
@@ -55,7 +60,13 @@ work=$out/work
 mkdir -p "$work"
 font=$PWD/assets/fonts/Mplus2-Medium.otf
 difficulty=1
-ffmpeg() { env -u LD_LIBRARY_PATH nix shell nixpkgs#ffmpeg-full -c ffmpeg -loglevel error -y "$@"; }
+# ffmpeg with the thread cap (the output file is always the last argument).
+ffmpeg() {
+  local output=${!#}
+  env -u LD_LIBRARY_PATH nix shell nixpkgs#ffmpeg-full -c ffmpeg -loglevel error -y \
+    -filter_threads "$threads" -filter_complex_threads "$threads" "${@:1:$#-1}" \
+    -threads "$threads" "$output"
+}
 
 # The README screenshots' drive, for the port (play ticks) and for the hook (ticks from the
 # pre-departure wait, which starts 4 drive ticks into the run: autopilot.rs writes both).
@@ -75,7 +86,7 @@ look_before=(--lang en --hud-layout enhanced --no-msaa --draw-distance original 
 look_after=("${enhanced[@]}" --no-fog)
 
 echo "== build"
-cargo build -q --release -p shuppatsu
+cargo build -q --release -j "$threads" -p shuppatsu
 bin=$PWD/target/release/shuppatsu
 
 # record <name> <stage> <ticks> <WxH> <frames a tick> <global tick or -> <flags...>
