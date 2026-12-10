@@ -272,10 +272,10 @@ docs/recomplauncher-listing.md, "Screenshots"):
 
 | Part | What |
 |---|---|
-| Opener (15 s) | the port alone, full screen with the screenshots' settings at 60 fps: stage 11 at sunset (the title over it), stage 13 beside a Shinkansen, stage 16 towards Yūrakuchō |
-| The same game (12 s) | stage 15: the original under Wine beside the port with every setting at the original's value, both at 30 fps |
+| Opener (15 s) | the port alone, full screen with the screenshots' settings at 60 fps: stage 11 at sunset (the title over it), stage 13 beside a Shinkansen, stage 14 over a truss bridge |
+| The same game (12 s) | stage 15: the original under Wine beside the port with every setting at the original's value, both rendered at 640×480 and 30 fps and enlarged the same way |
 | Widescreen, English, 60 fps (12 s) | stage 9: the original beside the port at 16:9, enhanced HUD, English, interpolated |
-| Sharper 3D (12 s) | stage 18, full screen: a divider sweeps between the original 3D settings and the enhanced ones |
+| Farther, sharper 3D (12 s) | stage 16 towards Yūrakuchō (the README's before/after moment), full screen: a divider sweeps between the original 3D settings and the enhanced ones; Tokyo Tower and the far city appear beyond the original's 320 m |
 | End card (8 s) | the link, long enough for YouTube's end screen |
 
 How it is made:

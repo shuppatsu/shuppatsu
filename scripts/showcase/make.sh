@@ -16,14 +16,17 @@
 # Every drive is the README screenshots' (docs/recomplauncher-listing.md, "Screenshots"): power
 # notch 5 from tick 200, difficulty 1.
 #   opener  full screen, the port with the screenshots' settings at 60 fps, the title over the
-#           first shot: stage 11 at sunset, stage 13 beside a Shinkansen, stage 16 towards
-#           Yūrakuchō (Tokyo Tower beyond the original's 320 m)
+#           first shot: stage 11 at sunset, stage 13 beside a Shinkansen, stage 14 over a truss
+#           bridge
 #   same    stage 15, Tōkaidō Line near Amagasaki: the original beside the port with every
-#           setting at the original's value, both at the original's 30 frames a second
+#           setting at the original's value, both at the original's 640x480 and 30 frames a
+#           second, enlarged the same way
 #   wide    stage 9, Hokuhoku Line at 131 km/h: the original beside the port at 16:9 in
 #           English, interpolated to 60 frames a second
-#   look    stage 18, Akita Shinkansen in snow, full screen: a divider sweeps between the
-#           original 3D settings and the enhanced ones (both at 60 fps, so the halves line up)
+#   look    stage 16, Yamanote Line towards Yūrakuchō (the README's before/after moment), full
+#           screen: a divider sweeps between the original 3D settings and the enhanced ones
+#           (both at 60 fps, so the halves line up); Tokyo Tower and the far city appear beyond
+#           the original's 320 m
 #   end     the project's link
 #
 # How (work files in out/showcase/work/):
@@ -140,21 +143,21 @@ sound() {
 # Exactly <seconds> long, the last frame held if a 60 fps source ends one frame short.
 hold() { printf 'tpad=stop_mode=clone:stop_duration=1'; }
 
-# pair <out> <ticks> <left dir> <left fps> <left: pixel|port> <right dir> <right fps> <wav>
-#      <heading> <left caption> <right caption> <layout>
+# pair <out> <ticks> <left dir> <left fps> <left: pixel|port> <right dir> <right fps>
+#      <right: pixel|port> <wav> <heading> <left caption> <right caption> <layout>
 #   layout 43: two 4:3 panels 1872x1404; wide: a 4:3 panel 1584x1188 and a 16:9 one 2112x1188.
 #   A side at 30 fps shows each frame twice in the 60 fps result.
 pair() {
-  local o=$1 range=$2 l=$3 lr=$4 lhow=$5 r=$6 rr=$7 wav=$8 head=$9 lc=${10} rc=${11}
-  local layout=${12} f s
+  local o=$1 range=$2 l=$3 lr=$4 lhow=$5 r=$6 rr=$7 rhow=$8 wav=$9 head=${10} lc=${11}
+  local rc=${12} layout=${13} f s
   s=$(((${range#*-} - ${range%-*} + 1) / 30))
   if [[ $layout == 43 ]]; then
-    f="[0:v]$(fit 1872 1404 "$lhow")[l];[1:v]$(fit 1872 1404 port)[r];"
+    f="[0:v]$(fit 1872 1404 "$lhow")[l];[1:v]$(fit 1872 1404 "$rhow")[r];"
     f+="color=c=$bg:s=3840x2160:r=60[b];[b][l]overlay=32:300:shortest=1[x];[x][r]overlay=1936:300:shortest=1[y];"
     f+="[y]$(text "$head" '(w-text_w)/2' 110 104),$(text "$lc" "32+(1872-text_w)/2" 1740 64),"
     f+="$(text "$rc" "1936+(1872-text_w)/2" 1740 64)[t];"
   else
-    f="[0:v]$(fit 1584 1188 "$lhow")[l];[1:v]$(fit 2112 1188 port)[r];"
+    f="[0:v]$(fit 1584 1188 "$lhow")[l];[1:v]$(fit 2112 1188 "$rhow")[r];"
     f+="color=c=$bg:s=3840x2160:r=60[b];[b][l]overlay=48:390:shortest=1[x];[x][r]overlay=1680:390:shortest=1[y];"
     f+="[y]$(text "$head" '(w-text_w)/2' 170 104),$(text "$lc" "48+(1584-text_w)/2" 1614 64),"
     f+="$(text "$rc" "1680+(2112-text_w)/2" 1614 64)[t];"
@@ -171,7 +174,7 @@ nix shell nixpkgs#librsvg -c rsvg-convert -w 1920 assets/logo/header-dark.svg -o
 nix shell nixpkgs#librsvg -c rsvg-convert -w 560 assets/logo/header-dark.svg -o "$work/logo-small.png"
 
 echo "== opener"
-opener_shots=("11 450-599" "13 450-599" "16 1050-1199")
+opener_shots=("11 450-599" "13 450-599" "14 1850-1999")
 i=0
 for shot in "${opener_shots[@]}"; do
   read -r stage range <<<"$shot"
@@ -199,9 +202,10 @@ ffmpeg -f concat -safe 0 -i "$work/open.txt" -c copy "$work/1-open.mkv"
 echo "== the same game: Tōkaidō Line (stage 15)"
 range=2820-3179 # 12 s around the screenshots' tick 3000
 original same-orig 15 3 1 "$range"
-record same-port 15 "$range" 1872x1404 1 "$gt" "${original_settings[@]}"
+# At the original's own 640x480, enlarged as the original is: the same pixels side by side.
+record same-port 15 "$range" 640x480 1 "$gt" "${original_settings[@]}"
 scripts/showcase/align.sh "$work/same-orig" "$work/same-port" "$work/same-orig-aligned" >/dev/null
-pair 2-same "$range" same-orig-aligned 30 pixel same-port 30 same-port.wav "The same game" \
+pair 2-same "$range" same-orig-aligned 30 pixel same-port 30 pixel same-port.wav "The same game" \
   "The original (2000), under Wine" "Shuppatsu, every setting as in the original" 43
 rm -rf "${work:?}/same-port"
 
@@ -209,15 +213,16 @@ echo "== widescreen: Hokuhoku Line (stage 9)"
 original wide-orig 9 0 3 "$range"
 record wide-port 9 "$range" 2112x1188 2 "$gt" "${enhanced[@]}"
 scripts/showcase/align.sh "$work/wide-orig" "$work/wide-port" "$work/wide-orig-aligned" >/dev/null
-pair 3-wide "$range" wide-orig-aligned 30 pixel wide-port 60 wide-port.wav \
+pair 3-wide "$range" wide-orig-aligned 30 pixel wide-port 60 port wide-port.wav \
   "Widescreen, English, 60 fps" "The original" \
   "Shuppatsu: 16:9, enhanced HUD, English, interpolated" wide
 cp "$work/wide-orig-aligned/000180.ppm" "$work/thumb-orig.ppm" # tick 3000, for the thumbnail
 rm -rf "${work:?}/wide-port"
 
-echo "== the wipe: Akita Shinkansen (stage 18)"
-record look-before 18 "$range" 3840x2160 2 - "${look_before[@]}"
-record look-after 18 "$range" 3840x2160 2 - "${look_after[@]}"
+echo "== the wipe: Yamanote Line (stage 16)"
+range=870-1229 # 12 s to the README before/after pair's tick 1200 and on
+record look-before 16 "$range" 3840x2160 2 - "${look_before[@]}"
+record look-after 16 "$range" 3840x2160 2 - "${look_after[@]}"
 # A divider sweeps across (once a 6 s cycle): the enhanced view on its right. The mask is a
 # white plane slid over black, the divider a thin bar at the same place.
 wipe_x='W*(0.5-0.38*sin(2*PI*t/6))'
@@ -227,8 +232,8 @@ f+="[1:v]format=yuv420p[after];[after][mask]alphamerge[am];"
 f+="[0:v]format=yuv420p[before];[before][am]overlay=0:0:shortest=1[w];"
 f+="color=c=white:s=6x2160:r=60[bar];[w][bar]overlay=x='$wipe_x-3':y=0:shortest=1,"
 # The labels below the HUD band (the top 23.5 % of the view, hud.md §6.5).
-f+="$(text 'Original 3D settings' 64 580 72 ':box=1:boxcolor=black@0.55:boxborderw=24'),"
-f+="$(text 'MSAA, anisotropic, far view' 'w-text_w-64' 580 72 ':box=1:boxcolor=black@0.55:boxborderw=24')[t];"
+f+="$(text 'Original 3D: view ends at 320 m, no anti-aliasing' 64 580 64 ':box=1:boxcolor=black@0.55:boxborderw=24'),"
+f+="$(text 'Shuppatsu: far view, MSAA 8x, anisotropic 16x' 'w-text_w-64' 580 64 ':box=1:boxcolor=black@0.55:boxborderw=24')[t];"
 f+="[t][2:v]overlay=W-w-64:H-h-48,format=yuv420p,$(hold)[v];[3:a]apad[a]"
 # shellcheck disable=SC2046
 ffmpeg -framerate 60 -pattern_type glob -i "$work/look-before/*.ppm" \
@@ -247,7 +252,7 @@ echo "== joining"
 # Part lengths in seconds and the crossfade between parts.
 parts=(1-open 2-same 3-wide 4-look 5-end)
 lengths=(15 12 12 12 8)
-names=("Shuppatsu" "The same game" "Widescreen, English, 60 fps" "Sharper 3D")
+names=("Shuppatsu" "The same game" "Widescreen, English, 60 fps" "Farther, sharper 3D")
 xf=0.5
 inputs=() f="" at=0 vlast="[0:v]" alast="[0:a]"
 for i in "${!parts[@]}"; do inputs+=(-i "$work/${parts[$i]}.mkv"); done
