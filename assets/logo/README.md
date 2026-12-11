@@ -14,6 +14,7 @@ is set in M PLUS 2 Medium ([`assets/fonts/`](../fonts/), SIL Open Font License 1
 | `icon.svg` | the app icon master, 512 px (used for 48 px and up) |
 | `icon-32.svg`, `icon-16.svg` | the same icon redrawn by hand on the 32 and 16 px grids |
 | `src/header-light.svg`, `src/header-dark.svg` | the README header board, 1280×320, with live text |
+| `youtube-banner.svg` | the YouTube channel banner, 2048×1152: the icon's scene widened, with `header-dark.svg` in the strip every device shows |
 
 ## Derived (regenerate with `nix develop -c scripts/build-logo.sh`)
 
@@ -24,6 +25,8 @@ is set in M PLUS 2 Medium ([`assets/fonts/`](../fonts/), SIL Open Font License 1
 | `gen/shuppatsu.ico` | the Windows exe icon (16, 32, 48, 256), linked in by `crates/shuppatsu/build.rs` |
 | `gen/icon-256.shpk`, `gen/icon-32.shpk` | window icons, run-length packed RGBA embedded in the game |
 | `gen/board.shpk` | the dark board without backdrop or posts, for the first-run language screen |
+| `gen/youtube-avatar.png` | the YouTube channel picture, 800×800: `icon.svg` without rounded corners, shifted so the circular crop keeps the signal |
+| `gen/youtube-banner.png` | the YouTube channel banner, rendered from `youtube-banner.svg` |
 
 `.shpk` is the packed RGBA layout of `shuppatsu_render::rgba` (written by
 `shuppatsu-tools pack-rgba`), so the game needs no image decoder.

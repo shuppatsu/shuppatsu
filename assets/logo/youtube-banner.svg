@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="2048" height="1152" viewBox="0 0 2048 1152">
+  <!-- YouTube channel banner, 2048x1152: the icon's sky, mountain and ground widened, with the
+       dark station board (header-dark.svg) centred in the 1235x338 strip every device shows
+       (x 406..1641, y 407..745). Desktops show the full width of that strip, so the mountain's
+       peak sits to the right of the board. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4b93d6"/><stop offset="0.8" stop-color="#cfe6f6"/></linearGradient>
+    <linearGradient id="gnd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8dbb72"/><stop offset="1" stop-color="#5b9447"/></linearGradient>
+  </defs>
+  <rect width="2048" height="1152" fill="url(#sky)"/>
+  <g fill="#ffffff" opacity="0.92">
+    <ellipse cx="300" cy="300" rx="150" ry="26"/><ellipse cx="345" cy="280" rx="72" ry="28"/>
+    <ellipse cx="1760" cy="250" rx="110" ry="20"/><ellipse cx="1100" cy="190" rx="90" ry="16"/>
+    <ellipse cx="330" cy="840" rx="120" ry="20"/>
+  </g>
+  <!-- the icon's mountain, peak at (1790, 520) -->
+  <g transform="translate(1790 520) scale(0.82) translate(-910 -496)">
+    <path d="M-200 1030 C200 1000 480 760 740 560 C800 512 850 490 910 496 C966 502 990 540 1050 546 C1120 552 1190 590 1280 670 C1400 776 1620 880 2048 930 V1100 H-200 Z" fill="#7393b8"/>
+    <path d="M770 538 C820 506 866 490 910 496 C966 502 990 540 1050 546 C1104 551 1152 574 1196 606 L1156 600 L1126 628 L1092 594 L1058 614 L1022 586 L988 616 L952 576 L918 604 L882 570 L846 598 L816 566 Z" fill="#ffffff"/>
+  </g>
+  <path d="M0 960 C500 940 1300 956 2048 940 V1152 H0 Z" fill="url(#gnd)"/>
+  <rect y="1040" width="2048" height="60" fill="#bdb5a6"/>
+  <rect y="1032" width="2048" height="12" fill="#5f6672"/>
+  <rect y="1031" width="2048" height="4" fill="#d6dbe2"/>
+  <!-- the board's posts, continued down to the ground -->
+  <g fill="#6b7489"><rect x="653.5" y="700" width="24.7" height="340"/><rect x="1369.8" y="700" width="24.7" height="340"/></g>
+  <!-- the station board at 0.95 scale -->
+  <image xlink:href="header-dark.svg" x="416" y="430" width="1216" height="304"/>
+</svg>

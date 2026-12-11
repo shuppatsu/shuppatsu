@@ -8,6 +8,8 @@
 #                               packed RGBA window icons embedded in the game
 #   gen/board.shpk              the header board (dark, no backdrop or posts) at 1232×264 for
 #                               the language screen; 4× its 308×66 size in the 640×480 design
+#   gen/youtube-avatar.png      the YouTube channel picture, 800×800 (from icon.svg)
+#   gen/youtube-banner.png      the YouTube channel banner, 2048×1152 (from youtube-banner.svg)
 # Text uses the bundled M PLUS 2 (assets/fonts); system fonts are never consulted.
 #
 # Usage: nix develop -c scripts/build-logo.sh
@@ -75,6 +77,19 @@ sed -e '/<rect x="250" y="272"/d' \
   -e 's/viewBox="0 0 1280 320" width="1280" height="320"/viewBox="24 16 1232 264" width="1232" height="264"/' \
   src/header-dark.svg >"$tmp/board.svg"
 resvg "${fonts[@]}" "$tmp/board.svg" "$tmp/board.png"
+
+# YouTube channel images. The avatar is the icon full-bleed (no rounded corners) and shifted
+# 10 px left, so YouTube's circular crop keeps the whole signal; the scene already extends to
+# x 522. The banner is youtube-banner.svg, which places header-dark.svg.
+sed -e 's/viewBox="0 0 512 512"/viewBox="10 0 512 512"/' \
+  -e 's|<rect width="512" height="512" rx="104"/>|<rect x="-20" width="560" height="512"/>|' \
+  -e 's|<rect width="512" height="512" fill="url(#sky)"/>|<rect x="-20" width="560" height="512" fill="url(#sky)"/>|' \
+  icon.svg >"$tmp/avatar.svg"
+grep -q 'viewBox="10 0 512 512"' "$tmp/avatar.svg"
+grep -q 'width="560" height="512"/>' "$tmp/avatar.svg"
+resvg "${fonts[@]}" -w 800 -h 800 "$tmp/avatar.svg" gen/youtube-avatar.png
+resvg "${fonts[@]}" youtube-banner.svg gen/youtube-banner.png
+oxipng --quiet --opt 4 --strip all gen/youtube-avatar.png gen/youtube-banner.png
 
 pack() { cargo run --quiet --release --locked -p shuppatsu-tools -- pack-rgba "$@"; }
 pack "$tmp/board.png" gen/board.shpk
