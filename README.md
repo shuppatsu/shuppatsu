@@ -39,6 +39,14 @@ unofficial fan project, not affiliated with the game's publishers (see [Legal](#
   <img src="https://github.com/user-attachments/assets/2def0eef-6f4e-4da3-aab7-cbd5e5640b6d" width="32%"
        alt="The Akita Shinkansen in snow, a Reduce 70 signal ahead">
 </p>
+<!-- The video's thumbnail is served by YouTube, not committed (see the screenshots note). -->
+<p align="center">
+  <a href="https://youtu.be/h2r0K32E-Ww"><img src="https://img.youtube.com/vi/h2r0K32E-Ww/maxresdefault.jpg"
+     width="70%" alt="Showcase video on YouTube: Shuppatsu in 4K at 60 fps beside the original"></a>
+  <br>
+  <sub>▶ <a href="https://youtu.be/h2r0K32E-Ww"><b>Watch the showcase</b></a> on YouTube:
+  the original and Shuppatsu side by side</sub>
+</p>
 
 ## Quick start
 

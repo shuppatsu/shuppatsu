@@ -12,5 +12,7 @@ Pick the one file for your computer. You also need your own copy of the original
 
 The Linux builds need x86-64 with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later). [SHA256SUMS.txt](https://github.com/shuppatsu/shuppatsu/releases/download/@TAG@/SHA256SUMS.txt) lets you check a download; you don't need it to play. The "Source code" archives are only for building it yourself.
 
+A [showcase video](https://youtu.be/h2r0K32E-Ww) shows it next to the original.
+
 Problems? See [Troubleshooting](https://github.com/shuppatsu/shuppatsu#troubleshooting) or [open an issue](https://github.com/shuppatsu/shuppatsu/issues).
 
