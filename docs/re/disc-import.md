@@ -45,14 +45,11 @@ and self-referencing hunks. Not supported, with a message saying how to convert:
 - the unit tests read two small CHDs made from generated content
   (`scripts/make-chd-fixture.sh`; `cdlz` + `cdfl`, and `cdzl`) and damaged copies of them.
 
-Not supported yet (open): DiscJuggler `.cdi`. Dreamcast `.cdi` files are mostly rebuilt
-"selfboot" discs whose files may differ from the original's; such an image is reported as not
-a disc image.
-
-The user's image is an MDF/MDS pair with three Mode 1 tracks of raw 2352-byte sectors
-(docs/recon.md §1). Track 1 holds the ISO 9660 filesystem (volume `DENGO3K`, 8.3 names, no
-Joliet needed). **confirmed**: `crates/shuppatsu-formats/tests/data_disc.rs` with
-`SHUPPATSU_CUE=data/disc/DENGO3K.mdf`.
+DiscJuggler `.cdi` is not read (decided 2026-12-15, no image to test with): Dreamcast `.cdi`
+files are mostly rebuilt "selfboot" copies whose files may differ from the disc's. Choosing one
+gives its own message (`setup_cdi`, the same on the command line) asking for a `.gdi`, `.chd`
+or `.cue`/`.bin` dump. Reading the container would be small work if a real image turns up; the
+per-file hash check would then decide whether a given rip imports.
 
 ## InstallShield 5 cabinet (`data1.cab`)
 

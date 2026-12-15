@@ -32,6 +32,11 @@ const MANIFEST_PREFIX: &str = "install/Program_Executable_Files/";
 /// Written into the import folder last; its presence marks a finished import.
 pub const MARKER: &str = "shuppatsu-import.toml";
 
+/// Why a `.cdi` is not imported (the setup screen's `setup_cdi` says the same).
+const CDI_MESSAGE: &str = "this is a DiscJuggler .cdi image, which is not supported: these are \
+     usually rebuilt copies whose files can differ from the disc's. Use a dump of the disc as \
+     .gdi, .chd or .cue/.bin";
+
 /// What a chosen file or folder is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
@@ -46,6 +51,9 @@ pub enum Source {
     Image(PathBuf),
     /// An archive that has to be extracted first; the extension, for the message.
     Archive(String),
+    /// A DiscJuggler `.cdi`: not read (docs/re/disc-import.md). Dreamcast ones are mostly
+    /// rebuilt "selfboot" copies whose files may differ from the disc's.
+    Cdi,
     /// Nothing the game can use.
     Unknown,
 }
@@ -108,6 +116,7 @@ pub fn classify(path: &Path) -> Source {
                 .map_or(Source::Unknown, Source::Image)
         }
         "mdf" | "bin" | "iso" | "img" | "chd" => Source::Image(path.to_owned()),
+        "cdi" => Source::Cdi,
         e if ARCHIVE_EXTENSIONS.contains(&e) => Source::Archive(e.to_owned()),
         _ => Source::Unknown,
     }
@@ -230,6 +239,7 @@ fn import_any(source: &Source, progress: &mut dyn FnMut(&Progress)) -> Result<Pa
             "this is a .{ext} archive: extract it first with your archive tool, then choose the \
              disc image (.cue, .gdi, .chd, .mds/.mdf, .bin or .iso) that was inside"
         ),
+        Source::Cdi => bail!(CDI_MESSAGE),
         Source::Unknown => bail!("not a disc image, a copy of the disc or an installed game"),
     }
 }
@@ -732,6 +742,8 @@ mod tests {
             classify(&tmp.join("Game.CHD")),
             Source::Image(tmp.join("Game.CHD"))
         );
+        assert_eq!(classify(&tmp.join("Game.cdi")), Source::Cdi);
+        assert!(!Source::Cdi.usable());
         assert_eq!(classify(&tmp.join("missing.cue")), Source::Unknown);
         assert_eq!(classify(&tmp), Source::Unknown);
         assert!(!Source::Archive("rar".into()).usable());

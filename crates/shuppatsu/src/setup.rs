@@ -71,6 +71,7 @@ pub const UI_IDS: &[&str] = &[
     "setup_tag_image",
     "setup_tag_archive",
     "setup_archive",
+    "setup_cdi",
     "setup_unknown",
 ];
 
@@ -388,6 +389,7 @@ impl Setup {
             Source::Archive(ext) => {
                 self.phase = Phase::Failed(self.ui.get("setup_archive").replace("{ext}", &ext));
             }
+            Source::Cdi => self.phase = Phase::Failed(self.ui.get("setup_cdi").to_owned()),
             _ => self.phase = Phase::Failed(self.ui.get("setup_unknown").to_owned()),
         }
         self.dirty = true;
