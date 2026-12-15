@@ -31,8 +31,9 @@
   },
   "exit_codes": {
     "10": "The game data isn't there. Set the game up again on its page, with your disc image.",
-    "11": "This copy isn't the Densha de GO! 2 Kōsoku-hen 3000-bandai disc, or it is damaged. Only that release is supported; a damaged image can be ripped again.",
-    "12": "The game couldn't start its graphics. It needs Vulkan, DirectX 12 or Metal (or at least OpenGL 3.3): update your graphics driver or system."
+    "11": "This copy isn't the Densha de GO! 2 Kōsoku-hen 3000-bandai disc (Windows or Dreamcast), or it is damaged. Only that release is supported; a damaged image can be ripped again.",
+    "12": "The game couldn't start its graphics. It needs Vulkan, DirectX 12 or Metal (or at least OpenGL 3.3): update your graphics driver or system.",
+    "13": "This file can't be used: choose a disc image (.cue, .gdi, .chd, .mds/.mdf, .bin or .iso). Extract a .zip or .rar first; DiscJuggler .cdi images aren't supported."
   },
   "config": [
     {

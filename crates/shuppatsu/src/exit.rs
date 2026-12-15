@@ -15,6 +15,9 @@ pub enum Exit {
     WrongDisc = 11,
     /// No graphics adapter, device or window surface.
     Graphics = 12,
+    /// The chosen file is not a kind the game reads: an archive, a `.cdi`, or anything else
+    /// that is not a disc image, a copy of the disc or an installed game.
+    NotAnImage = 13,
 }
 
 impl fmt::Display for Exit {
@@ -23,6 +26,10 @@ impl fmt::Display for Exit {
             Self::NoData => "no game data",
             Self::WrongDisc => "not the 3000-bandai disc, or a damaged copy",
             Self::Graphics => "graphics could not start",
+            Self::NotAnImage => {
+                "the game reads disc images (.cue, .gdi, .chd, .mds/.mdf, .bin, .iso), copies of \
+                 the disc and installed games"
+            }
         })
     }
 }
@@ -47,5 +54,8 @@ mod tests {
         let e: anyhow::Result<()> = Err(anyhow::anyhow!("x"));
         assert_eq!(code(&e.context(Exit::NoData).unwrap_err()), 10);
         assert_eq!(code(&anyhow::anyhow!("other")), 1);
+        // Under a message, as the import attaches it.
+        let e = anyhow::Error::msg(Exit::NotAnImage).context("a .cdi");
+        assert_eq!(code(&e), 13);
     }
 }

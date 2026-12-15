@@ -74,7 +74,7 @@ The names carry the system and processor, as RecompLauncher expects. Every packa
 windowless setup step (`shuppatsu import --progress`), `SHUPPATSU_HOME={data}` so everything the
 game writes stays in the launcher's folder for it, and six settings it edits in `config.toml`.
 Validate changes with `check-jsonschema --schemafile <the schema> recomplauncher.json` (schema:
-https://recomplauncher.com/schema/recomplauncher.json). It also lists exit codes 10–12 and the logs
+https://recomplauncher.com/schema/recomplauncher.json). It also lists exit codes 10–13 and the logs
 folder. What to send when submitting the game to RecompLauncher (the listing's text, tags and
 art): [recomplauncher-listing.md](recomplauncher-listing.md).
 

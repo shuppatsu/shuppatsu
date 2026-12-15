@@ -37,6 +37,11 @@ const CDI_MESSAGE: &str = "this is a DiscJuggler .cdi image, which is not suppor
      usually rebuilt copies whose files can differ from the disc's. Use a dump of the disc as \
      .gdi, .chd or .cue/.bin";
 
+/// A file of a kind the game does not read: `message` first, the exit code under it.
+fn not_an_image(message: String) -> anyhow::Error {
+    anyhow::Error::msg(crate::exit::Exit::NotAnImage).context(message)
+}
+
 /// What a chosen file or folder is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
@@ -188,9 +193,11 @@ pub struct Progress {
 /// before each file and at the end.
 pub fn import(source: &Source, progress: &mut dyn FnMut(&Progress)) -> Result<PathBuf> {
     import_any(source, progress).map_err(|e| {
-        // Reading and writing files fails for its own reasons; the rest is the copy itself.
+        // Reading and writing files fails for its own reasons, and a file of the wrong kind
+        // has its own code; the rest is the copy itself.
         if e.chain()
             .any(|c| c.downcast_ref::<std::io::Error>().is_some())
+            || crate::exit::code(&e) == crate::exit::Exit::NotAnImage as u8
         {
             e
         } else {
@@ -235,12 +242,14 @@ fn import_any(source: &Source, progress: &mut dyn FnMut(&Progress)) -> Result<Pa
             })?;
             import_track(track, path, &want, progress)
         }
-        Source::Archive(ext) => bail!(
+        Source::Archive(ext) => Err(not_an_image(format!(
             "this is a .{ext} archive: extract it first with your archive tool, then choose the \
              disc image (.cue, .gdi, .chd, .mds/.mdf, .bin or .iso) that was inside"
-        ),
-        Source::Cdi => bail!(CDI_MESSAGE),
-        Source::Unknown => bail!("not a disc image, a copy of the disc or an installed game"),
+        ))),
+        Source::Cdi => Err(not_an_image(CDI_MESSAGE.into())),
+        Source::Unknown => Err(not_an_image(
+            "not a disc image, a copy of the disc or an installed game".into(),
+        )),
     }
 }
 
