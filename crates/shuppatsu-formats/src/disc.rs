@@ -6,7 +6,9 @@
 //!
 //! * cooked 2048-byte sectors (`.iso`, or a `MODE1/2048` cue track);
 //! * raw 2352-byte sectors, Mode 1 or Mode 2 Form 1 (`.bin`, Alcohol `.mdf`);
-//! * raw 2352 + 96-byte subchannel sectors (2448, Alcohol `.mdf` with subchannel data).
+//! * raw 2352 + 96-byte subchannel sectors (2448, Alcohol `.mdf` with subchannel data, and
+//!   the frames of a CHD, [`crate::chd`]);
+//! * cooked 2048-byte sectors at the start of 2448-byte CHD frames.
 //!
 //! The layout is detected from the image itself: the ISO 9660 volume descriptor at sector 16
 //! (the `CD001` identifier), so no `.cue` or `.mds` is needed for a single-file image whose
@@ -90,6 +92,13 @@ impl Layout {
         data: 24,
     };
 
+    /// A cooked track in a CHD: 2048 user bytes at the start of each 2448-byte frame
+    /// ([`crate::chd::CD_FRAME`]).
+    pub const CHD_COOKED: Self = Self {
+        stride: 2448,
+        data: 0,
+    };
+
     /// The same layout with 96 bytes of subchannel after each raw sector.
     fn with_subchannel(self) -> Self {
         Self {
@@ -155,10 +164,11 @@ impl<'a, R: ReadAt + ?Sized> Track<'a, R> {
             raw[1],
             raw[0].with_subchannel(),
             raw[1].with_subchannel(),
+            Layout::CHD_COOKED,
         ];
         for layout in candidates {
             let track = Self::new(src, start, layout);
-            if layout.stride != 2048 {
+            if layout.data != 0 {
                 let mut sync = [0u8; 16];
                 let at = start + 16 * layout.stride;
                 if src.read_at(at, &mut sync).is_err() || sync[..12] != SYNC {
