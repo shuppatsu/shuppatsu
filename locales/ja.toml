@@ -11,7 +11,7 @@ name = "日本語"
 [ui]
 # ゲームデータの設定画面（crates/shuppatsu/src/setup.rs）。ゲームデータが見つからないときに表示。
 setup_title = "ゲームデータ"
-setup_intro = "ディスクイメージ（.cue・.gdi・.mds・.mdf・.bin・.iso）、ディスクのコピー、またはインストール済みのゲームを選んでください。"
+setup_intro = "ディスクイメージ（.cue・.gdi・.chd・.mds・.mdf・.bin・.iso）、ディスクのコピー、またはインストール済みのゲームを選んでください。"
 setup_intro2 = "一度だけ確認してコピーします。次回からは自動で起動します。このウィンドウにドロップすることもできます。"
 # ドリームキャスト版のデータで使う終了確認（ドリームキャスト版には終了ダイアログがない）。
 exit_title = "終了しますか？"
@@ -75,7 +75,7 @@ setup_tag_disc = "ディスクのコピー"
 setup_tag_parent = "上のフォルダー"
 setup_tag_image = "ディスクイメージ"
 setup_tag_archive = "先に展開"
-setup_archive = "これは .{ext} アーカイブです。先に展開ツールで展開し、中のディスクイメージ（.cue・.mds/.mdf・.bin・.iso）を選んでください。"
+setup_archive = "これは .{ext} アーカイブです。先に展開ツールで展開し、中のディスクイメージ（.cue・.gdi・.chd・.mds/.mdf・.bin・.iso）を選んでください。"
 setup_unknown = "ディスクイメージ、ディスクのコピー、インストール済みのゲームのいずれでもありません。"
 title = "ポート設定"
 options_item = "ポート設定"

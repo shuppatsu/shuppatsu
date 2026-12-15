@@ -84,8 +84,8 @@ usage: shuppatsu [options] [--joystick-dat <file>] [--combo <file>] [--mute]
        shuppatsu pad <monitor|calibrate|learn> [--mode <4..6>] [--joystick-dat <file>] [--combo <file>]
        shuppatsu pad rumble [strong weak [ms]]   vibrate the pad (levels 0..1; none: the game's jolts)
        shuppatsu import <image or folder>
-                     import the game data from a disc image (.cue, .gdi, .mds/.mdf, .bin,
-                     .iso), a copy of the disc or a mounted disc, verified, into the port's
+                     import the game data from a disc image (.cue, .gdi, .chd, .mds/.mdf,
+                     .bin, .iso), a copy of the disc or a mounted disc, verified, into the port's
                      data folder
        shuppatsu install-desktop [--exec <path>] [--uninstall]
                      desktop entry + icon under $XDG_DATA_HOME (opt-in; see --help)

@@ -231,7 +231,7 @@ Six sprite ids the port names have no Dreamcast art (converted as empty tilemaps
 
 ## 9. The import — confirmed
 
-`shuppatsu import <cue, gdi or folder>` (and the setup screen) recognises the Dreamcast disc by
+`shuppatsu import <cue, gdi, chd or folder>` (and the setup screen) recognises the Dreamcast disc by
 its high-density track (§1) or a folder holding `DENGO3K.EXE` and `CG1.ROM`. Every disc file is
 checked against `data-manifest/dreamcast.toml` as it is read; `dreamcast::convert_disc` writes
 the PC's tree (the exe image, routes and parts — checked against the PC's own hashes, since
@@ -245,6 +245,8 @@ data tracks byte for byte (track 3 SHA-1 `bc222231…`); only its audio track la
 pregap, which the import never reads. Imports of the two are identical file for file. The boot
 header at the start of track 3 reads `T1102M`, `V1.001`, `19991212` in both, so there is one
 pressing.
+The redump set's CHD (`chdman createcd` of the redump `.cue`: `cdlz`, `cdzl`, `cdfl`) rebuilds
+track 3 to the redump's SHA-256 and imports identically (docs/re/disc-import.md, "CHD").
 
 Sprites (§3.1, §3.2, §5): the converted `tbl.rom` has the PC's ids then the Dreamcast-only
 sprites; its `cg.rom` holds the `cg2.rom` tiles, then tiles made from the direct-colour cells:

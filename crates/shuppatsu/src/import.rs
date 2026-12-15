@@ -11,6 +11,7 @@
 //! must be extracted first (decision 2026-11-25: no archive dependencies).
 
 use anyhow::{Context, Result, bail};
+use shuppatsu_formats::chd::{self, Chd};
 use shuppatsu_formats::disc::{Iso, ReadAt, Track, parse_cue, parse_gdi};
 use shuppatsu_formats::dreamcast::{self, PcFile};
 use shuppatsu_formats::installshield::Cabinet;
@@ -60,7 +61,7 @@ impl Source {
 }
 
 /// Extensions of disc images (the browser marks them).
-pub const IMAGE_EXTENSIONS: [&str; 7] = ["cue", "gdi", "mds", "mdf", "bin", "iso", "img"];
+pub const IMAGE_EXTENSIONS: [&str; 8] = ["cue", "gdi", "chd", "mds", "mdf", "bin", "iso", "img"];
 const ARCHIVE_EXTENSIONS: [&str; 9] = ["zip", "rar", "7z", "exe", "lzh", "tar", "gz", "xz", "cab"];
 
 /// Looks at `path` (cheaply: names, a cue sheet, never a whole image).
@@ -106,7 +107,7 @@ pub fn classify(path: &Path) -> Source {
             stem.and_then(|s| find_ignoring_case(dir, &format!("{s}.mdf")))
                 .map_or(Source::Unknown, Source::Image)
         }
-        "mdf" | "bin" | "iso" | "img" => Source::Image(path.to_owned()),
+        "mdf" | "bin" | "iso" | "img" | "chd" => Source::Image(path.to_owned()),
         e if ARCHIVE_EXTENSIONS.contains(&e) => Source::Archive(e.to_owned()),
         _ => Source::Unknown,
     }
@@ -210,39 +211,67 @@ fn import_any(source: &Source, progress: &mut dyn FnMut(&Progress)) -> Result<Pa
         ),
         Source::Image(path) => {
             let src = DiskFile::open(path)?;
+            if chd::is_chd(&src) {
+                let chd = Chd::open(src).with_context(|| format!("{}", path.display()))?;
+                let track = chd_data_track(&chd).with_context(|| {
+                    format!("{}: no CD data track found in this CHD", path.display())
+                })?;
+                return import_track(track, path, &want, progress);
+            }
             let track = Track::detect(&src, 0).with_context(|| {
                 format!(
                     "{}: no CD data track found (not a disc image, or an unsupported layout)",
                     path.display()
                 )
             })?;
-            let iso = Iso::new(track)?;
-            if iso.find("DATA1.CAB")?.is_none() && iso.find("DENGO3K.EXE")?.is_some() {
-                return import_dreamcast(
-                    &mut |name| {
-                        let e = iso
-                            .find(name)?
-                            .with_context(|| format!("the disc has no {name}"))?;
-                        Ok(iso.read(&e)?)
-                    },
-                    progress,
-                );
-            }
-            let cab = iso.find("DATA1.CAB")?.with_context(|| {
-                format!(
-                    "{}: this disc has no DATA1.CAB; it is not the game's disc (volume {:?})",
-                    path.display(),
-                    iso.volume
-                )
-            })?;
-            unpack(&iso.open(&cab), &want, progress)
+            import_track(track, path, &want, progress)
         }
         Source::Archive(ext) => bail!(
             "this is a .{ext} archive: extract it first with your archive tool, then choose the \
-             disc image (.cue, .mds/.mdf, .bin or .iso) that was inside"
+             disc image (.cue, .gdi, .chd, .mds/.mdf, .bin or .iso) that was inside"
         ),
         Source::Unknown => bail!("not a disc image, a copy of the disc or an installed game"),
     }
+}
+
+/// The data track of a CHD: on a GD-ROM the first of the high-density area (the game's
+/// filesystem; track 1 of the low-density area has a system area too), else the first data
+/// track with a filesystem.
+fn chd_data_track(chd: &Chd<DiskFile>) -> Option<Track<'_, Chd<DiskFile>>> {
+    let data = || chd.tracks().iter().filter(|t| t.is_data());
+    data()
+        .filter(|t| t.high_density)
+        .chain(data().filter(|t| !t.high_density))
+        .find_map(|t| Track::detect(chd, t.start))
+}
+
+/// Imports from a disc image's data track: the PC disc's cabinet, or the Dreamcast disc.
+fn import_track<R: ReadAt + ?Sized>(
+    track: Track<'_, R>,
+    path: &Path,
+    want: &[(String, [u8; 32])],
+    progress: &mut dyn FnMut(&Progress),
+) -> Result<PathBuf> {
+    let iso = Iso::new(track)?;
+    if iso.find("DATA1.CAB")?.is_none() && iso.find("DENGO3K.EXE")?.is_some() {
+        return import_dreamcast(
+            &mut |name| {
+                let e = iso
+                    .find(name)?
+                    .with_context(|| format!("the disc has no {name}"))?;
+                Ok(iso.read(&e)?)
+            },
+            progress,
+        );
+    }
+    let cab = iso.find("DATA1.CAB")?.with_context(|| {
+        format!(
+            "{}: this disc has no DATA1.CAB; it is not the game's disc (volume {:?})",
+            path.display(),
+            iso.volume
+        )
+    })?;
+    unpack(&iso.open(&cab), want, progress)
 }
 
 /// An installed game: its exe must be the 3000-bandai one (other variants aren't supported).
@@ -521,7 +550,7 @@ pub fn run(args: &[String]) -> Result<()> {
     }
     let [path] = args else {
         bail!(
-            "usage: shuppatsu import <disc image (.cue, .gdi, .mds/.mdf, .bin, .iso) or folder>\n       \
+            "usage: shuppatsu import <disc image (.cue, .gdi, .chd, .mds/.mdf, .bin, .iso) or folder>\n       \
              shuppatsu import --progress [--game=<path>]"
         );
     };
@@ -566,8 +595,8 @@ fn prepare(game: Option<&Path>) -> Result<()> {
     let source = classify(game);
     if matches!(source, Source::Installed(_)) {
         bail!(
-            "{} is an installed game, not a disc image: choose the disc image (.cue, .mds/.mdf, \
-             .bin or .iso)",
+            "{} is an installed game, not a disc image: choose the disc image (.cue, .gdi, \
+             .chd, .mds/.mdf, .bin or .iso)",
             game.display()
         );
     }
@@ -698,6 +727,10 @@ mod tests {
         assert_eq!(
             classify(&tmp.join("game.zip")),
             Source::Archive("zip".into())
+        );
+        assert_eq!(
+            classify(&tmp.join("Game.CHD")),
+            Source::Image(tmp.join("Game.CHD"))
         );
         assert_eq!(classify(&tmp.join("missing.cue")), Source::Unknown);
         assert_eq!(classify(&tmp), Source::Unknown);

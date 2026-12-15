@@ -52,7 +52,7 @@ unofficial fan project, not affiliated with the game's publishers (see [Legal](#
 
 1. **Have your disc image ready**: your own *3000-bandai* disc ripped to `.cue`/`.bin`,
    `.mdf`/`.mds` or `.iso` ([how](#1-make-an-image-of-your-disc)), or the Dreamcast release as
-   `.gdi` or `.cue`/`.bin`. An image packed in a `.zip`
+   `.gdi`, `.chd` or `.cue`/`.bin`. An image packed in a `.zip`
    or `.rar` has to be extracted first.
 2. **Download** the release for your system from
    [Releases](https://github.com/shuppatsu/shuppatsu/releases): Windows (`.zip`), Linux
@@ -112,7 +112,7 @@ Supported discs:
   against [`data-manifest/3000-bandai.toml`](data-manifest/3000-bandai.toml) (SHA-256 hashes
   only).
 * **3000-bandai for the Dreamcast (1999)**: supported. The import converts the GD-ROM image
-  (`.gdi` or Redump `.cue`/`.bin`) into the same game data; every stage plays from it. Details
+  (`.gdi`, `.chd` or Redump `.cue`/`.bin`) into the same game data; every stage plays from it. Details
   in [docs/re/dreamcast.md](docs/re/dreamcast.md).
 * **Kōsoku-hen (1999)**, the first PC release: not supported.
 
