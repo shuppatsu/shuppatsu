@@ -521,7 +521,7 @@ pub fn run(args: &[String]) -> Result<()> {
     }
     let [path] = args else {
         bail!(
-            "usage: shuppatsu import <disc image (.cue, .mds/.mdf, .bin, .iso) or folder>\n       \
+            "usage: shuppatsu import <disc image (.cue, .gdi, .mds/.mdf, .bin, .iso) or folder>\n       \
              shuppatsu import --progress [--game=<path>]"
         );
     };
