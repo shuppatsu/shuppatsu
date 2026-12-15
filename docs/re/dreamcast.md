@@ -239,6 +239,13 @@ they are the PC's files padded —, textures, sprites, music, effects); the mark
 `variant = "dreamcast"`. From the redump image:
 177 MB in under a second (warm cache).
 
+Dumps — confirmed (2026-12-15). The TOSEC dump (`… v1.001 (1999)(Taito)(JP)[!]`: a `.gdi`
+with `track01.bin`, `track02.raw`, `track03.bin`, all 2352-byte sectors) has the redump's
+data tracks byte for byte (track 3 SHA-1 `bc222231…`); only its audio track lacks the 150-sector
+pregap, which the import never reads. Imports of the two are identical file for file. The boot
+header at the start of track 3 reads `T1102M`, `V1.001`, `19991212` in both, so there is one
+pressing.
+
 Sprites (§3.1, §3.2, §5): the converted `tbl.rom` has the PC's ids then the Dreamcast-only
 sprites; its `cg.rom` holds the `cg2.rom` tiles, then tiles made from the direct-colour cells:
 re-indexed into a PC palette where the map says `quantise`, else into a palette of their own
