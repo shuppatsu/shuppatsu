@@ -14,30 +14,75 @@ const K: [u32; 64] = [
 
 /// Returns the SHA-256 digest of `data`.
 pub fn sha256(data: &[u8]) -> [u8; 32] {
-    let mut h: [u32; 8] = [
-        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
-        0x5be0cd19,
-    ];
+    let mut h = Sha256::new();
+    h.update(data);
+    h.finish()
+}
 
-    let bit_len = (data.len() as u64).wrapping_mul(8);
-    let (full, rest) = data.as_chunks::<64>();
-    let mut tail = Vec::with_capacity(128);
-    tail.extend_from_slice(rest);
-    tail.push(0x80);
-    while tail.len() % 64 != 56 {
-        tail.push(0);
-    }
-    tail.extend_from_slice(&bit_len.to_be_bytes());
+/// A SHA-256 digest fed in pieces.
+#[derive(Clone)]
+pub struct Sha256 {
+    h: [u32; 8],
+    /// Bytes not yet compressed (less than a block).
+    buf: Vec<u8>,
+    len: u64,
+}
 
-    for block in full.iter().chain(tail.as_chunks::<64>().0) {
-        compress(&mut h, block);
+impl Default for Sha256 {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Sha256 {
+    pub fn new() -> Self {
+        Self {
+            h: [
+                0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+                0x5be0cd19,
+            ],
+            buf: Vec::with_capacity(64),
+            len: 0,
+        }
     }
 
-    let mut out = [0u8; 32];
-    for (dst, word) in out.as_chunks_mut::<4>().0.iter_mut().zip(h) {
-        *dst = word.to_be_bytes();
+    pub fn update(&mut self, mut data: &[u8]) {
+        self.len = self.len.wrapping_add(data.len() as u64);
+        if !self.buf.is_empty() {
+            let take = (64 - self.buf.len()).min(data.len());
+            self.buf.extend_from_slice(&data[..take]);
+            data = &data[take..];
+            if self.buf.len() < 64 {
+                return;
+            }
+            let block: [u8; 64] = self.buf[..].try_into().expect("one block");
+            compress(&mut self.h, &block);
+            self.buf.clear();
+        }
+        let (full, rest) = data.as_chunks::<64>();
+        for block in full {
+            compress(&mut self.h, block);
+        }
+        self.buf.extend_from_slice(rest);
     }
-    out
+
+    pub fn finish(mut self) -> [u8; 32] {
+        let bit_len = self.len.wrapping_mul(8);
+        let mut tail = std::mem::take(&mut self.buf);
+        tail.push(0x80);
+        while tail.len() % 64 != 56 {
+            tail.push(0);
+        }
+        tail.extend_from_slice(&bit_len.to_be_bytes());
+        for block in tail.as_chunks::<64>().0 {
+            compress(&mut self.h, block);
+        }
+        let mut out = [0u8; 32];
+        for (dst, word) in out.as_chunks_mut::<4>().0.iter_mut().zip(self.h) {
+            *dst = word.to_be_bytes();
+        }
+        out
+    }
 }
 
 /// Lowercase hex encoding of a digest.
@@ -106,5 +151,18 @@ mod tests {
             )),
             "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
         );
+    }
+
+    #[test]
+    fn pieces_hash_as_one() {
+        let data: Vec<u8> = (0..1000u32).map(|i| (i * 7 + i / 13) as u8).collect();
+        for split in [0, 1, 63, 64, 65, 500, 1000] {
+            let mut h = Sha256::new();
+            h.update(&data[..split]);
+            for piece in data[split..].chunks(37) {
+                h.update(piece);
+            }
+            assert_eq!(h.finish(), sha256(&data), "split {split}");
+        }
     }
 }
