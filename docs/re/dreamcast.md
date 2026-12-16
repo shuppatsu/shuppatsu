@@ -7,10 +7,13 @@ it. Its data files mostly keep the PC names and layouts. The goal is that a play
 the Dreamcast disc can play: the import converts that disc once into the PC layout the port
 reads, so nothing after the import knows which disc the data came from.
 
-Status: **in progress**. Done: reading the disc (§1), textures (§4), the 2D file formats (§5),
-the committed map and the exe image built from it (§3; the engine's gameplay tests pass on it).
-Open: the front end's and HUD's own tables (§3.5), the conversion and import, audio (§6), the
-movie (§7), the exe values that live in x86 code (§3.4), PC-only data (§8).
+Status: **done** (2026-12-16). The import reads the disc as a `.cue`/`.bin`, `.gdi` or `.chd`
+or as a folder (§1, §9) and converts it into the PC layout; the game is played through on it
+(§17). Audio (§6), the movie (§7), the front end and HUD (§3.5, §10–§16) and the PC-only values
+(§8) are done. Checked on the v0.1.0-rc.5 release builds: the Linux AppImage and the Windows
+build under Wine import the `.chd` identically to the redump `.cue`, the Windows one through
+`recomplauncher.json`'s own setup command. Nothing is open; the session notes in §10 keep the
+history.
 
 Addresses: PC VAs as everywhere in docs/re; Dreamcast VAs are below 0x500000 and say "DC".
 
@@ -30,8 +33,8 @@ SEGAKATANA"), which is how `disc::Track::detect` recognises the base.
   file 7-Zip extracts from a cooked image of track 3; unit tests in `disc.rs`.
 - Copy protection: none on the files. The GD-ROM format itself is the console's protection; a
   dump of it is read as plain sectors, nothing is bypassed.
-- Not supported: CHD images (they need codecs outside the dependency list). `chdman extractcd`
-  turns one into a `.cue`/`.bin` set.
+- CHD images (v5, `cdlz`/`cdzl`/`cdfl`) are read directly with the port's own decoders
+  (`chd`, `lzma`, `flac`; docs/re/disc-import.md, "CHD").
 
 ## 2. The files against the PC release — confirmed (hash and byte comparisons)
 
@@ -40,7 +43,7 @@ SEGAKATANA"), which is how `disc::Track::detect` recognises the base.
 | `*.COM` (19 routes), `PARTS*.ROM` (15) | same names | **Identical** apart from zero padding to a multiple of 32 bytes |
 | `TEX*.ROM` (15) | same | same header and rectangle table; pages are PowerVR textures (§4) |
 | `TBL.ROM`, `CG1.ROM`, `CG2.ROM` | `tbl.rom`, `cg.rom` | 2D sprites split by colour model (§5) |
-| `BGM.ROM`, `EFFECT.ROM`, `EFFECT1.ROM`, `EFFECT2.ROM` | `bgm.rom`, `effect.rom` | same ROM2 containers, ADPCM instead of PCM (§6, open) |
+| `BGM.ROM`, `EFFECT.ROM`, `EFFECT1.ROM`, `EFFECT2.ROM` | `bgm.rom`, `effect.rom` | same ROM2 containers, ADPCM instead of PCM (§6) |
 | `LOVE_DC_F.SFD` | `komachi.dat` | the intro movie, Sofdec (ADX audio) instead of MPEG-1 PS (§7) |
 | `DENGO3K.EXE` | `BIN/dengo3k.exe` | SH-4 instead of x86; the data sections hold the same tables (§3) |
 | `*.RIL`, `RAIL.ROM` | — | compressed copies of the routes (each `RIL` starts with its `COM`'s size); not needed |
@@ -113,9 +116,9 @@ tests and headless game runs, and are passed to the tool as `--reads`.
 
 Check: the data tests run against the PC data files with this image in place of the PC exe.
 Every test of `shuppatsu-engine` passes (rule tables, every stage driven to its end by the
-scripted driver, the attract demos). The failures are all in the front end and the HUD (§3.5).
+scripted driver, the attract demos). The failures were all in the front end and the HUD (§3.5), since fixed (§10–§16).
 
-### 3.5 The front end and the HUD — in progress
+### 3.5 The front end and the HUD — done (§10–§16)
 
 **Slot layouts — likely.** The PC keeps slot layouts as rows of four placements, one per
 resolution mode (40 bytes, `hud::parse_slot_layout`); the Dreamcast has one mode (640×480) and
@@ -146,7 +149,7 @@ sizes 0x48c1e0), which the Dreamcast keeps as one value or a code constant; and 
 tables of the ending credits (0x457a98…), coupling HUD (0x458fd0), attract posters (0x4578a0),
 menus (0x46425c, 0x48766c) and others.
 
-### 3.6 Values in x86 code — open
+### 3.6 Values in x86 code — done (`stack` records §10, PC values §8)
 
 Some tables are read from the PC exe's code (stack immediates, `code::stack_table`; the
 departure HUD; rumble and gamepad tuning). The Dreamcast's SH-4 code keeps its constants in
@@ -286,7 +289,7 @@ palettes 128..255).
 - **English catalogue for the Dreamcast's sheets**: §12. **done** (but the control-mode
   diagrams, which wait for the controls page)
 - **Menu headers**: §13. **done**
-- **Attract, intro, ending and coupling tables**: §14. **done** but its "still open" list
+- **Attract, intro, ending and coupling tables**: §14. **done**
 - **Controls page**: §15. **done**
 - **Data tests**: Dreamcast expectations; all pass on an import but the presentation test of
   the uncommitted work in progress.
