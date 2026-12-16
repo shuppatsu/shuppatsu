@@ -6,9 +6,8 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your disc image of Densha de GO! 2 Kōsoku-hen 3000-bandai (Windows, 2000): the .mdf (with its .mds), the .bin of a .cue, or an .iso. An image inside a .zip or .rar has to be extracted first.",
-      "formats": [{ "type": "file" }],
-      "check": { "iso9660": "DENGO3K.ICO" }
+      "label": "Your disc image of Densha de GO! 2 Kōsoku-hen 3000-bandai, Windows (2000) or Dreamcast (1999): a .cue, .gdi or .chd, the .mdf (with its .mds), or an .iso. An image inside a .zip or .rar has to be extracted first.",
+      "formats": [{ "type": "file" }]
     }
   ],
   "prepare": {

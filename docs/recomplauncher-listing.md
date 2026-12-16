@@ -31,16 +31,21 @@ values are in the catalog's own vocabulary, compared on 2026-11-26.
 > 30 Hz simulation, a full English translation with subtitles, twice the draw distance,
 > anti-aliasing, texture packs, gamepads and the Densha de GO! controllers.
 
-**What the player needs:** the 3000-bandai disc as an image (`.cue`/`.bin`, `.mdf`/`.mds` or
-`.iso`). The game is no longer sold, so that means an original disc; say so on the page.
+**What the player needs:** the 3000-bandai disc, Windows or Dreamcast, as an image (`.cue`/`.bin`,
+`.gdi`, `.chd`, `.mdf`/`.mds` or `.iso`). The game is no longer sold, so that means an original
+disc; say so on the page.
 
 ## What the listing gets from the release
 
 `recomplauncher.json` in every release package (docs/building.md, "Continuous integration and
-releases") gives the page Easy Setup (the disc input, checked by `DENGO3K.ICO` on the disc, and
-the import as the setup step), saves, logs, six settings and the exit-code messages. There are no
-`dumps`: Redump values could not be verified, and a three-track MDF would not match Redump's
-per-track files anyway.
+releases") gives the page Easy Setup (the disc input and the import as the setup step), saves,
+logs, six settings and the exit-code messages. The input has no `check`: the launcher's `iso9660`
+check names one file in the disc's top folder, and the Windows and Dreamcast discs share none
+(`DENGO3K.ICO` is Windows-only); the schema also names no `.chd` support for it. The import
+verifies every file instead and exits with 11 on another disc. The label names `.cue` and `.gdi` so
+the launcher passes the sheet itself, not its first data track: on the Dreamcast disc that is the
+low-density track, not the game's. There are no `dumps`: Redump values could not be verified, and a
+three-track MDF would not match Redump's per-track files anyway.
 
 ## Art
 
