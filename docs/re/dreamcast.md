@@ -3,9 +3,10 @@
 The Dreamcast release of the 3000-bandai edition (Taito, GD-ROM, product T-1102M, V1.001, built
 1999-12-12 by its boot header, released in January 2000, region J) is a **Windows CE build of the
 same game**: `DENGO3K.EXE` is an SH-4 PE (machine 0x1a6, subsystem 9 = Windows CE, image base
-0x10000) with the CE system DLLs beside it. Its data files mostly keep the PC names and layouts. The goal is that a player who owns only
-the Dreamcast disc can play: the import converts that disc once into the PC layout the port
-reads, so nothing after the import knows which disc the data came from.
+0x10000) with the CE system DLLs beside it. Its data files mostly keep the PC names and layouts.
+The goal is that a player who owns only the Dreamcast disc can play: the import converts that disc
+once into the PC layout the port reads, so nothing after the import knows which disc the data came
+from.
 
 Status: **done** (2026-12-16). The import reads the disc as a `.cue`/`.bin`, `.gdi` or `.chd`
 or as a folder (§1, §9) and converts it into the PC layout; the game is played through on it
