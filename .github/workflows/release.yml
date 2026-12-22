@@ -70,8 +70,10 @@ jobs:
           scripts/package-linux.sh
           # The tag may carry a pre-release suffix the workspace version does not.
           cd out/dist
+          # A final tag already matches: mv refuses a file onto itself.
           for f in Shuppatsu-v*-Linux-x64.tar.xz Shuppatsu-v*-Linux-x64.AppImage; do
-            mv "$f" "Shuppatsu-$GITHUB_REF_NAME-Linux-x64.${f#*Linux-x64.}"
+            to="Shuppatsu-$GITHUB_REF_NAME-Linux-x64.${f#*Linux-x64.}"
+            [ "$f" = "$to" ] || mv "$f" "$to"
           done
       - uses: actions/upload-artifact@v7
         with:
@@ -112,7 +114,9 @@ jobs:
           export SHUPPATSU_GIT_REV="${GITHUB_SHA::12}"
           scripts/package-macos.sh
           cd out/dist
-          mv Shuppatsu-v*-macOS.zip "Shuppatsu-$GITHUB_REF_NAME-macOS.zip"
+          for f in Shuppatsu-v*-macOS.zip; do
+            [ "$f" = "Shuppatsu-$GITHUB_REF_NAME-macOS.zip" ] || mv "$f" "Shuppatsu-$GITHUB_REF_NAME-macOS.zip"
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: macos
