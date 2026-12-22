@@ -108,7 +108,7 @@ bonus.
 
 Supported discs:
 
-* **3000-bandai for the Dreamcast (1999)**: supported. The import converts the GD-ROM image
+* **3000-bandai for the Dreamcast (2000)**: supported. The import converts the GD-ROM image
   (`.gdi`, `.chd` or Redump `.cue`/`.bin`) into the same game data; every stage plays from it. Details
   in [docs/re/dreamcast.md](docs/re/dreamcast.md).
 * **3000-bandai for Windows (2000)**: supported, developed and tested against it. Your copy can be checked

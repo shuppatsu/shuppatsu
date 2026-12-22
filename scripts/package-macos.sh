@@ -86,7 +86,7 @@ Shuppatsu $version for macOS (experimental)
 ==========================================
 
 Shuppatsu ("departure") is an open-source engine for playing Densha de GO! 2
-Kosoku-hen 3000-bandai (Unbalance, 1999), an unofficial fan project not affiliated with or
+Kosoku-hen 3000-bandai (Unbalance, 2000), an unofficial fan project not affiliated with or
 endorsed by TAITO Corporation or Unbalance. Densha de GO! is a trademark of TAITO Corporation.
 It contains no game data: it plays from the files of your own disc.
 
