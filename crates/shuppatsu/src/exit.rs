@@ -27,7 +27,7 @@ impl fmt::Display for Exit {
             Self::WrongDisc => "not the 3000-bandai disc, or a damaged copy",
             Self::Graphics => "graphics could not start",
             Self::NotAnImage => {
-                "the game reads disc images (.cue, .gdi, .chd, .mds/.mdf, .bin, .iso), copies of \
+                "the game reads disc images (.gdi, .chd, .cue, .mds/.mdf, .bin, .iso), copies of \
                  the disc and installed games"
             }
         })

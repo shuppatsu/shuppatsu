@@ -21,7 +21,7 @@ values are in the catalog's own vocabulary, compared on 2026-11-26.
 **Blurb** (one line, as the catalog's: "*X as a native PC game: …*"):
 
 > Densha de GO! 2's high-speed lines as a native game for Windows and Linux: widescreen, high
-> refresh rates, English and controllers, from your own disc.
+> refresh rates, English and controllers, from your own disc (Dreamcast or Windows).
 
 **What it adds** (the `adds` field, if asked):
 
@@ -31,8 +31,8 @@ values are in the catalog's own vocabulary, compared on 2026-11-26.
 > 30 Hz simulation, a full English translation with subtitles, twice the draw distance,
 > anti-aliasing, texture packs, gamepads and the Densha de GO! controllers.
 
-**What the player needs:** the 3000-bandai disc, Windows or Dreamcast, as an image (`.cue`/`.bin`,
-`.gdi`, `.chd`, `.mdf`/`.mds` or `.iso`). The game is no longer sold, so that means an original
+**What the player needs:** the 3000-bandai disc, Dreamcast or Windows, as an image (`.gdi`,
+`.chd`, `.cue`/`.bin`, `.mdf`/`.mds` or `.iso`). The game is no longer sold, so that means an original
 disc; say so on the page.
 
 ## What the listing gets from the release
@@ -40,7 +40,7 @@ disc; say so on the page.
 `recomplauncher.json` in every release package (docs/building.md, "Continuous integration and
 releases") gives the page Easy Setup (the disc input and the import as the setup step), saves,
 logs, six settings and the exit-code messages. The input has no `check`: the launcher's `iso9660`
-check names one file in the disc's top folder, and the Windows and Dreamcast discs share none
+check names one file in the disc's top folder, and the Dreamcast and Windows discs share none
 (`DENGO3K.ICO` is Windows-only); the schema also names no `.chd` support for it. The import
 verifies every file instead and exits with 11 on another disc. The label names `.cue` and `.gdi` so
 the launcher passes the sheet itself, not its first data track: on the Dreamcast disc that is the

@@ -1,6 +1,6 @@
 ## Downloads
 
-Pick the one file for your computer. You also need your own copy of the original game disc: none of its files are included (see [Getting started](https://github.com/shuppatsu/shuppatsu#getting-started)).
+Pick the one file for your computer. You also need your own copy of the original game disc, the Dreamcast or the Windows release: none of its files are included (see [Getting started](https://github.com/shuppatsu/shuppatsu#getting-started)).
 
 | Your computer | Download | Then |
 |---|---|---|

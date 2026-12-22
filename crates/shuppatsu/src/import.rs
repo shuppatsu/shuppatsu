@@ -244,7 +244,7 @@ fn import_any(source: &Source, progress: &mut dyn FnMut(&Progress)) -> Result<Pa
         }
         Source::Archive(ext) => Err(not_an_image(format!(
             "this is a .{ext} archive: extract it first with your archive tool, then choose the \
-             disc image (.cue, .gdi, .chd, .mds/.mdf, .bin or .iso) that was inside"
+             disc image (.gdi, .chd, .cue, .mds/.mdf, .bin or .iso) that was inside"
         ))),
         Source::Cdi => Err(not_an_image(CDI_MESSAGE.into())),
         Source::Unknown => Err(not_an_image(
@@ -569,7 +569,7 @@ pub fn run(args: &[String]) -> Result<()> {
     }
     let [path] = args else {
         bail!(
-            "usage: shuppatsu import <disc image (.cue, .gdi, .chd, .mds/.mdf, .bin, .iso) or folder>\n       \
+            "usage: shuppatsu import <disc image (.gdi, .chd, .cue, .mds/.mdf, .bin, .iso) or folder>\n       \
              shuppatsu import --progress [--game=<path>]"
         );
     };
@@ -614,8 +614,8 @@ fn prepare(game: Option<&Path>) -> Result<()> {
     let source = classify(game);
     if matches!(source, Source::Installed(_)) {
         bail!(
-            "{} is an installed game, not a disc image: choose the disc image (.cue, .gdi, \
-             .chd, .mds/.mdf, .bin or .iso)",
+            "{} is an installed game, not a disc image: choose the disc image (.gdi, .chd, \
+             .cue, .mds/.mdf, .bin or .iso)",
             game.display()
         );
     }
