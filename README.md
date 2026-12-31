@@ -3,7 +3,7 @@
   <img alt="Shuppatsu 出発" src="assets/logo/header-light.svg">
 </picture>
 
-<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+<a href="https://recomplauncher.com/game/shuppatsu"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
 # Shuppatsu
 
@@ -57,7 +57,7 @@ unofficial fan project, not affiliated with the game's publishers (see [Legal](#
 2. **Download** the release for your system from
    [Releases](https://github.com/shuppatsu/shuppatsu/releases): Windows (`.zip`), Linux
    (`.AppImage` or `.tar.xz`) or, experimental, macOS (`-macOS.zip`).
-   Or install it from [RecompLauncher](https://recomplauncher.com), which does step 3 for you.
+   Or install it from [RecompLauncher](https://recomplauncher.com/game/shuppatsu), which does step 3 for you.
 3. **Start it and choose the disc image** on the game data screen (keyboard, mouse or
    controller, or drop it onto the window). It is checked and imported once, in a few seconds.
 4. **Pick English or 日本語**, then drive.
@@ -250,7 +250,7 @@ folder (`~/.local/share/shuppatsu/game` on Linux, `%LOCALAPPDATA%\shuppatsu\game
 Afterwards it starts straight into the game and the image is no longer needed. An installed
 game is used where it is and remembered in `config.toml`.
 
-With [RecompLauncher](https://recomplauncher.com), this step is the launcher's: it asks for the
+With [RecompLauncher](https://recomplauncher.com/game/shuppatsu), this step is the launcher's: it asks for the
 disc image, checks it is this disc, runs the import with a progress bar and keeps the game data,
 saves and settings in the game's own folder there (`recomplauncher.json`, `SHUPPATSU_HOME`). In
 its Big Picture mode the game starts full screen.
