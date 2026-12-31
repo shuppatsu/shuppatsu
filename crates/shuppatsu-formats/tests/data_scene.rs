@@ -462,7 +462,7 @@ fn live_intervals_match_walker_and_widen_past_the_4_3_edge() {
             let (dx, dz) = (p.x - cam.eye[0], p.z - cam.eye[2]);
             let along = dx * f[0] + dz * f[2];
             let lat = (dx * f[2] - dz * f[0]).abs();
-            (along > 0.0).then(|| lat / along)
+            (along > 0.0).then_some(lat / along)
         };
         let (_, max_e) = scene::camera_limits(route);
         for (before, after) in iv.iter().zip(&wide) {

@@ -162,7 +162,7 @@ pub fn seamless_axes(page: &PageImage, rect: &TexRect) -> [bool; 2] {
                 / 3.0;
             n += 1;
         }
-        (n > 0).then(|| sum / n as f32)
+        (n > 0).then_some(sum / n as f32)
     };
     // `edge`: the last line against the first; `inner`: each line against the next.
     let seamless = |len: usize, edge: Option<f32>, inner: Vec<f32>| match edge {
